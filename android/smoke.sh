@@ -2,6 +2,8 @@
 # Runs on GitHub's virtual tablet: install the app, use it, and leave pictures and a log in shots/.
 set -ex
 P=io.github.gterra.plainpage.debug; mkdir -p shots
+# Whatever happens, keep the full log and Android's own reasons for each time the app ended
+trap 'adb logcat -d -b main,system,crash,events > shots/full-log.txt || true; adb shell dumpsys activity exit-info $P > shots/exits.txt || true' EXIT
 adb shell wm size 1860x2480; adb shell wm density 300; adb shell settings put system accelerometer_rotation 0
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell dumpsys package $P > shots/package.txt; grep -q versionName shots/package.txt
@@ -22,7 +24,14 @@ adb shell am start -W -a android.intent.action.VIEW -t application/pdf -d conten
 sleep 6; adb exec-out screencap -p > shots/6-from-another-app.png
 node android/smoke.mjs incoming
 node android/smoke.mjs empty
-adb shell am force-stop $P; adb shell am start -W -n $P/io.github.gterra.plainpage.MainActivity; sleep 5; connect
+# Close and reopen: the app must stay open every time
+LOST=0
+for n in 1 2 3 4 5 6; do
+  adb shell am force-stop $P; adb shell am start -W -n $P/io.github.gterra.plainpage.MainActivity; sleep 5
+  if [ -z "$(adb shell pidof $P | tr -d '\r')" ]; then echo "reopen $n: the app is gone"; LOST=$((LOST+1)); adb exec-out screencap -p > shots/gone-$n.png; else echo "reopen $n: ok"; fi
+done
+[ $LOST = 0 ]
+connect
 node android/smoke.mjs files || { adb logcat -d | grep -iE 'plainpage|chromium|AndroidRuntime' | tail -200 > shots/log.txt; adb exec-out screencap -p > shots/failed.png; exit 1; }
 adb logcat -d | grep -iE 'plainpage|chromium|AndroidRuntime' | tail -200 > shots/log.txt
 ! grep -E 'FATAL EXCEPTION' shots/log.txt

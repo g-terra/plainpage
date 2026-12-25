@@ -5,6 +5,8 @@ on:
 permissions: { contents: read }
 jobs:
   test:
+    # Three virtual tablets at once: a crash that only happens sometimes should still show up
+    strategy: { fail-fast: false, matrix: { tablet: [1, 2, 3] } }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -25,7 +27,7 @@ jobs:
         with: { api-level: 34, arch: x86_64, target: google_apis, disable-animations: true, script: ./android/smoke.sh }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shots, path: shots }
+        with: { name: 'shots-${{ matrix.tablet }}', path: shots }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
