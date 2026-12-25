@@ -528,7 +528,7 @@ async function saveFile(blob, name) {
 /* ---------- moving the library between devices ---------- */
 function moveSheet() {
   const note = el('p'); note.setAttribute('role', 'status');
-  const input = el('input', { type: 'file', id: 'libfile', className: 'vh', onchange: async e => { const f = e.target.files[0]; if (!f) return; note.textContent = 'Bringing in the library…'; try { note.textContent = await bringIn(f); } catch (x) { console.error(x); note.textContent = x instanceof SyntaxError ? 'This library file is damaged.' : x.message; } } });
+  const input = el('input', { type: 'file', id: 'libfile', className: 'vh', onchange: async e => { const f = e.target.files[0]; if (!f) return; e.target.value = ''; note.textContent = 'Bringing in the library…'; try { note.textContent = await bringIn(f); } catch (x) { console.error(x); note.textContent = x instanceof SyntaxError ? 'This library file is damaged.' : x.message; } } });
   openSheet('Move or back up your library', el('p', { textContent: 'Save everything to one file: articles, highlights, notes and progress. Then bring that file in on another device, or in the Plainpage app.' }),
     el('div', { className: 'row' }, ...(shelf.length ? [el('button', { className: 'btn primary', textContent: 'Save library to a file', onclick: async () => { note.textContent = 'Preparing the file…'; try { await saveLibrary(); note.textContent = native ? 'Choose where to keep the file.' : 'Saved in your downloads.'; } catch (x) { console.error(x); note.textContent = 'The library could not be saved: ' + x.message; } } })] : []), el('label', { className: 'btn', htmlFor: 'libfile', textContent: 'Bring in a library file' }), input), note);
 }
