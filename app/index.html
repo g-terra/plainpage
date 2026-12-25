@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Plainpage</title>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <main id="library">
@@ -30,7 +30,7 @@
 </main>
 
 <div id="reader" hidden>
-  <header><button class="btn" id="libBtn">Library</button><span id="where"></span><button class="btn" id="fullBtn">Full screen</button><button class="btn" id="menuBtn" aria-haspopup="dialog">Menu</button></header>
+  <header><button class="btn" id="libBtn">Library</button><span id="where"></span><button class="btn icon" id="fullBtn" aria-label="Full screen" title="Full screen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6"/></svg></button><button class="btn" id="menuBtn" aria-haspopup="dialog">Menu</button></header>
   <div id="stage">
     <section id="original" hidden aria-label="Original page"><div id="origbar"><span id="orignum"></span></div><div id="origwrap"><canvas id="origcv"></canvas><div id="origmarks"></div></div></section>
     <section id="page" aria-label="Article"><article id="flow"></article></section>
@@ -41,10 +41,10 @@
     </section>
   </div>
   <footer>
-    <button class="btn turn" id="prev">Back</button>
+    <button class="btn turn" id="prev" aria-label="Previous page" title="Previous page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
     <div id="progress"><span id="count"></span><div id="bar"><i></i></div></div>
-    <button class="btn" id="exitFull" hidden>Exit full screen</button>
-    <button class="btn turn primary" id="next">Next</button>
+    <button class="btn icon" id="exitFull" aria-label="Exit full screen" title="Exit full screen" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"/></svg></button>
+    <button class="btn turn primary" id="next" aria-label="Next page" title="Next page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button>
   </footer>
 </div>
 
@@ -54,6 +54,6 @@
   <button data-act="note">Add note</button><button data-act="remove">Remove</button><button data-act="cancel">Cancel</button>
 </div>
 <dialog id="sheet"><div id="sheetbody"></div></dialog>
-<script type="module" src="app.js?v=14"></script>
+<script type="module" src="app.js?v=15"></script>
 </body>
 </html>

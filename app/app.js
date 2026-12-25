@@ -27,14 +27,14 @@ let rec = null, pdf = null, sec = 0, page = 0, pages = 1, step = 1, pick = null,
 
 /* ---------- settings ---------- */
 const RANGES = { size: [16, 44, 1], letters: [0, 15, 1], lines: [13, 26, 1], margin: [0, 32, 2] };
-const set = Object.assign({ font: 'Atkinson', size: 22, letters: 4, lines: 17, margin: 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', buttons: true, pen: 'key', side: { wide: 'left', tall: 'left' }, goals: false, minutes: 5, daily: 2 }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
+const set = Object.assign({ font: 'Atkinson', size: 22, letters: 4, lines: 17, margin: 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'both', buttons: true, pen: 'key', side: { wide: 'left', tall: 'left' }, goals: false, minutes: 5, daily: 2 }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
 if (set.size < 16) set.size = [18, 20, 22, 25, 28, 32, 37][set.size] || 22; // settings saved by the first version
 if (!set.leftNotebook) { set.side = { wide: 'left', tall: 'left' }; set.leftNotebook = true; } // the notebook moved to the left; Move still changes it
 function applySettings() {
   const r = document.documentElement;
   r.dataset.paper = set.paper;
   // Word gaps grow with letter gaps, otherwise words run together.
-  for (const [k, v] of Object.entries({ '--font': set.font, '--size': set.size + 'px', '--ls': set.letters / 100 + 'em', '--ws': set.letters * 0.04 + 'em', '--lead': set.lines / 10, '--margin': set.margin + '%' })) r.style.setProperty(k, v);
+  for (const [k, v] of Object.entries({ '--font': set.font, '--size': set.size + 'px', '--ls': set.letters / 100 + 'em', '--ws': set.letters * 0.04 + 'em', '--lead': set.lines / 10, '--margin': set.margin + '%', '--align': set.edges === 'both' ? 'justify' : 'left' })) r.style.setProperty(k, v);
   localStorage.setItem('plainpage-settings', JSON.stringify(set));
 }
 
@@ -217,7 +217,7 @@ function render(block, last, at, keep) {
   // Beside another pane the space is already narrow, so margins shrink with it.
   const side = (compare || nbOpen) && $('#stage').clientWidth > box.clientWidth * 1.3 ? 0.4 : 1;
   const W = Math.floor(Math.max(180, availW * (1 - 2 * set.margin * side / 100))), gap = 40;
-  Object.assign(flow.style, { width: W + 'px', columnWidth: W + 'px', columnGap: gap + 'px' });
+  Object.assign(flow.style, { width: W + 'px', columnWidth: W + 'px', columnGap: gap + 'px', textAlign: W < 14 * set.size ? 'left' : '' }); // few words fit on a narrow line, so even edges would leave holes in it
   const list = one ? [inSection()[para]] : inSection();
   flow.replaceChildren(...list.map(b => blockNode(b, W, H)));
   step = W + gap; pages = Math.max(1, Math.round((flow.scrollWidth + gap) / step));
@@ -331,7 +331,7 @@ function applyChrome() {
   $('#dots').hidden = !full || $('#reader').hidden;
 }
 function setFull(on, quiet) { if (full === on) return; full = on; peek = false; native?.fullscreen(on); applyChrome(); if (!quiet) placeNotebook(); }
-function showBar(on) { if (on === peek || (on && !barHidden())) return; peek = on; hidePick(); applyChrome(); placeNotebook(); }
+function showBar(on) { if (on === peek || (on && !barHidden())) return; peek = on; hidePick(); applyChrome(); } // no new layout: the text must not move
 let fullSince = 0;
 function toggleFull() {
   const on = !full;
@@ -501,7 +501,7 @@ function textSheet() {
   };
   openSheet('Text size and spacing', el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Move a slider and watch this text change.' })),
     slider('Text size', 'size', v => String(v)), slider('Letter and word spacing', 'letters', v => v ? String(v) : 'None'), slider('Line spacing', 'lines', v => (v / 10).toFixed(1)), slider('Margins', 'margin', v => v + '%'),
-    group('Letters', 'font', [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['OpenDyslexic', 'OpenDyslexic']]), group('Page colour', 'paper', [['white', 'White'], ['cream', 'Cream'], ['blue', 'Pale blue']]), group('Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]));
+    group('Text edges', 'edges', [['both', 'Even on both sides'], ['left', 'Even on the left']]), group('Letters', 'font', [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['OpenDyslexic', 'OpenDyslexic']]), group('Page colour', 'paper', [['white', 'White'], ['cream', 'Cream'], ['blue', 'Pale blue']]), group('Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]));
 }
 function noteSheet(id, fresh) {
   hidePick();
@@ -592,9 +592,12 @@ addEventListener('keydown', e => {
   if (d) { e.preventDefault(); turn(d); }
 });
 let tx = null; const pg = $('#page');
-pg.addEventListener('touchstart', e => { tx = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY, Date.now()] : null; }, { passive: true });
-pg.addEventListener('touchend', e => { if (!tx) return; const dx = e.changedTouches[0].clientX - tx[0], dy = e.changedTouches[0].clientY - tx[1]; const swipe = Date.now() - lastPen > 700 && Date.now() - tx[2] < 600 && getSelection().isCollapsed; tx = null; if (!swipe) return;
+// Swipes also count on the strip of the page bar, shown or not.
+for (const area of [pg, $('#reader footer')]) {
+area.addEventListener('touchstart', e => { tx = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY, Date.now()] : null; }, { passive: true });
+area.addEventListener('touchend', e => { if (!tx) return; const dx = e.changedTouches[0].clientX - tx[0], dy = e.changedTouches[0].clientY - tx[1]; const swipe = Date.now() - lastPen > 700 && Date.now() - tx[2] < 600 && getSelection().isCollapsed; tx = null; if (!swipe) return;
   if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) turn(dx < 0 ? 1 : -1); else if (Math.abs(dy) > 60 && Math.abs(dy) > 2 * Math.abs(dx)) showBar(dy < 0); });
+}
 pg.addEventListener('click', e => { if (e.target === pg) hidePick(); });
 
 /* ---------- pen on the text: drag to highlight, tap as with a finger ---------- */

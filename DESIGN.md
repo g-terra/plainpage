@@ -41,10 +41,13 @@ version number, at most once a day or when the reader taps "Check for updates". 
 - "One paragraph at a time" hides everything else.
 - Library: search covers titles, article text and notes. Each article has an Open button.
 - Sliders for text size, letter/word spacing, line spacing and margins, with a live preview.
-- Pages turn only with a sideways swipe or the Back and Next buttons, never by tapping the text or margins.
+- Pages turn only with a sideways swipe or the two arrow buttons, never by tapping the text or margins.
 - Full screen has its own button beside Menu. It hides every bar: swipe up for progress and page buttons, down to hide them;
   three dots open the menu. The bars can also be hidden without full screen.
-- The saved place stays put when the layout changes, so opening and closing the bar returns to the same page.
+- The hidden bar keeps its strip of the page free, so calling it up never moves or covers the text.
+- Text runs even to both edges, or only to the left (Text size and spacing). Lines too narrow for a few words always stay
+  even on the left, because stretching them would leave holes. Words are never hyphenated.
+- The saved place stays put when the layout changes, for example when the notebook opens and closes.
 - One Menu button. No animation, no grey text, large touch targets.
 
 ## Progress and goals

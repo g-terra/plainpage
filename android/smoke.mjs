@@ -4,7 +4,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), sh = c => execSync(c, { 
 const [t] = await (await fetch('http://localhost:9222/json')).json(), ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
 let id = 0; const open = new Map(); ws.onmessage = m => { const d = JSON.parse(m.data); open.get(d.id)?.(d); };
 const run = async code => { const n = ++id; ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression: `(async()=>{${code}})()`, awaitPromise: true, returnByValue: true } })); const r = await new Promise(ok => open.set(n, ok)); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails.exception)); return r.result.result.value; };
-const tap = t => run(`const b=[...document.querySelectorAll('button')].find(b=>b.offsetParent&&b.textContent.startsWith(${JSON.stringify(t)})); if(!b) throw new Error('no button ${t}'); b.click();`);
+const tap = t => run(`const b=[...document.querySelectorAll('button')].find(b=>b.offsetParent&&(b.getAttribute('aria-label')||b.textContent).startsWith(${JSON.stringify(t)})); if(!b) throw new Error('no button ${t}'); b.click();`);
 const until = async (code, what) => { for (let i = 0; i < 60; i++) { if (await run('return ' + code)) return; await wait(500); } throw new Error('timed out: ' + what + ' / ' + await run("return document.querySelector('#status').textContent")); };
 // CSS position on the page -> pixel on the screen
 const origin = () => { const x = sh('adb shell dumpsys window displays'); return +(x.match(/statusBars[^\n]*?frame=\[0,0\]\[\d+,(\d+)\]/)?.[1] || 0); };
@@ -30,12 +30,12 @@ if (job === 'main') {
   const up = await run("return [document.querySelector('#appver').textContent, document.querySelector('#updateText').textContent, document.querySelector('#update').hidden]"); console.log('update check:', up); assert.match(up[1], /^Version \d+\.\d+\.\d+ of Plainpage is available/); assert.equal(up[2], false); shot('1b-update');
   await tap('Get the update'); await tap('Not now');
   await tap('Try the sample'); await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'sample opens');
-  await tap('Next'); await wait(800); shot('2-reading');
+  await tap('Next page'); await wait(800); shot('2-reading');
   // Highlight with a real stylus event
   const q = await run("const r=document.querySelectorAll('#flow p')[0].getBoundingClientRect(); return [r.left,r.top,devicePixelRatio,screen.height,innerHeight]"), d = q[2], top = origin(); console.log('geometry', q, 'top', top);
   const px = (x, y) => `${Math.round(x * d)} ${Math.round(y * d + top)}`;
   sh(`adb shell input stylus swipe ${px(q[0] + 10, q[1] + 18)} ${px(q[0] + 260, q[1] + 20)} 700`); await wait(700);
-  const hl = await run("return [...document.querySelectorAll('#flow .hl.key')].map(n=>n.textContent).join('')"); console.log('pen highlighted:', hl); shot('3-pen-highlight'); assert.equal(hl, 'printed article assumes');
+  const hl = await run("return [...document.querySelectorAll('#flow .hl.key')].map(n=>n.textContent).join('')"); console.log('pen highlighted:', hl); shot('3-pen-highlight'); assert.match(hl, /^printed article/);
   // A very quick stroke on the next line must reach where the pen lifts
   sh(`adb shell input stylus swipe ${px(q[0] + 30, q[1] + 56)} ${px(q[0] + 330, q[1] + 57)} 60`); await wait(700);
   const quick = await run("return [...document.querySelectorAll('#flow .hl.key')].map(n=>n.textContent).join('')"); console.log('quick stroke:', quick); shot('3b-quick'); assert.ok(quick.length - hl.length > 20);
@@ -47,8 +47,8 @@ if (job === 'main') {
   // Real finger swipes: up shows the progress, sideways turns the page, down hides it, and a tap in the margin does nothing
   const f = await run("const r=document.querySelector('#page').getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2,r.width,r.right]"), t2 = origin();
   const at = (x, y) => `${Math.round(x * d)} ${Math.round(y * d + t2)}`, swipe = async (dx, dy) => { sh(`adb shell input swipe ${at(f[0] - dx / 2, f[1] - dy / 2)} ${at(f[0] + dx / 2, f[1] + dy / 2)} 200`); await wait(900); };
-  const now = () => run("return {bar:!!document.querySelector('footer').offsetParent, where:document.querySelector('#count').textContent, top:[...document.querySelectorAll('#flow [data-b]')].length && document.querySelector('#flow').scrollLeft+'/'+document.querySelector('#flow').textContent.length}");
-  const a0 = await now(); assert.equal(a0.bar, false); await swipe(0, -300); const a1 = await now(); console.log('swipe up:', a0, a1); assert.equal(a1.bar, true); shot('5b-progress');
+  const now = () => run("return {bar:getComputedStyle(document.querySelector('#next')).visibility==='visible', where:document.querySelector('#count').textContent, top:[...document.querySelectorAll('#flow [data-b]')].length && document.querySelector('#flow').scrollLeft+'/'+document.querySelector('#flow').textContent.length+'/'+[...document.querySelectorAll('#flow [data-b]')].map(n=>{const r=n.getBoundingClientRect();return Math.round(r.left)+','+Math.round(r.top)+','+Math.round(r.height)}).join(' ')}");
+  const a0 = await now(); assert.equal(a0.bar, false); await swipe(0, -300); const a1 = await now(); console.log('swipe up:', a0, a1); assert.equal(a1.bar, true); assert.equal(a1.top, a0.top, 'the text stays still'); shot('5b-progress');
   await swipe(-240, 0); const a2 = await now(); assert.notEqual(a2.where, a1.where); await swipe(240, 0); assert.equal((await now()).where, a1.where);
   await swipe(0, 300); const a3 = await now(); assert.deepEqual(a3, a0);
   sh(`adb shell input tap ${at(f[3] - 12, f[1])}`); await wait(700); assert.deepEqual(await now(), a0); console.log('swipes ok');
