@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No permissions on purpose: without INTERNET, Android itself keeps every file on the device. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only to ask GitHub whether there is a newer version. The reading page is blocked from the internet in MainActivity. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application android:label="Plainpage" android:icon="@mipmap/ic_launcher" android:theme="@style/Plain"
         android:allowBackup="false" android:supportsRtl="true">
         <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />

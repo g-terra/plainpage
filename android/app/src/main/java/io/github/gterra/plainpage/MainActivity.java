@@ -28,14 +28,18 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.json.JSONObject;
 
-/** A window around the web app packed in the assets. It answers every request itself; the app has no internet permission. */
+/** A window around the web app packed in the assets. It answers every request itself and the page is kept offline.
+ *  The only use of the internet is latest(): asking GitHub for the number of the newest version. */
 public class MainActivity extends Activity {
     private static final String HOST = "app.plainpage.invalid", HOME = "https://" + HOST + "/index.html";
+    private static final String RELEASES = "https://github.com/g-terra/plainpage/releases";
     private static final int PICK = 1, SAVE = 2, OLDEST_ENGINE = 98;
     private WebView web;
     private ValueCallback<Uri[]> picking;
@@ -69,6 +73,7 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false); s.setAllowContentAccess(false);
+        s.setBlockNetworkLoads(true); // the page itself never reaches the internet
         s.setTextZoom(100); s.setSupportZoom(false);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setVerticalScrollBarEnabled(false);
@@ -145,6 +150,15 @@ public class MainActivity extends Activity {
         private OutputStream out; private String name, type;
         @JavascriptInterface public void ready() { runOnUiThread(() -> { ready = true; deliver(); }); }
         @JavascriptInterface public void fullscreen(boolean on) { runOnUiThread(() -> bars(on)); }
+        @JavascriptInterface public String version() { return MainActivity.this.version(); }
+        @JavascriptInterface public void checkUpdate() {
+            new Thread(() -> { String tag = latest(); runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript("plainpageUpdate(" + JSONObject.quote(tag) + ")", null); }); }).start();
+        }
+        @JavascriptInterface public void getUpdate(String tag) {
+            if (!isVersion(tag)) return;
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES + "/download/" + tag + "/Plainpage-" + tag.substring(1) + ".apk"));
+            runOnUiThread(() -> { try { startActivity(i); } catch (ActivityNotFoundException e) { say("This tablet has no browser to download with."); } });
+        }
         @JavascriptInterface public void begin(String name, String type) throws IOException {
             if (out != null) out.close();
             this.name = name; this.type = type; out = new FileOutputStream(outbox());
@@ -157,6 +171,23 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> { try { startActivityForResult(i, SAVE); } catch (ActivityNotFoundException e) { say("This tablet cannot save files."); } });
         }
     }
+    /* ---------- newer versions ---------- */
+    // GitHub answers this address by pointing at the newest release, for example .../releases/tag/v0.2.0.
+    private static String latest() {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(RELEASES + "/latest").openConnection();
+            c.setRequestMethod("HEAD"); c.setInstanceFollowRedirects(false); c.setConnectTimeout(10000); c.setReadTimeout(10000);
+            c.setRequestProperty("User-Agent", "Plainpage"); c.getResponseCode();
+            String to = c.getHeaderField("Location"), tag = to == null ? "" : to.substring(to.lastIndexOf('/') + 1);
+            return isVersion(tag) ? tag : "";
+        } catch (IOException | RuntimeException e) { return ""; } finally { if (c != null) c.disconnect(); }
+    }
+    private static boolean isVersion(String tag) { return tag != null && tag.matches("v\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}"); }
+    private String version() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (android.content.pm.PackageManager.NameNotFoundException e) { return ""; }
+    }
+
     private File outbox() { return new File(getCacheDir(), "outbox"); }
     @SuppressWarnings("deprecation") private void bars(boolean hidden) {
         getWindow().getDecorView().setSystemUiVisibility(hidden

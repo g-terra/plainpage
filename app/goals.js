@@ -4,9 +4,9 @@ const BACK = /^(?:[\dA-Z]{1,2}[.\s]+)?(references|bibliography|works cited|liter
 export const PACE = 140; // words a minute: unhurried reading of academic text
 const words = b => b.crop ? 30 : b.text.split(/\s+/).length;
 
-// Everything except references and other back matter. If that leaves nothing, the whole text counts.
+// Everything except references, footnotes and other back matter. If that leaves nothing, the whole text counts.
 export function mainBlocks(data) {
-  const main = data.sections.filter(s => !BACK.test(s.title.trim())).flatMap(s => data.blocks.slice(s.from, s.to + 1)).filter(b => b.type !== 'ref');
+  const main = data.sections.filter(s => !BACK.test(s.title.trim())).flatMap(s => data.blocks.slice(s.from, s.to + 1)).filter(b => b.type !== 'ref' && b.type !== 'note');
   return main.length ? main : data.blocks;
 }
 export function readShare(data, seen) {
@@ -18,7 +18,7 @@ export function partsOf(data, minutes) {
   const want = minutes * PACE, parts = []; let cur = null, name = '';
   for (const b of mainBlocks(data)) {
     const last = cur?.blocks.at(-1), head = b.type === 'heading';
-    const canCut = cur && last.type !== 'heading' && last.type !== 'title' && b.type !== 'note' && !b.crop;
+    const canCut = cur && last.type !== 'heading' && last.type !== 'title' && !b.crop;
     if (canCut && (cur.words >= want || (head && cur.words >= want * 0.6))) cur = null;
     if (head) name = b.text;
     if (!cur) parts.push(cur = { title: name || 'First page', blocks: [], words: 0 });

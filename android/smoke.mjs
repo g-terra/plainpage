@@ -25,6 +25,10 @@ if (job === 'main') {
   console.log('engine', await run('return navigator.userAgent'), 'secure', await run('return isSecureContext'));
   assert.equal(await run('return !!window.PlainpageNative'), true); shot('1-library');
   assert.match(await run("try { await fetch('https://example.com/'); return 'reached' } catch (e) { return 'blocked' }"), /blocked/);
+  // The update check: a real answer from GitHub, and only Android may ask
+  await tap('Check for updates'); await until("!/Checking/.test(document.querySelector('#appver').textContent)", 'update check answers'); await wait(300);
+  const up = await run("return [document.querySelector('#appver').textContent, document.querySelector('#updateText').textContent, document.querySelector('#update').hidden]"); console.log('update check:', up); assert.match(up[1], /^Version \d+\.\d+\.\d+ of Plainpage is available/); assert.equal(up[2], false); shot('1b-update');
+  await tap('Get the update'); await tap('Not now');
   await tap('Try the sample'); await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'sample opens');
   await tap('Next'); await wait(800); shot('2-reading');
   // Highlight with a real stylus event
@@ -39,7 +43,15 @@ if (job === 'main') {
   await tap('Menu'); await tap('Notebook'); await wait(600);
   const c = await run("const r=document.querySelector('#nbpage canvas').getBoundingClientRect(); return [r.left,r.top,r.width]");
   sh(`adb shell input stylus swipe ${px(c[0] + 40, c[1] + 80)} ${px(c[0] + c[2] - 60, c[1] + 160)} 500`); await wait(2200); shot('4-notebook');
-  await tap('Menu'); await tap('Full screen'); await wait(1200); if (await run("return document.querySelector('#sheet').open")) await run("document.querySelector('#sheet').close()"); await wait(600); shot('5-full-screen');
+  await tap('Full screen'); await wait(1200); if (await run("return document.querySelector('#sheet').open")) await run("document.querySelector('#sheet').close()"); await wait(600); shot('5-full-screen');
+  // Real finger swipes: up shows the progress, sideways turns the page, down hides it, and a tap in the margin does nothing
+  const f = await run("const r=document.querySelector('#page').getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2,r.width,r.right]"), t2 = origin();
+  const at = (x, y) => `${Math.round(x * d)} ${Math.round(y * d + t2)}`, swipe = async (dx, dy) => { sh(`adb shell input swipe ${at(f[0] - dx / 2, f[1] - dy / 2)} ${at(f[0] + dx / 2, f[1] + dy / 2)} 200`); await wait(900); };
+  const now = () => run("return {bar:!!document.querySelector('footer').offsetParent, where:document.querySelector('#count').textContent, top:[...document.querySelectorAll('#flow [data-b]')].length && document.querySelector('#flow').scrollLeft+'/'+document.querySelector('#flow').textContent.length}");
+  const a0 = await now(); assert.equal(a0.bar, false); await swipe(0, -300); const a1 = await now(); console.log('swipe up:', a0, a1); assert.equal(a1.bar, true); shot('5b-progress');
+  await swipe(-240, 0); const a2 = await now(); assert.notEqual(a2.where, a1.where); await swipe(240, 0); assert.equal((await now()).where, a1.where);
+  await swipe(0, 300); const a3 = await now(); assert.deepEqual(a3, a0);
+  sh(`adb shell input tap ${at(f[3] - 12, f[1])}`); await wait(700); assert.deepEqual(await now(), a0); console.log('swipes ok');
   // Back closes one thing at a time and never quits from the reader
   sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#reader').classList.contains('full')"), false);
   sh('adb shell input keyevent BACK'); await wait(1200); assert.equal(await run("return document.querySelector('#library').hidden"), false);

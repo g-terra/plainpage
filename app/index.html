@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Plainpage</title>
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <main id="library">
   <h1>Plainpage</h1>
   <p class="lead">Open a PDF article. It is turned into calm, well-spaced pages.</p>
+  <div id="update" hidden><b id="updateText"></b><button class="btn" id="updateBtn">Get the update</button></div>
   <div class="row">
     <label class="btn primary" for="file">Open a PDF</label>
     <input id="file" type="file" accept="application/pdf,.pdf" class="vh">
@@ -25,10 +26,11 @@
   </section>
   <p class="small">Your files stay on this device. Nothing is uploaded.</p>
   <button class="btn" id="moveBtn">Move or back up your library</button>
+  <div id="version" hidden><span id="appver" role="status"></span><button class="btn" id="checkBtn">Check for updates</button></div>
 </main>
 
 <div id="reader" hidden>
-  <header><button class="btn" id="libBtn">Library</button><span id="where"></span><button class="btn" id="menuBtn" aria-haspopup="dialog">Menu</button></header>
+  <header><button class="btn" id="libBtn">Library</button><span id="where"></span><button class="btn" id="fullBtn">Full screen</button><button class="btn" id="menuBtn" aria-haspopup="dialog">Menu</button></header>
   <div id="stage">
     <section id="original" hidden aria-label="Original page"><div id="origbar"><span id="orignum"></span></div><div id="origwrap"><canvas id="origcv"></canvas><div id="origmarks"></div></div></section>
     <section id="page" aria-label="Article"><article id="flow"></article></section>
@@ -41,6 +43,7 @@
   <footer>
     <button class="btn turn" id="prev">Back</button>
     <div id="progress"><span id="count"></span><div id="bar"><i></i></div></div>
+    <button class="btn" id="exitFull" hidden>Exit full screen</button>
     <button class="btn turn primary" id="next">Next</button>
   </footer>
 </div>
@@ -51,6 +54,6 @@
   <button data-act="note">Add note</button><button data-act="remove">Remove</button><button data-act="cancel">Cancel</button>
 </div>
 <dialog id="sheet"><div id="sheetbody"></div></dialog>
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=14"></script>
 </body>
 </html>

@@ -7,7 +7,8 @@ trap 'adb logcat -d -b main,system,crash,events > shots/full-log.txt || true; ad
 adb shell wm size 1860x2480; adb shell wm density 300; adb shell settings put system accelerometer_rotation 0
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell dumpsys package $P > shots/package.txt; grep -q versionName shots/package.txt
-if grep android.permission.INTERNET shots/package.txt; then echo 'The app must not ask for internet access'; exit 1; fi
+# Internet is for the update check only, and nothing else may be asked for
+[ "$(sed -n '/requested permissions:/,/install permissions:/p' shots/package.txt | grep -oE 'android\.permission\.[A-Z_]+' | sort -u)" = android.permission.INTERNET ]
 adb shell settings put secure immersive_mode_confirmations confirmed   # Android's own one-time tip
 # On a fresh virtual tablet, Google Play services updates and restarts itself, and Android then closes every app using its
 # fonts ("depends on provider ... FontsProvider in dying proc"). Off, so that any exit seen here is Plainpage's own.

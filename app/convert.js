@@ -398,6 +398,7 @@ export function convert(rawPages) {
     flat.splice(at < 0 ? flat.length : at, 0, ...pack);
   }
   flat.forEach((b, i) => { b.id = i; });
+  for (const b of flat) if (b.notes) b.notes = b.notes.map(({ note, ...n }) => ({ ...n, id: note.id })).sort((a, z) => a.s - z.s);
 
   const refs = flat.filter(b => b.type === 'ref').map(b => ({ id: b.id, key: b.text.match(/^\[?(\w{1,6})[\].]/)?.[1] || null, text: b.text }));
   linkCitations(flat, refs);
@@ -431,6 +432,10 @@ function placeNotes(flat, notes) {
     if (!own) { loose.push(n); continue; }
     let to = flat.indexOf(own) + 1; while (flat[to]?.type === 'note') to++;
     flat.splice(to, 0, n); (own.noteKeys ||= []).push(k);
+    // Where the paragraph points to it, so the reader can open the footnote from there.
+    const sup = own.marks.filter(m => m.t === 'sup').flatMap(m => [...own.text.slice(m.s, m.e).matchAll(/\d+|[*†‡§¶]+/g)].map(d => ({ s: m.s + d.index, e: m.s + d.index + d[0].length, t: d[0] })))
+      .find(d => d.t === k && !(linked && own.marks.some(q => q.t === 'link' && q.s <= d.s && q.e > d.s))), i = sup ? sup.s : own.text.indexOf(k);
+    (own.notes ||= []).push({ s: i, e: i + k.length, key: k, note: n });
   }
   return loose;
 }

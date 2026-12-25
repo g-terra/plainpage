@@ -77,3 +77,4 @@ test('a picture at the very top of a page keeps its top edge', () => {
   const fig = convert([{ ...sheet([[420, 72, 'Fig. 1. The chart.', 8], [450, 72, long], [463, 72, long + '.']]), art: [{ x: 80, x2: 500, y: 40, y2: 400, image: true }] }]).blocks.find(b => b.type === 'figure');
   assert.ok(fig.crop.y <= 40);
 });
+test('a paragraph knows where each footnote belongs', () => { const i = d.blocks.findIndex(b => b.type === 'note'), b = d.blocks[i - 1]; assert.deepEqual(b.notes.map(n => [b.text.slice(n.s, n.e), n.key, n.id]), [['1', '1', i]]); assert.equal(b.notes[0].e, b.text.length); });

@@ -21,6 +21,7 @@ html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font:18p
 .small{font-size:16px}
 #library{max-width:820px;margin:0 auto;padding:9vh 24px 48px}
 #library h1{font-size:40px;line-height:1.1;margin:0 0 8px}#library h2{font-size:22px;margin:40px 0 8px}
+#update{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;border:3px solid;border-radius:12px;padding:14px 18px;margin-bottom:24px}#version{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:20px;font-size:16px}
 .lead{font-size:21px;margin:0 0 28px;max-width:32em}
 #shelfbox input,#sheetbody input[type=search]{font:inherit;font-size:20px;color:#000;background:#fff;border:2px solid #000;border-radius:8px;min-height:56px;padding:8px 16px;width:100%;min-width:0;-webkit-appearance:none;appearance:none}
 #find{display:flex;gap:10px;margin-bottom:12px}.tight{gap:8px}.tight .btn{padding:6px 14px}.gap{width:14px}
@@ -35,7 +36,7 @@ html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font:18p
 #reader{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #reader header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 24px}
 #where{flex:1;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#reader footer{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:20px;padding:12px 24px 16px}
+#reader footer{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:20px;padding:12px 24px 16px}
 .turn{min-width:112px;min-height:56px}
 #progress{text-align:center;font-size:16px;font-variant-numeric:tabular-nums}
 #bar{height:8px;border:2px solid;border-radius:4px;max-width:320px;margin:4px auto 0}#bar i{display:block;height:100%;background:var(--ink)}
@@ -81,7 +82,7 @@ textarea{width:100%;min-height:120px;font:20px/1.6 Atkinson,sans-serif;letter-sp
 blockquote{margin:0 0 14px;padding-left:14px;border-left:6px solid}
 .inkimg{width:100%;background:#fff;border:1px solid;display:block;margin-top:6px}
 .hl.found{outline:3px solid #000;outline-offset:2px}
-#reader.bare footer,#reader.full header{display:none}#reader.bare{grid-template-rows:auto minmax(0,1fr)}#reader.full{grid-template-rows:minmax(0,1fr)}#reader.bare #page{padding-bottom:28px}#reader.full #page{padding-top:52px}
+#reader.bare footer,#reader.full header{display:none}#reader.bare{grid-template-rows:auto minmax(0,1fr)}#reader.full{grid-template-rows:minmax(0,1fr) auto}#reader.bare #page{padding-bottom:28px}#reader.full #page{padding-top:52px}
 #dots{position:fixed;z-index:4;top:0;right:0;width:56px;height:48px;border:0;background:none;display:flex;gap:5px;align-items:center;justify-content:center;cursor:pointer}#dots i{width:6px;height:6px;border-radius:50%;background:var(--ink)}
 #stage[data-side=bottom]{flex-direction:column}#stage[data-side=top]{flex-direction:column-reverse}#stage[data-side=left]{flex-direction:row-reverse}
 #stage:not([data-side=""])>#page{flex:1 1 0;min-height:0}
@@ -94,4 +95,4 @@ blockquote{margin:0 0 14px;padding-left:14px;border-left:6px solid}
 .slide{margin-bottom:12px}.slidename{display:flex;justify-content:space-between}.track{display:flex;gap:14px;align-items:center}.track .btn{width:52px;padding:0;font-size:24px;flex:none}
 input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:48px;margin:0;background:linear-gradient(#000,#000) center/100% 6px no-repeat;cursor:pointer}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;border-radius:50%;background:#fff;border:5px solid #000}input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#fff;border:5px solid #000}
-@media (max-width:767px){.info{width:100%}.art{flex-direction:column;align-items:flex-start}#reader header,#reader footer{padding-inline:14px}.turn{min-width:84px;padding-inline:12px}#page{padding-inline:16px}#stage.compare{flex-direction:column}#stage.compare #original{border-right:0;border-bottom:2px solid}#library h1{font-size:34px}}
+@media (max-width:767px){.info{width:100%}.art{flex-direction:column;align-items:flex-start}#reader header,#reader footer{padding-inline:14px;gap:8px}#reader header .btn,#exitFull{padding-inline:10px}.turn{min-width:84px;padding-inline:12px}#page{padding-inline:16px}#stage.compare{flex-direction:column}#stage.compare #original{border-right:0;border-bottom:2px solid}#library h1{font-size:34px}}
