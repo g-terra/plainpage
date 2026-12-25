@@ -9,6 +9,9 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell dumpsys package $P > shots/package.txt; grep -q versionName shots/package.txt
 if grep android.permission.INTERNET shots/package.txt; then echo 'The app must not ask for internet access'; exit 1; fi
 adb shell settings put secure immersive_mode_confirmations confirmed   # Android's own one-time tip
+# On a fresh virtual tablet, Google Play services updates and restarts itself, and Android then closes every app using its
+# fonts ("depends on provider ... FontsProvider in dying proc"). Off, so that any exit seen here is Plainpage's own.
+adb shell pm disable-user --user 0 com.google.android.gms
 adb logcat -c
 adb shell am start -W -n $P/io.github.gterra.plainpage.MainActivity
 sleep 8

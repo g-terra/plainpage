@@ -4,6 +4,14 @@ on:
   pull_request:
 permissions: { contents: read }
 jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts && npm test
   test:
     # Three virtual tablets at once: a crash that only happens sometimes should still show up
     strategy: { fail-fast: false, matrix: { tablet: [1, 2, 3] } }
@@ -13,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm ci --ignore-scripts && npm test
+      - run: npm ci --ignore-scripts
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
@@ -30,7 +38,7 @@ jobs:
         with: { name: 'shots-${{ matrix.tablet }}', path: shots }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+    needs: [code, test]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions: { contents: write }
