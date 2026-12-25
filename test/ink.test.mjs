@@ -1,0 +1,10 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { pressureOf, widthAt, drawStroke } from '../app/ink.js'; import { addMark, touching, remap } from '../app/marks.js';
+test('pressure comes from the pen only', () => { assert.equal(pressureOf({ pointerType: 'pen', pressure: 0.83 }), 0.83); assert.equal(pressureOf({ pointerType: 'pen', pressure: 0 }), 0.5); assert.equal(pressureOf({ pointerType: 'touch', pressure: 1 }), 0.5); });
+test('firm lines are wider, old strokes keep the normal line', () => { assert.ok(widthAt(1) > 3 * widthAt(0.1)); assert.equal(widthAt(undefined), 1); });
+test('a stroke is drawn with varying width', () => { const w = []; const g = { set lineWidth(v) { w.push(v); }, beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, stroke() {}, arc() {}, fill() {} }; drawStroke(g, [[0, 0, 0.1], [9, 0, 0.5], [18, 0, 1]], 2); assert.ok(w[1] > w[0]); });
+const M = (id, s, e, x = {}) => ({ id, block: 1, s, e, kind: 'key', last: true, ...x });
+test('overlapping same-kind highlight is extended', () => { const r = addMark([M('a', 0, 10)], [{ block: 1, s: 5, e: 20 }], 'key', 'b'); assert.deepEqual(r.map(m => [m.s, m.e]), [[0, 20]]); });
+test('a highlight with a note, or of another kind, is never swallowed', () => { assert.equal(addMark([M('a', 0, 10, { note: 'x' })], [{ block: 1, s: 5, e: 20 }], 'key', 'b').length, 2); assert.equal(addMark([M('a', 0, 10)], [{ block: 1, s: 5, e: 20 }], 'question', 'b').length, 2); });
+test('eraser finds touched highlights', () => assert.deepEqual(touching([M('a', 0, 10), M('b', 30, 40)], [{ block: 1, s: 5, e: 20 }]), ['a']));
+test('highlights follow their words when an article is rebuilt', () => { const old = [{ id: 0, text: 'aa' }, { id: 1, text: 'the cat sat' }, { id: 2, text: 'half a' }], now = [{ id: 0, text: 'aa' }, { id: 1, text: 'note' }, { id: 2, text: 'the cat sat' }, { id: 3, text: 'x half a sentence' }]; const r = remap([M('a', 4, 7), M('b', 0, 6, { block: 2 })], old, now); assert.deepEqual(r.map(m => now[m.block].text.slice(m.s, m.e)), ['cat', 'half a']); });

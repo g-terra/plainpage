@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Plainpage</title>
+<link rel="stylesheet" href="style.css?v=11">
+</head>
+<body>
+<main id="library">
+  <h1>Plainpage</h1>
+  <p class="lead">Open a PDF article. It is turned into calm, well-spaced pages.</p>
+  <div class="row">
+    <label class="btn primary" for="file">Open a PDF</label>
+    <input id="file" type="file" accept="application/pdf,.pdf" class="vh">
+    <button class="btn" id="sample">Try the sample article</button>
+  </div>
+  <p id="status" role="status"></p>
+  <section id="shelfbox" hidden>
+    <div class="shelfhead"><h2>Library</h2><span id="today"></span><button class="btn" id="goalsBtn">Reading goals</button></div>
+    <div id="find"><input id="q" type="search" placeholder="Search titles, text and notes" aria-label="Search your library" autocomplete="off"><button class="btn" id="qclear" hidden>Clear</button></div>
+    <div class="row tight" id="filters"></div>
+    <p id="found" role="status"></p>
+    <ul id="shelf"></ul>
+  </section>
+  <p class="small">Your files stay on this device. Nothing is uploaded.</p>
+</main>
+
+<div id="reader" hidden>
+  <header><button class="btn" id="libBtn">Library</button><span id="where"></span><button class="btn" id="menuBtn" aria-haspopup="dialog">Menu</button></header>
+  <div id="stage">
+    <section id="original" hidden aria-label="Original page"><div id="origbar"><span id="orignum"></span></div><div id="origwrap"><canvas id="origcv"></canvas><div id="origmarks"></div></div></section>
+    <section id="page" aria-label="Article"><article id="flow"></article></section>
+    <section id="notebook" hidden aria-label="Notebook">
+      <div class="nbbar"><button class="btn" data-tool="pen">Pen</button><button class="btn" data-tool="eraser">Eraser</button><button class="btn" id="nbundo">Undo</button><span></span><button class="btn" id="nbmove">Move</button><button class="btn" id="nbclose">Close</button></div>
+      <div id="nbpage"><canvas aria-label="Handwriting page"></canvas></div>
+      <div class="nbbar"><button class="btn" id="nbprev">Previous</button><span id="nbcount"></span><button class="btn" id="nbnext">Next page</button></div>
+    </section>
+  </div>
+  <footer>
+    <button class="btn turn" id="prev">Back</button>
+    <div id="progress"><span id="count"></span><div id="bar"><i></i></div></div>
+    <button class="btn turn primary" id="next">Next</button>
+  </footer>
+</div>
+
+<button id="dots" hidden aria-label="Menu" aria-haspopup="dialog"><i></i><i></i><i></i></button>
+<div id="marker" hidden role="toolbar" aria-label="Mark the selected text">
+  <button data-kind="key">Key idea</button><button data-kind="evidence">Evidence</button><button data-kind="question">Question</button>
+  <button data-act="note">Add note</button><button data-act="remove">Remove</button><button data-act="cancel">Cancel</button>
+</div>
+<dialog id="sheet"><div id="sheetbody"></div></dialog>
+<script type="module" src="app.js?v=11"></script>
+</body>
+</html>

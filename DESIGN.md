@@ -1,0 +1,68 @@
+# Plainpage: design
+
+**Purpose.** Let a person with dyslexia read long academic PDFs on a Boox colour e-ink tablet
+(assumed: Note Air6 C, 10.3", Android 16, pen), and check the same thing on a computer.
+
+**Would fail if:** it silently loses or reorders text, or the screen is full of controls.
+
+## Approaches considered
+| | Good | Bad |
+|---|---|---|
+| **Web app (chosen for the mock)** | Same code on computer and tablet; nothing to install; fast to change | Pen feel limited to what the browser gives |
+| Native Android app | Best pen and e-ink refresh control | Can't be checked on the computer; slow to change |
+| Convert to EPUB and use the Boox reader | Least work | No control over reading, highlighting or checking against the original |
+
+Later: wrap the same web app as an installable Android app once the reading experience is right.
+
+## Conversion rules
+1. Read text with its position, size and font. Everything runs on the device; no upload.
+2. Work out columns and reading order.
+3. Remove running headers, footers and page numbers.
+4. Rejoin lines into paragraphs and mend words split by hyphens.
+5. Find headings and split the article into sections.
+6. Keep figures, tables and displayed equations as pictures cut from the original page: never guess at them.
+7. Fold in-text citations to a small marker; tap to see the reference.
+8. Every paragraph remembers where it came from, so "Original" can always show the source.
+
+9. Footnotes sit in a box under the paragraph that points to them; figures follow their first mention.
+10. Raised numbers are folded as citations when they match the reference list (never powers or footnotes).
+11. `p < 0.001`, number ranges and hyphenated words never break across lines. Italics show as bold (can be turned off).
+12. If the PDF links its raised citations, linked numbers are references and unlinked ones are footnotes.
+13. Affiliations sit under the authors. Web addresses stored letter by letter are rejoined. All-bold paragraphs show in normal weight.
+14. Figures are cropped to the real picture, which may be wider than the text. Text drawn as shapes cannot be read.
+
+## Reading
+- One section at a time, in pages, not scrolling (scrolling smears on e-ink).
+- Spacing comes first, font second: research supports spacing more than special fonts.
+- "One paragraph at a time" hides everything else.
+- Library: search covers titles, article text and notes. Each article has an Open button.
+- Sliders for text size, letter/word spacing, line spacing and margins, with a live preview.
+- Full screen hides every bar; three dots open the menu. Page buttons can also be hidden on their own:
+  tap the margins or swipe to turn pages.
+- One Menu button. No animation, no grey text, large touch targets.
+
+## Progress and goals
+- The library shows a progress bar for each article, with Reset. Reset keeps marks, notes and the notebook.
+- Progress counts text the reader has turned past. Jumping ahead does not count; references and back matter are left out.
+- Reading goals are optional and off at first. Parts of about 3, 5 or 10 minutes end between paragraphs. The footer bar
+  shows the current part. A finished part fills a square; reaching the daily goal gives a star.
+- No streaks, reminders or lost points: missing a day must never feel like failing. No animation (e-ink).
+
+## Marking
+- Tap a sentence to select it, or drag for an exact range.
+- Three marks with meanings: Key idea, Evidence, Question. Each also has its own underline style, so
+  they are distinct without colour.
+- Pen on the text: drag to highlight at once with the last kind used; tap to select a sentence; eraser end removes.
+- Pen pressure changes line width. Writing is saved 1.5 s after the last stroke, so saving never interrupts it.
+- Side notebook for the stylus: on the left of the text, movable to any side.
+  Once a pen is used, touch no longer draws. Ink shrinks to fit after rotation and is never cut off.
+- Notes are typed or handwritten. Export everything as Markdown.
+
+## Not in the mock
+Scanned PDFs (needs text recognition), read-aloud, sync between devices, native pen ink.
+
+## Device facts
+- The test tablet's browser reports Chrome 111 and a 1167 x 1404 screen area. Newer PDF.js versions do not
+  run there (`Promise.withResolvers` is missing), so `pdfjs-dist` is pinned to 4.10.38. Before upgrading it,
+  run `python3 tools/check-server.py` and open port 5181 on the tablet.
+- For testing, serve `app/` on the local network (`npm run tablet`) and open the computer's address on the tablet.

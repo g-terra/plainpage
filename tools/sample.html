@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Reading long articles on paper-like screens</title>
+<style>
+@page{size:A4;margin:22mm 17mm 20mm;@top-center{content:"PLAINPAGE SAMPLE ARTICLE · WRITTEN FOR TESTING";font:7.5pt Times}@bottom-center{content:counter(page);font:8pt Times}}
+@page:first{@top-center{content:""}}
+body{font:9.6pt/1.22 "Times New Roman",Times,serif;margin:0;text-align:justify;hyphens:auto}
+h1{font-size:19pt;line-height:1.15;text-align:center;margin:0 0 8pt;hyphens:none}
+.au{text-align:center;margin:0 0 14pt;font-size:10.5pt}
+.cols{columns:2;column-gap:7mm}
+h2{font-size:11pt;margin:11pt 0 4pt;text-align:left}h3{font-size:9.6pt;font-style:italic;margin:8pt 0 3pt;text-align:left}
+p{margin:0;text-indent:1.3em}h2+p,h3+p,.ab p,.n{text-indent:0}
+.ab{font-size:8.8pt}
+sup{font-size:6.5pt;line-height:0}
+figure{margin:9pt 0;break-inside:avoid}figcaption{font-size:8.2pt;text-align:left;margin-top:4pt}
+table{border-collapse:collapse;width:100%;font-size:8pt;text-align:left;border-top:1px solid;border-bottom:1px solid}th{border-bottom:.6px solid}td,th{padding:2pt 4pt;hyphens:none}
+.eq{text-align:center;margin:7pt 0;font-family:"STIX Two Math","STIXGeneral","Times New Roman";font-size:10.5pt;text-indent:0}
+.fn{font-size:7.6pt;border-top:.5px solid;padding-top:3pt;margin-top:9pt;text-indent:0}
+.ref{font-size:8.2pt;text-indent:-1.4em;padding-left:1.4em;margin-bottom:2pt}
+</style>
+<h1>Reading Long Articles on Paper-Like Screens: What Layout Changes and What It Does Not</h1>
+<p class="au" style="text-indent:0">Sample article written to test the Plainpage converter</p>
+<div class="cols">
+<div class="ab"><h2>Abstract</h2><p>Academic articles are written for a printed page. Two narrow columns, small type and tight spacing save paper, but they ask a great deal from the reader. This sample article describes how a reading tool can rebuild such a page for people with dyslexia. It covers spacing, line length and typeface, and explains which parts of an article should never be rewritten by software.</p></div>
+<h2>1 Introduction</h2>
+<p>A printed article assumes that the reader can hold a place on a crowded page. The eye must finish a short line, travel back, and land on the next line without slipping. For many readers with dyslexia this return movement is where reading breaks down, and the cost grows with the length of the document.</p>
+<p>Electronic paper offers a calmer surface than a backlit display. It reflects light, it does not flicker, and it can show a page for as long as the reader needs. Yet most electronic paper devices simply display the original file. The columns stay narrow, the type stays small, and zooming means dragging the page from side to side.</p>
+<p>Research on spacing suggests a better route. Extra-large letter spacing improved reading in a group of children with dyslexia [1]. Shorter lines helped some struggling readers on a small screen [2]. These results do not prove that one layout suits everybody, so a reading tool should offer choices and remember them.<sup>1</sup></p>
+<h2>2 What the Page Demands</h2>
+<h3>2.1 Crowding and spacing</h3>
+<p>Letters that stand close together are harder to identify than letters that stand alone. This effect is called crowding. Increasing the space between letters reduces it, although the space between words must grow at the same time. If only the letters move apart, words begin to dissolve into each other, and reading becomes slower rather than faster [3].</p>
+<p>A simple rule keeps the two in balance. Let the space between words grow with the space between letters:</p>
+<p class="eq">𝑤 = 𝑤₀ + 3.5 × 𝑠 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(1)</p>
+<p class="n">where <i>s</i> is the added letter spacing and <i>w</i> is the resulting word space. The factor in this rule is a design choice made for this sample, not a research finding.</p>
+<h3>2.2 Typeface</h3>
+<p>Several typefaces have been designed for readers with dyslexia. When researchers matched the spacing of an ordinary typeface to that of a special one, the difference in reading speed was no longer significant [4]. A study of OpenDyslexic found no improvement in reading rate or accuracy [5]. Personal preference still matters: a page that feels comfortable is a page that gets read.</p>
+<figure><svg viewBox="0 0 240 120" width="100%"><g fill="none" stroke="#000"><rect x="8" y="10" width="62" height="86"/><path d="M14 20h22M14 26h22M14 32h22M14 38h22M14 44h22M14 50h22M14 56h22M14 62h22M42 20h22M42 26h22M42 32h22M42 38h22M42 44h22M42 50h22M42 56h22M42 62h22"/><path d="M84 53h48m-8-6l8 6l-8 6" stroke-width="2"/><rect x="150" y="10" width="74" height="86"/></g><g stroke="#1b5fae" stroke-width="3"><path d="M160 26h54M160 42h50M160 58h54M160 74h32"/></g><text x="39" y="110" text-anchor="middle" font-size="8">Printed page</text><text x="187" y="110" text-anchor="middle" font-size="8">Rebuilt page</text></svg>
+<figcaption><b>Figure 1.</b> A two-column page is rebuilt as a single column with fewer, larger and more widely spaced lines.</figcaption></figure>
+<h2>3 Rebuilding the Page</h2>
+<h3>3.1 Finding the reading order</h3>
+<p>A PDF file does not store paragraphs. It stores small pieces of text and the position of each piece. Software must work out which pieces form a line, which lines form a column, and which column comes first. A mistake at this stage is serious, because sentences from two columns become mixed and the result looks plausible while making no sense.</p>
+<p>Page furniture must also be removed. Running titles, page numbers and journal names interrupt the sentence that crosses from one page to the next. A listener would never accept a radio programme that announced its own name in the middle of every tenth sentence, and a reader should not have to accept it either.</p>
+<h3>3.2 What to leave alone</h3>
+<p>Some parts of an article carry meaning in their layout. Tables, figures and displayed equations belong to this group. Table 1 lists how each part is handled. The safest treatment is to show a picture of the original, since a picture cannot introduce an error that was not already there.</p>
+<figure><figcaption style="margin-bottom:4pt"><b>Table 1.</b> How each part of an article is treated.</figcaption><table><tr><th>Part</th><th>Treatment</th><th>Reason</th></tr><tr><td>Body text</td><td>Rebuilt</td><td>Needs spacing</td></tr><tr><td>Headings</td><td>Rebuilt</td><td>Show structure</td></tr><tr><td>Tables</td><td>Picture</td><td>Layout has meaning</td></tr><tr><td>Equations</td><td>Picture</td><td>Must stay exact</td></tr><tr><td>Citations</td><td>Folded</td><td>Break the sentence</td></tr></table></figure>
+<h3>3.3 Folding the citations</h3>
+<p>Citations protect the honesty of academic writing, but they sit in the middle of sentences. A run of names and years can be longer than the claim it supports. Folding a citation into a small marker keeps the sentence whole while leaving the source one tap away [1, 4].</p>
+<h2>4 Working with the Text</h2>
+<p>Reading an article is rarely a single pass. Readers return to a claim, compare it with another and write down a doubt before it disappears. A tool that supports this work needs three things: a way to mark a passage, a way to say why it was marked, and a way to find it again.</p>
+<p>Marks that carry a meaning are more useful than marks that carry only a colour. A reader who labels a passage as a key idea, a piece of evidence or an open question has already begun to organise the article. When the marks are gathered in one list, that list becomes the first draft of a summary.</p>
+<h2>5 Limits</h2>
+<p>A rebuilt page is an interpretation. Unusual layouts will confuse any set of rules, and scanned documents contain no text to rebuild until they have been recognised. For this reason the original page should always be close at hand, so that a reader who doubts a sentence can check it without leaving the article.</p>
+<h2>6 Conclusion</h2>
+<p>Layout does not change what an article says, but it changes who can comfortably read it. Spacing, short lines and a quiet screen are modest measures. Combined with a faithful conversion and simple marking tools, they can return attention from the page to the argument.</p>
+<p class="fn"><sup>1</sup> Spacing that helps one reader may slow another. Settings should be tested by the person who will use them.</p>
+<h2>References</h2>
+<p class="ref">[1] Zorzi, M. et al. Extra-large letter spacing improves reading in dyslexia. <i>PNAS</i>, 109(28), 11455–11459, 2012.</p>
+<p class="ref">[2] Schneps, M. H. et al. Shorter lines facilitate reading in those who struggle. <i>PLoS ONE</i>, 8(8), e71161, 2013.</p>
+<p class="ref">[3] Galliussi, J. et al. Inter-letter spacing, inter-word spacing, and font with dyslexia-friendly features. <i>Annals of Dyslexia</i>, 70, 141–152, 2020.</p>
+<p class="ref">[4] Marinus, E. et al. A special font for people with dyslexia: does it work and, if so, why? <i>Dyslexia</i>, 22(3), 233–244, 2016.</p>
+<p class="ref">[5] Wery, J. J. and Diliberto, J. A. The effect of a specialized dyslexia font, OpenDyslexic, on reading rate and accuracy. <i>Annals of Dyslexia</i>, 67, 114–127, 2017.</p>
+</div></html>

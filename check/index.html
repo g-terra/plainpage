@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plainpage check</title>
+<style>body{font:20px/1.5 sans-serif;margin:24px;color:#000;background:#fff}li{margin:6px 0;overflow-wrap:anywhere}#end{font-weight:bold}</style></head><body>
+<h1>Tablet check</h1><p id="end">Checking. This takes up to a minute.</p><ol id="out"></ol>
+<script>
+// Old-style script on purpose: it must run in browsers too old for the app itself.
+var results = [], out = document.getElementById('out');
+function note(name, ok, info) { results.push({ name: name, ok: ok, info: String(info || '') }); var li = document.createElement('li'); li.textContent = name + ': ' + (ok ? 'OK' : 'FAILED') + (info ? ' (' + info + ')' : ''); out.appendChild(li); }
+function test(name, fn) { return function () { return new Promise(function (done) {
+  var over = false, end = function (ok, i) { if (!over) { over = true; clearTimeout(t); note(name, ok, i); done(); } };
+  var t = setTimeout(function () { end(false, 'no answer after 12 seconds'); }, 12000);
+  try { Promise.resolve(fn()).then(function (i) { end(true, i); }, function (e) { end(false, (e && e.name) + ': ' + (e && e.message)); }); } catch (e) { end(false, e.name + ': ' + e.message); } }); }; }
+function imp(u) { return new Function('u', 'return import(u)')(u); }
+function script(u) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = function () { no(new Error('did not load')); }; document.head.appendChild(s); }); }
+var here = location.origin + '/', bytes;
+function read(lib, worker) { lib.GlobalWorkerOptions.workerSrc = worker; return lib.getDocument({ data: bytes.slice(0), fontExtraProperties: true }).promise.then(function (d) { return d.getPage(1); }).then(function (p) {
+  return Promise.all([p.getTextContent(), p.getOperatorList()]).then(function (r) { var v = p.getViewport({ scale: 1 }), c = document.createElement('canvas'); c.width = v.width; c.height = v.height; return p.render({ canvas: c, canvasContext: c.getContext('2d'), viewport: v }).promise.then(function () { return r[0].items.length + ' pieces of text, page drawn'; }); }); }); }
+var steps = [
+  test('Load the sample PDF', function () { return fetch(here + 'sample.pdf').then(function (r) { return r.arrayBuffer(); }).then(function (b) { bytes = new Uint8Array(b); return bytes.length + ' bytes'; }); }),
+  test('Saving on this device', function () { return new Promise(function (ok, no) { var r = indexedDB.open('plainpage-check', 1); r.onupgradeneeded = function () { r.result.createObjectStore('f'); }; r.onerror = function () { no(r.error); }; r.onsuccess = function () { var t = r.result.transaction('f', 'readwrite'); t.objectStore('f').put(bytes, 'x'); t.oncomplete = function () { r.result.close(); ok('saved'); }; t.onerror = t.onabort = function () { no(t.error); }; }; }); }),
+  test('Current PDF engine', function () { return imp(here + 'pdf4/pdf.min.mjs').then(function (l) { return read(l, here + 'pdf4/pdf.worker.min.mjs'); }); }),
+  test('Rebuilding the text', function () { return imp(here + 'convert.js').then(function (m) { return typeof m.convert; }); }),
+  test('Reader program', function () { return imp(here + 'extract.js').then(function (m) { return typeof m.extractPage + ', select by tap: ' + !!(document.caretPositionFromPoint || document.caretRangeFromPoint) + ', structuredClone: ' + (typeof structuredClone); }); })];
+steps.reduce(function (p, s) { return p.then(s); }, Promise.resolve()).then(function () {
+  var x = new XMLHttpRequest(); x.open('POST', here + 'report'); x.onload = function () { document.getElementById('end').textContent = 'Done. The result was sent to your Mac.'; }; x.onerror = function () { document.getElementById('end').textContent = 'Done, but the result could not be sent. Please send a photo of this page.'; };
+  x.send(JSON.stringify({ browser: navigator.userAgent, screen: innerWidth + 'x' + innerHeight + ' @' + devicePixelRatio, results: results }));
+});
+</script></body></html>
