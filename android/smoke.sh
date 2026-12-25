@@ -21,5 +21,8 @@ node android/smoke.mjs empty
 adb shell am start -W -a android.intent.action.VIEW -t application/pdf -d content://media/external/file/$ID --grant-read-uri-permission -n $P/io.github.gterra.plainpage.MainActivity
 sleep 6; adb exec-out screencap -p > shots/6-from-another-app.png
 node android/smoke.mjs incoming
+node android/smoke.mjs empty
+adb shell am force-stop $P; adb shell am start -W -n $P/io.github.gterra.plainpage.MainActivity; sleep 5; connect
+node android/smoke.mjs files || { adb logcat -d | grep -iE 'plainpage|chromium|AndroidRuntime' | tail -200 > shots/log.txt; adb exec-out screencap -p > shots/failed.png; exit 1; }
 adb logcat -d | grep -iE 'plainpage|chromium|AndroidRuntime' | tail -200 > shots/log.txt
 ! grep -E 'FATAL EXCEPTION' shots/log.txt

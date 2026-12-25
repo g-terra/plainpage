@@ -8,6 +8,18 @@ const tap = t => run(`const b=[...document.querySelectorAll('button')].find(b=>b
 const until = async (code, what) => { for (let i = 0; i < 60; i++) { if (await run('return ' + code)) return; await wait(500); } throw new Error('timed out: ' + what + ' / ' + await run("return document.querySelector('#status').textContent")); };
 // CSS position on the page -> pixel on the screen
 const origin = () => { const x = sh('adb shell dumpsys window displays'); return +(x.match(/statusBars[^\n]*?frame=\[0,0\]\[\d+,(\d+)\]/)?.[1] || 0); };
+// A real finger tap on a button or label of the page (file inputs only react to real taps)
+const press = async t => { const q = await run(`const b=[...document.querySelectorAll('button,label.btn')].filter(b=>b.offsetParent&&b.textContent.startsWith(${JSON.stringify(t)})).at(-1); if(!b) throw new Error('no ${t}'); const r=b.getBoundingClientRect(); return [(r.left+r.width/2)*devicePixelRatio,(r.top+r.height/2)*devicePixelRatio]`); sh(`adb shell input tap ${Math.round(q[0])} ${Math.round(q[1] + origin())}`); };
+// Tap something in Android's own file picker, by its text
+const pickerTap = async (want, name) => {
+  let seen = '';
+  for (let i = 0; i < 15; i++) {
+    await wait(1500); sh('adb shell uiautomator dump /sdcard/ui.xml || true'); const xml = sh('adb shell cat /sdcard/ui.xml || true');
+    const nodes = [...xml.matchAll(/<node [^>]*?text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)]; seen = nodes.map(n => n[1]).filter(Boolean).join(' | ');
+    const n = nodes.find(n => want.test(n[1])); if (n) { shot(name); sh(`adb shell input tap ${(+n[2] + +n[4]) >> 1} ${(+n[3] + +n[5]) >> 1}`); return; }
+  }
+  shot(name); throw new Error(`the file picker does not show ${want}: ${seen}`);
+};
 const job = process.argv[2];
 if (job === 'main') {
   console.log('engine', await run('return navigator.userAgent'), 'secure', await run('return isSecureContext'));
@@ -36,6 +48,15 @@ if (job === 'main') {
   const r = await run("const s=await import('/store.js'),t=await import('/transfer.js'); const d=(await s.allDocs())[0], f=await s.getFile(d.id); const u=await t.unpack(t.pack([{doc:d,bytes:f}])); const b=await u.docs[0].bytes(); return s.idOf(b)===d.id"); assert.equal(r, true);
   await tap('Move or back up'); await tap('Save library'); await wait(3500); shot('7-save-library'); assert.match(sh('adb shell dumpsys activity activities | grep -iE "ResumedActivity" || true'), /documentsui/i); sh('adb shell input keyevent BACK'); await wait(1200);
   if (await run("return document.querySelector('#sheet').open")) await run("document.querySelector('#sheet').close()");
+} else if (job === 'files') {
+  // Open a PDF, save the library, delete the article, bring it back: all through Android's file picker
+  await press('Open a PDF'); await pickerTap(/^From another app/, '8-pick-pdf'); await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'PDF from the picker'); console.log('opened through the picker');
+  await run("const s=await import('/store.js'); const d=(await s.allDocs())[0]; d.marks=[{id:'keep',block:3,s:0,e:9,kind:'key',last:true,note:'my note'}]; await s.putDoc(d); location.reload()"); await wait(2500);
+  await press('Move or back up'); await wait(700); await press('Save library'); await pickerTap(/^save$/i, '9-save'); await wait(3000);
+  await run("const s=await import('/store.js'); for (const d of await s.allDocs()) await s.removeDoc(d.id); location.reload()"); await wait(2500);
+  await press('Move or back up'); await wait(700); await press('Bring in'); await pickerTap(/^Plainpage library/, '10-bring-in');
+  await until("/1 article added/.test(document.querySelector('#sheetbody').textContent)", 'library comes back');
+  assert.equal(await run("const s=await import('/store.js'); const d=(await s.allDocs())[0], f=await s.getFile(d.id); return d.marks[0].note+' '+(s.idOf(f)===d.id)"), 'my note true'); shot('11-back'); console.log('library saved and brought back');
 } else if (job === 'empty') { await run("const s=await import('/store.js'); for (const d of await s.allDocs()) await s.removeDoc(d.id)");
 } else { await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'PDF from another app'); console.log('opened from another app:', await run('return document.title')); }
 console.log(job, 'ok'); ws.close();
