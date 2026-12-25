@@ -9,6 +9,7 @@ import { addMark, touching, remap } from './marks.js';
 import { readShare, partsOf, isDone, partShare, dayKey, addDone, lastWeek, streakOf } from './goals.js';
 
 import { pack, unpack, mergeDoc, mergeDays } from './transfer.js';
+import { addPage, sumOf, paceOf, back, calendar, dropDays, dropArticle, mergeLog } from './log.js';
 import { hidden, ownedNotes, unnumbered } from './chips.js';
 import { newer } from './update.js';
 import { icon } from './icons.js';
@@ -35,7 +36,7 @@ let rec = null, pdf = null, sec = 0, page = 0, pages = 1, step = 1, pick = null,
 
 /* ---------- settings ---------- */
 const RANGES = { size: [16, 44, 1], letters: [0, 15, 1], lines: [13, 26, 1], margin: [0, 32, 2] };
-const set = Object.assign({ font: 'Atkinson', size: 22, letters: 4, lines: 17, margin: 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'both', fit: 'page', chips: 'fold', buttons: true, pen: 'key', side: { wide: 'left', tall: 'left' }, goals: false, minutes: 5, daily: 2 }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
+const set = Object.assign({ font: 'Atkinson', size: 22, letters: 4, lines: 17, margin: 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'both', fit: 'page', chips: 'fold', buttons: true, pen: 'key', side: { wide: 'left', tall: 'left' }, goals: false, minutes: 5, daily: 2, name: '', askedName: false }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
 if (set.size < 16) set.size = [18, 20, 22, 25, 28, 32, 37][set.size] || 22; // settings saved by the first version
 if (!set.leftNotebook) { set.side = { wide: 'left', tall: 'left' }; set.leftNotebook = true; } // the notebook moved to the left; Move still changes it
 if (set.cites === 'full' || set.notes === 'full') set.chips = 'full';
@@ -51,9 +52,10 @@ function applySettings() {
 let lead = ''; const say = t => { $('#status').textContent = lead + t; };
 let shelf = [], sort = 'recent', shelfPage = 0;
 async function showLibrary() {
+  leavePage(); $('#stats').hidden = true;
   await flush(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   setFull(false, true); closeNotebook(true); $('#reader').hidden = true; $('#library').hidden = false; hidePick(); document.title = 'Plainpage';
-  await readShelf(); drawToday(); checkUpdate();
+  await askName(); await readShelf(); drawToday(); checkUpdate();
 }
 async function readShelf() { shelf = await store.allDocs(); $('#shelfbox').hidden = !shelf.length; $('#intro').hidden = shelf.length > 0; drawShelf(); }
 const snippet = (d, h) => { const [a, m, z] = around(d.data.blocks[h.block].text, h.s, h.e); return el('span', {}, a, el('mark', { textContent: m }), z); };
@@ -172,7 +174,7 @@ async function load(id, hit) {
   places.clear(); leaves.clear(); zoom = 1; orig = rec.view === 'pdf'; if (orig) { one = false; if (compare) setCompare(false, true); }
   parts = null; owned = ownedNotes(rec.data.blocks); peek = false; rec.opened = Date.now(); await store.putDoc(rec); say('');
   pdf = await openPdf(bytes);
-  $('#library').hidden = true; $('#reader').hidden = false; document.title = rec.title;
+  $('#library').hidden = $('#stats').hidden = true; $('#reader').hidden = false; document.title = rec.title;
   await document.fonts.ready;
   applyChrome();
   if (hit) goTo(hit); else showSection(Math.min(rec.pos.sec, rec.data.sections.length - 1), rec.pos.block, false, rec.pos.at);
@@ -237,6 +239,7 @@ const inSection = (i = sec) => { const s = rec.data.sections[i]; return rec.data
 
 const units = i => unitsOf(inSection(i));
 function showSection(i, block, last, at) {
+  clock.start();
   if (orig) { sec = i; return onLeaf(() => showLeaf({ block: block ?? rec.data.sections[i].from, at })); }
   while (block > 0 && !shown(rec.data.blocks[block])) { block--; at = undefined; } // a footnote opens from the paragraph before it
   sec = i;
@@ -326,8 +329,9 @@ function markRead() {
 }
 const turn = d => orig ? onLeaf(() => turnNow(d)) : turnNow(d);
 async function turnNow(d) {
-  const before = rec.seen; if (d > 0) markRead();
+  const before = rec.seen, was = stamp(), ms = clock.read(); if (d > 0) markRead();
   await (orig ? moveLeaf(d) : move(d));
+  if (!orig || was.leaf !== leaf) { if (d > 0) logPage(was, orig ? 0 : stamp().at, ms); clock.start(); }
   if (set.goals && rec.seen !== before) { const P = allParts(), fresh = P.filter(p => !isDone(p, before) && isDone(p, rec.seen)); if (fresh.length) partDone(P, fresh); }
 }
 function move(d) {
@@ -337,6 +341,28 @@ function move(d) {
   if (one && para + d >= 0 && para + d < n) { para += d; return render(null, d < 0); }
   if (S[sec + d]) showSection(sec + d, S[sec + d].from, d < 0);
 }
+
+/* ---------- what was read, and for how long ---------- */
+const getLog = () => JSON.parse(localStorage.getItem('plainpage-log') || '{}'), putLog = l => localStorage.setItem('plainpage-log', JSON.stringify(l));
+// Time on this page. It stands still while a menu or a note is open, and while the app is out of sight.
+const clock = {
+  ms: 0, since: null, read() { return this.ms + (this.since === null ? 0 : Date.now() - this.since); }, stop() { this.ms = this.read(); this.since = null; },
+  go() { if (this.since === null && !document.hidden && !sheet.open) this.since = Date.now(); }, start() { this.ms = 0; this.since = null; this.go(); },
+};
+sheet.addEventListener('close', () => clock.go());
+const wordsIn = b => b.type === 'note' ? 0 : b.crop ? 30 : b.text.split(/\s+/).length;
+// Where this page starts, counted in words from the start of the article. On the original page: how many words the page holds.
+function stamp() {
+  const B = rec.data.blocks;
+  if (orig) return { leaf, words: blocksOn(leaf).reduce((n, b) => { const all = (places.get(b.id) || []).filter(Boolean); return n + wordsIn(b) * (all.length ? all.filter(c => c.page === leaf).length / all.length : 1); }, 0) };
+  const top = topOf(firstBlock()), b = B[top.block]; return { at: B.slice(0, top.block).reduce((n, x) => n + wordsIn(x), 0) + (b.text ? wordsIn(b) * Math.min(1, (top.at || 0) / b.text.length) : 0) };
+}
+const logPage = (was, to, ms) => putLog(addPage(getLog(), dayKey(new Date()), rec.id, was.words ?? to - was.at, ms));
+// The last page has no next page to turn to, so it is counted when the reader leaves it.
+function leavePage() {
+  if (!rec || $('#reader').hidden) return; if ($('#next').disabled) logPage(stamp(), rec.data.blocks.reduce((n, b) => n + wordsIn(b), 0), clock.read()); clock.start();
+}
+addEventListener('visibilitychange', () => { if (document.hidden) { clock.stop(); if ($('#next').disabled) leavePage(); } else clock.go(); });
 
 /* ---------- the original page, with the same marks ---------- */
 const MOST = 5; let zoom = 1; // 1 shows the page at its normal size
@@ -628,7 +654,7 @@ marker.addEventListener('click', e => {
 /* ---------- sheets ---------- */
 function openSheet(title, ...kids) {
   $('#sheetbody').replaceChildren(el('div', { className: 'sheethead' }, el('h2', { textContent: title, tabIndex: -1 }), only('close', 'Close', () => sheet.close())), ...kids);
-  if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; $('#sheetbody h2').focus();
+  if (!sheet.open) { clock.stop(); sheet.showModal(); } sheet.scrollTop = 0; $('#sheetbody h2').focus();
 }
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
 let onClose = null; sheet.addEventListener('close', () => { const f = onClose; onClose = null; f?.(); });
@@ -645,7 +671,7 @@ function menu() {
   const chip = k => v => { set[k] = v ? set.chips : 'hide'; applySettings(); showSection(sec, rec.pos.block, false, rec.pos.at); };
   openSheet('Menu',
     el('div', { className: 'quick' }, tile('contents', 'Contents', contents), tile('search', 'Search', () => searchSheet('')), tile('marks', `Marks and notes (${n})`, notes),
-      tile('notebook', 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook()), nbOpen), orig ? tile('text', 'Page size', fitSheet) : tile('text', 'Text and spacing', textSheet), tile('star', 'Reading goals', goalSheet),
+      tile('notebook', 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook()), nbOpen), orig ? tile('text', 'Page size', fitSheet) : tile('text', 'Text and spacing', textSheet), tile('star', 'Reading goals', goalSheet), tile('chart', 'My reading', then(showStats)),
       ...(full ? [tile('unfull', 'Exit full screen', then(toggleFull)), tile('library', 'Library', then(showLibrary))] : [])),
     choice('Show the article as', [['text', 'text', 'Text'], ['pdf', 'page', 'Original PDF'], ['both', 'both', 'Both']], orig ? 'pdf' : compare ? 'both' : 'text', setView),
     choice('The pen highlights', ['key', 'evidence', 'question'].map(k => [k, 'pen', KINDS[k]]), set.pen, k => { set.pen = k; applySettings(); }),
@@ -740,9 +766,72 @@ async function saveFile(blob, name) {
   native.finish();
 }
 
+/* ---------- my reading: name, calendar, speed, deleting progress ---------- */
+function askName() { $('#hello').hidden = !!set.name || set.askedName; }
+const saveName = v => { set.name = v.trim().slice(0, 40); set.askedName = true; applySettings(); askName(); if (!$('#stats').hidden) drawStats(); else drawShelf(); };
+$('#hello').onsubmit = e => { e.preventDefault(); saveName($('#helloName').value); }; $('#helloNo').onclick = () => saveName('');
+function nameSheet() {
+  const box = el('input', { type: 'text', value: set.name, maxLength: 40, autocomplete: 'off', ariaLabel: 'Your name' });
+  const form = el('form', { onsubmit: e => { e.preventDefault(); saveName(box.value); sheet.close(); } }, el('p', { textContent: 'Your name is only shown on this device. It is not sent anywhere.' }), el('p', {}, box), el('div', { className: 'row' }, el('button', { className: 'btn primary', textContent: 'Save' })));
+  openSheet('Your name', form); box.focus();
+}
+const spent = ms => { const m = Math.round(ms / 60000); return m < 1 ? (ms ? 'under 1 min' : '0 min') : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
+const speed = s => { const p = paceOf(s); return p ? `${p.sec.toFixed(2)} seconds a word (${p.wpm} words a minute)` : ''; };
+const longDay = d => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+let calSkip = 0, calDay = null, allArts = false;
+async function showStats() {
+  leavePage(); await flush(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setFull(false, true); closeNotebook(true); hidePick();
+  $('#reader').hidden = $('#library').hidden = true; $('#stats').hidden = false; document.title = 'My reading'; calSkip = 0; calDay = null; allArts = false; shelf = await store.allDocs(); drawStats(); scrollTo(0, 0);
+}
+function drawStats() {
+  const log = getLog(), days = getDays(), now = new Date(), all = sumOf(log), box = $('#stats'), y = scrollY, pace = paceOf(all), week = sumOf(log, d => d >= back(now, 6));
+  const weeks = innerWidth < 768 ? 13 : 26, cal = calendar(log, days, now, weeks, calSkip), flat = cal.flat(), sel = flat.find(d => d.key === calDay) || flat.find(d => d.today) || flat.filter(d => d.level).at(-1) || flat.at(-1);
+  const grid = el('div', { className: 'cal' }, el('span'), ...['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map(t => el('span', { className: 'wd', textContent: t })));
+  let month = -1;
+  cal.forEach((w, i) => {
+    const m = w[0].date.getMonth(), label = m !== month && (i < weeks - 1) && (i > 0 || cal[1][0].date.getMonth() === m); month = m;
+    grid.append(el('span', { textContent: label ? w[0].date.toLocaleDateString('en-GB', { month: 'short' }) : '' }), ...w.map(d => {
+      if (d.future) return el('span'); const b = el('button', { className: d.today ? 'now' : '', onclick: () => { calDay = d.key; drawStats(); $('#stats .cal [aria-pressed=true]')?.focus(); } }, el('i', { className: 'lv lv' + d.level }));
+      b.setAttribute('aria-pressed', d.key === sel.key); b.setAttribute('aria-label', `${longDay(d.date)}: ${d.p ? count(d.p, 'page') : d.level ? count(days[d.key].n, 'part') : 'nothing read'}`); return b;
+    }));
+  });
+  const first = [...Object.keys(log), ...Object.keys(days)].sort()[0] || '9999', nav = (ic, t, d, off) => { const b = only(ic, t, () => { calSkip += d; calDay = null; drawStats(); }); b.disabled = off; return b; };
+  const s = sumOf(log, d => d === sel.key), parts = days[sel.key]?.n;
+  const facts = s.p ? [count(s.p, 'page'), `${s.w.toLocaleString('en-GB')} words`, s.ms && spent(s.ms)].filter(Boolean).join(', ') + '.' : parts ? '' : 'Nothing read on this day.';
+  const day = el('div', { className: 'day' }, el('h3', { textContent: (sel.today ? 'Today, ' : '') + longDay(sel.date) }), el('p', { textContent: [facts, parts && `${count(parts, 'part')} finished.`, speed(s) && speed(s) + '.'].filter(Boolean).join(' ') }),
+    ...(s.p || parts ? [act('trash', 'Delete this day', () => askDelete('Delete this day?', `What you read on ${longDay(sel.date)} is removed from your calendar and your speed. Articles keep their percentage.`, () => deleteDays(sel.key, sel.key)))] : []));
+  const arts = shelf.map(d => ({ d, s: sumOf(log, (_, id) => id === d.id), p: Math.round((d.pos.pct || 0) * 100) })).filter(a => a.s.p || a.p).sort((a, b) => b.d.opened - a.d.opened);
+  const tile = (n, t) => el('li', {}, el('b', { textContent: n }), t);
+  box.replaceChildren(
+    el('div', { className: 'top' }, el('h1', { textContent: set.name ? `${set.name}’s reading` : 'My reading' }), el('div', { className: 'row' }, only('user', set.name ? 'Change your name' : 'Add your name', nameSheet), act('library', 'Library', showLibrary))),
+    el('ul', { className: 'sums' }, tile(all.days, all.days === 1 ? 'day read' : 'days read'), tile(all.p.toLocaleString('en-GB'), all.p === 1 ? 'page read' : 'pages read'), tile(spent(all.ms).replace(/(h .*)min/, '$1m'), 'reading time'), tile(pace ? pace.sec.toFixed(2) + ' s' : '–', 'for each word')),
+    el('h2', { textContent: 'Days you read' }), el('div', { className: 'calnav' }, nav('prev', 'Earlier weeks', weeks, flat[0].key <= first), el('span', { textContent: `${flat[0].date.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })} to ${calSkip ? flat.at(-1).date.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : 'today'}` }), nav('next', 'Later weeks', -weeks, !calSkip)),
+    grid, el('p', { className: 'small' }, 'Less', el('span', { className: 'key4' }, ...[0, 1, 2, 3, 4].map(n => el('span', {}, el('i', { className: 'lv lv' + n })))), 'More. Tap a day to see it.'), day,
+    ...(set.goals ? [streakRow()] : []),
+    el('h2', { textContent: 'Your reading speed' }), el('p', { textContent: pace ? `Over everything you read: ${speed(all)}.` + (speed(week) ? ` In the last 7 days: ${speed(week)}.` : '') : 'Read a few pages and your speed shows here.' }),
+    el('p', { className: 'small', textContent: 'Only pages you read and then turned count. Pages turned very fast are left out, and so is the time of long pauses.' }),
+    ...(arts.length ? [el('h2', { textContent: 'Articles' }), el('ul', { className: 'arts' }, ...arts.slice(0, allArts ? undefined : 5).map(({ d, s, p }) => el('li', {}, el('div', { className: 'art' }, el('div', { className: 'info' }, el('h3', { textContent: d.title }), el('span', { textContent: [`${p}% read`, s.p && count(s.p, 'page'), s.ms && spent(s.ms), paceOf(s) && `${paceOf(s).sec.toFixed(2)} s a word`].filter(Boolean).join(', ') })),
+      only('trash', 'Delete the progress of ' + d.title, () => askArticle(d)))))), ...(arts.length > 5 && !allArts ? [el('button', { className: 'btn', textContent: `Show all ${arts.length} articles`, onclick: () => { allArts = true; drawStats(); } })] : [])] : []),
+    el('h2', { textContent: 'Delete progress' }), el('p', { textContent: 'Your articles, marks, notes and notebooks are always kept.' }),
+    el('div', { className: 'row' }, act('trash', 'Delete a part', deletePart), act('trash', 'Delete all progress', () => askDelete('Delete all progress?', 'Your calendar, speed, reading time and streaks are deleted, and every article goes back to 0%.', deleteAll))));
+  scrollTo(0, y);
+}
+function askDelete(title, text, fn) {
+  openSheet(title, el('p', { textContent: text + ' This cannot be undone.' }), el('div', { className: 'row' }, act('trash', 'Delete', async () => { await fn(); shelf = await store.allDocs(); sheet.close(); drawStats(); }, 'primary'), el('button', { className: 'btn', textContent: 'Keep', onclick: () => sheet.close() })));
+}
+const putDays = d => localStorage.setItem('plainpage-days', JSON.stringify(d));
+const deleteDays = (from, to) => { putLog(dropDays(getLog(), from, to)); putDays(dropDays(getDays(), from, to)); };
+const toStart = async d => { d.pos = { sec: 0, block: 0, pct: 0 }; d.seen = []; await store.putDoc(d); };
+const deleteAll = async () => { putLog({}); putDays({}); for (const d of await store.allDocs()) await toStart(d); };
+const askArticle = d => askDelete('Delete the progress of this article?', `“${d.title}” goes back to 0%, and its pages and time are removed from your calendar and your speed. Its marks, notes and notebook are kept.`, async () => { putLog(dropArticle(getLog(), d.id)); await toStart(d); });
+function deletePart() {
+  const now = new Date(), some = (t, n) => act('trash', t, () => askDelete(`Delete ${t.toLowerCase()}?`, `What you read ${n ? 'in these days' : 'today'} is removed from your calendar, speed and streaks. Articles keep their percentage.`, () => deleteDays(back(now, n))));
+  openSheet('Delete a part', el('div', { className: 'quick' }, some('Today', 0), some('The last 7 days', 6), some('The last 30 days', 29)), el('p', { textContent: 'For one other day, tap it in the calendar. For one article, use the bin beside it in the list.' }));
+}
+
 /* ---------- settings ---------- */
 function settingsSheet() {
-  openSheet('Settings', el('div', { className: 'quick' }, act('star', 'Reading goals', goalSheet), act('backup', 'Move or back up your library', moveSheet)), el('div', { id: 'updates' }), el('p', { className: 'small', textContent: 'Your files stay on this device. Nothing is uploaded.' })); drawUpdate();
+  openSheet('Settings', el('div', { className: 'quick' }, act('star', 'Reading goals', goalSheet), act('user', set.name ? 'Change your name' : 'Add your name', nameSheet), act('backup', 'Move or back up your library', moveSheet)), el('div', { id: 'updates' }), el('p', { className: 'small', textContent: 'Your files stay on this device. Nothing is uploaded.' })); drawUpdate();
 }
 
 /* ---------- moving the library between devices ---------- */
@@ -754,7 +843,7 @@ function moveSheet() {
 }
 async function saveLibrary() {
   const items = []; for (const doc of await store.allDocs()) { const bytes = await store.getFile(doc.id); if (bytes) items.push({ doc, bytes }); }
-  const { leftNotebook, ...look } = set; await saveFile(pack(items, { settings: look, days: getDays() }), `Plainpage library ${dayKey(new Date())}.plainpage`);
+  const { leftNotebook, ...look } = set; await saveFile(pack(items, { settings: look, days: getDays(), log: getLog() }), `Plainpage library ${dayKey(new Date())}.plainpage`);
 }
 async function bringIn(file) {
   const lib = await unpack(file), empty = !(await store.allDocs()).length; let added = 0, merged = 0;
@@ -762,7 +851,7 @@ async function bringIn(file) {
     const b = await bytes(); if (store.idOf(b) !== doc.id) throw new Error('This library file is damaged.');
     const old = await store.getDoc(doc.id); await store.putFile(doc.id, b); await store.putDoc(old ? mergeDoc(old, doc) : doc); old ? merged++ : added++;
   }
-  localStorage.setItem('plainpage-days', JSON.stringify(mergeDays(getDays(), lib.days)));
+  localStorage.setItem('plainpage-days', JSON.stringify(mergeDays(getDays(), lib.days))); putLog(mergeLog(getLog(), lib.log));
   if (empty && lib.settings) { for (const k of Object.keys(set)) if (typeof lib.settings[k] === typeof set[k]) set[k] = lib.settings[k]; applySettings(); }
   await showLibrary(); return `${count(added, 'article')} added${merged ? `, ${merged} combined with what was here` : ''}.`;
 }
@@ -777,7 +866,7 @@ let lx = null; $('#library').addEventListener('touchstart', e => { lx = e.touche
 $('#library').addEventListener('touchend', e => { if (!lx) return; const dx = e.changedTouches[0].clientX - lx[0], dy = e.changedTouches[0].clientY - lx[1]; lx = null; if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) turnShelf(dx < 0 ? 1 : -1); });
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', async e => { e.preventDefault(); if (!$('#library').hidden) addFiles([...e.dataTransfer.files].filter(isPdf)); });
-$('#setBtn').onclick = settingsSheet; $('#menuBtn').onclick = $('#dots').onclick = menu; $('#libBtn').onclick = showLibrary;
+$('#setBtn').onclick = settingsSheet; $('#statsBtn').onclick = showStats; $('#menuBtn').onclick = $('#dots').onclick = menu; $('#libBtn').onclick = showLibrary;
 let qt; $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { shelfPage = 0; drawShelf(); }, 300); }; $('#qclear').onclick = () => { $('#q').value = ''; shelfPage = 0; drawShelf(); $('#q').focus(); };
 $('#fullBtn').onclick = $('#exitFull').onclick = toggleFull;
 $('#next').onclick = () => turn(1); $('#prev').onclick = () => turn(-1);
@@ -899,7 +988,7 @@ const bytesOf = async url => { const r = await fetch(url); if (!r.ok) throw new 
 window.plainpageFolder = list => { if (list.length) addAll(list.map(([url, name]) => ({ name, read: () => bytesOf(url) }))); else say('There are no PDF files in this folder.'); };
 // The tablet's Back gesture closes the nearest thing first. False means there is nothing left to close.
 window.plainpageBack = () => {
-  if (sheet.open) sheet.close(); else if (pick) hidePick(); else if (full) toggleFull(); else if (!$('#reader').hidden) showLibrary(); else return false;
+  if (sheet.open) sheet.close(); else if (pick) hidePick(); else if (full) toggleFull(); else if (!$('#reader').hidden || !$('#stats').hidden) showLibrary(); else return false;
   return true;
 };
 native?.ready();

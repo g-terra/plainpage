@@ -65,6 +65,9 @@ version number, at most once a day or when the reader taps "Check for updates". 
 - Progress counts text the reader has turned past. Jumping ahead does not count; references and back matter are left out.
 - The footer bar covers the whole article and says how many pages are left to the end. It never shows a time: reading
   speed is personal.
+- My reading opens from the library and the menu. A calendar square fills by size, not grey, because greys are hard to tell
+  apart on e-ink. A page counts when it is turned. Pages turned faster than 800 words a minute are skipped; below 15 the page
+  counts but its time does not. The clock stops in menus and while the app is out of sight.
 - Reading goals are optional and off at first. Short, medium or long parts end between paragraphs, and the
   footer then has a second bar for the current part. Both bars follow the page on screen, so going back empties them. A finished part fills a square; reaching the daily goal gives a star.
 - Days in a row on which the goal was reached make a streak. Today is open until it ends, stars and the longest streak are

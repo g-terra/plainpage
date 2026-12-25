@@ -10,6 +10,7 @@ academic articles, into well-spaced pages, without changing the author's words.
 - **Pen first.** Drag the pen over text to highlight it. Write in a notebook beside the article, with pen pressure.
 - **The original page too.** Read the PDF as it was printed, with the same highlights, notes, pen, search and notebook.
 - **Library.** Add one PDF, several, or a whole folder. Search titles, text and notes. See your progress, and reset it.
+- **My reading.** A calendar of the days you read, your time for each word, and ways to delete part or all of it. It stays on the device.
 - **Optional reading goals.** Small parts, a daily star and a streak of days.
 
 ## Android app

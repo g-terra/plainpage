@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Plainpage</title>
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <main id="library">
-  <div class="top"><h1>Plainpage</h1><button class="btn icon" id="setBtn" data-icon="settings" aria-label="Settings" aria-haspopup="dialog"></button></div>
+  <div class="top"><h1>Plainpage</h1><div class="row"><button class="btn" id="statsBtn" data-icon="chart">My reading</button><button class="btn icon" id="setBtn" data-icon="settings" aria-label="Settings" aria-haspopup="dialog"></button></div></div>
+  <form id="hello" hidden><label for="helloName">What is your name?</label><div class="row"><input id="helloName" type="text" maxlength="40" autocomplete="off"><button class="btn primary">Save</button><button class="btn" type="button" id="helloNo">Not now</button></div></form>
   <p class="lead" id="intro" hidden>Add a PDF article. It is turned into calm, well-spaced pages. Your files stay on this device.</p>
   <div class="row">
     <label class="btn primary" for="file" data-icon="add">Add</label>
@@ -26,6 +27,8 @@
     <div id="pager" hidden><button class="btn turn" id="shelfPrev" data-icon="prev" aria-label="Previous articles"></button><span id="shelfNo" role="status"></span><button class="btn turn" id="shelfNext" data-icon="next" aria-label="More articles"></button></div>
   </section>
 </main>
+
+<main id="stats" hidden></main>
 
 <div id="reader" hidden>
   <header><button class="btn" id="libBtn" data-icon="library">Library</button><span id="where"></span><button class="btn icon" id="fullBtn" data-icon="full" aria-label="Full screen" title="Full screen"></button><button class="btn icon" id="menuBtn" data-icon="menu" aria-label="Menu" title="Menu" aria-haspopup="dialog"></button></header>
@@ -53,6 +56,6 @@
   <button data-act="note" data-icon="pen">Add note</button><button data-act="remove" data-icon="trash">Remove</button><button data-act="cancel" data-icon="close" aria-label="Cancel"></button>
 </div>
 <dialog id="sheet"><div id="sheetbody"></div></dialog>
-<script type="module" src="app.js?v=17"></script>
+<script type="module" src="app.js?v=18"></script>
 </body>
 </html>
