@@ -8,14 +8,15 @@ academic articles, into well-spaced pages, without changing the author's words.
 - **Reading your way.** Text size, spacing, margins, typeface and page colour. One paragraph at a time if you like.
   References and footnotes are small buttons in the text, or hidden.
 - **Pen first.** Drag the pen over text to highlight it. Write in a notebook beside the article, with pen pressure.
-- **Library.** Search titles, text and notes. See your progress in each article, and reset it.
-- **Optional reading goals.** Small parts and a daily star, with no streak to lose.
+- **The original page too.** Read the PDF as it was printed, with the same highlights, notes, pen, search and notebook.
+- **Library.** Add one PDF, several, or a whole folder. Search titles, text and notes. See your progress, and reset it.
+- **Optional reading goals.** Small parts, a daily star and a streak of days.
 
 ## Android app
 
 Download the `.apk` file from [Releases](https://github.com/g-terra/plainpage/releases) on the tablet and open it.
 It needs Android 9 or newer and works offline. It uses the internet for one thing: once a day it asks GitHub for the number
-of the newest version, and shows a button when there is one. Your articles and notes are never sent. "Move or back up your library" carries
+of the newest version, and marks the Settings button when there is one. Your articles and notes are never sent. "Move or back up your library" carries
 articles and notes between the browser version and the app.
 
 GitHub builds the app and tries it on a virtual tablet with every change (`android/`, `.github/workflows/`).
@@ -35,7 +36,7 @@ The app itself is plain HTML, CSS and JavaScript in `app/`, with no build step. 
 ## Limits
 
 Scanned PDFs (pictures of pages) are not supported yet. Conversion follows rules, so an unusual layout can come out
-wrong: use "Compare with the original page" to check. The library lives in the browser of each device.
+wrong: choose "Both" or "Original PDF" in the menu to check. The library lives in the browser of each device.
 
 ## Third-party parts
 

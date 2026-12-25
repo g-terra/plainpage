@@ -26,10 +26,10 @@ if (job === 'main') {
   assert.equal(await run('return !!window.PlainpageNative'), true); shot('1-library');
   assert.match(await run("try { await fetch('https://example.com/'); return 'reached' } catch (e) { return 'blocked' }"), /blocked/);
   // The update check: a real answer from GitHub, and only Android may ask
-  await tap('Check for updates'); await until("!/Checking/.test(document.querySelector('#appver').textContent)", 'update check answers'); await wait(300);
-  const up = await run("return [document.querySelector('#appver').textContent, document.querySelector('#updateText').textContent, document.querySelector('#update').hidden]"); console.log('update check:', up); assert.match(up[1], /^Version \d+\.\d+\.\d+ of Plainpage is available/); assert.equal(up[2], false); shot('1b-update');
+  await tap('Settings'); if (await run("return [...document.querySelectorAll('#updates button')].some(b=>b.textContent.startsWith('Check'))")) await tap('Check for updates'); await until("/available|newest|Could not/.test(document.querySelector('#appver').textContent)", 'update check answers'); await wait(300);
+  const up = await run("return [document.querySelector('#appver').textContent, document.querySelector('#setBtn').classList.contains('dot')]"); console.log('update check:', up); assert.match(up[0], /^Version \d+\.\d+\.\d+ of Plainpage is available/); assert.equal(up[1], true); shot('1b-update');
   await tap('Get the update'); await tap('Not now');
-  await tap('Try the sample'); await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'sample opens');
+  await run("plainpageOpen('/sample.pdf','sample.pdf')"); await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'sample opens');
   await tap('Next page'); await wait(800); shot('2-reading');
   // Highlight with a real stylus event
   const q = await run("const r=document.querySelectorAll('#flow p')[0].getBoundingClientRect(); return [r.left,r.top,devicePixelRatio,screen.height,innerHeight]"), d = q[2], top = origin(); console.log('geometry', q, 'top', top);
@@ -52,23 +52,33 @@ if (job === 'main') {
   await swipe(-240, 0); const a2 = await now(); assert.notEqual(a2.where, a1.where); await swipe(240, 0); assert.equal((await now()).where, a1.where);
   await swipe(0, 300); const a3 = await now(); assert.deepEqual(a3, a0);
   sh(`adb shell input tap ${at(f[3] - 12, f[1])}`); await wait(700); assert.deepEqual(await now(), a0); console.log('swipes ok');
+  // The original page: the same highlight, and the pen works there too
+  await tap('Menu'); await tap('Original PDF'); await run("document.querySelector('#sheet').close()"); await until("document.querySelector('#over .hl')", 'the highlight on the original page'); await wait(900); shot('5c-original');
+  const w = await run("const o=document.querySelector('#over').getBoundingClientRect(), h=[...document.querySelectorAll('#over .hl')].map(n=>n.getBoundingClientRect()).at(-1); return [o.left,o.top,o.width,h.left,h.bottom,h.height,document.querySelectorAll('#over .hl').length]"), y0 = w[4] + w[5] * 3;
+  sh(`adb shell input stylus swipe ${at(w[3] + 10, y0)} ${at(w[3] + 110, y0)} 600`); await wait(2000); shot('5d-original-pen');
+  const inked = await run("return document.querySelectorAll('#over .hl').length"); console.log('pen on the original page:', w[6], '->', inked); assert.ok(inked > w[6]);
+  await tap('Menu'); await run("[...document.querySelectorAll('#sheetbody fieldset button')].find(b=>b.textContent==='Text').click(); document.querySelector('#sheet').close()"); await wait(900);
   // Back closes one thing at a time and never quits from the reader
   sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#reader').classList.contains('full')"), false);
   sh('adb shell input keyevent BACK'); await wait(1200); assert.equal(await run("return document.querySelector('#library').hidden"), false);
   const saved = await run("const s=await import('/store.js'); const d=(await s.allDocs())[0]; return {marks:d.marks.length,ink:d.notebook[0].ink.length}"); console.log('saved', saved); assert.ok(saved.marks > 0 && saved.ink > 0);
   // Move the library out and in
   const r = await run("const s=await import('/store.js'),t=await import('/transfer.js'); const d=(await s.allDocs())[0], f=await s.getFile(d.id); const u=await t.unpack(t.pack([{doc:d,bytes:f}])); const b=await u.docs[0].bytes(); return s.idOf(b)===d.id"); assert.equal(r, true);
-  await tap('Move or back up'); await tap('Save library'); await wait(3500); shot('7-save-library'); assert.match(sh('adb shell dumpsys activity activities | grep -iE "ResumedActivity" || true'), /documentsui/i); sh('adb shell input keyevent BACK'); await wait(1200);
+  await tap('Settings'); await tap('Move or back up'); await tap('Save library'); await wait(3500); shot('7-save-library'); assert.match(sh('adb shell dumpsys activity activities | grep -iE "ResumedActivity" || true'), /documentsui/i); sh('adb shell input keyevent BACK'); await wait(1200);
   if (await run("return document.querySelector('#sheet').open")) await run("document.querySelector('#sheet').close()");
 } else if (job === 'files') {
   // Open a PDF, save the library, delete the article, bring it back: all through Android's file picker
-  await press('Open a PDF'); await pickerTap(/^From another app/, '8-pick-pdf'); await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'PDF from the picker'); console.log('opened through the picker');
+  await press('Add'); await pickerTap(/^From another app/, '8-pick-pdf'); await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'PDF from the picker'); console.log('opened through the picker');
   await run("const s=await import('/store.js'); const d=(await s.allDocs())[0]; d.marks=[{id:'keep',block:3,s:0,e:9,kind:'key',last:true,note:'my note'}]; await s.putDoc(d); location.reload()"); await wait(2500);
-  await press('Move or back up'); await wait(700); await press('Save library'); await pickerTap(/^save$/i, '9-save'); await wait(3000);
+  await tap('Settings'); await tap('Move or back up'); await wait(700); await press('Save library'); await pickerTap(/^save$/i, '9-save'); await wait(3000);
   await run("const s=await import('/store.js'); for (const d of await s.allDocs()) await s.removeDoc(d.id); location.reload()"); await wait(2500);
-  await press('Move or back up'); await wait(700); await press('Bring in'); await pickerTap(/^Plainpage library/, '10-bring-in');
+  await tap('Settings'); await tap('Move or back up'); await wait(700); await press('Bring in'); await pickerTap(/^Plainpage library/, '10-bring-in');
   await until("/1 article added/.test(document.querySelector('#sheetbody').textContent)", 'library comes back');
   assert.equal(await run("const s=await import('/store.js'); const d=(await s.allDocs())[0], f=await s.getFile(d.id); return d.marks[0].note+' '+(s.idOf(f)===d.id)"), 'my note true'); shot('11-back'); console.log('library saved and brought back');
+  // A whole folder, with a PDF in a folder inside it
+  await run("document.querySelector('#sheet').close()"); await press('Add a folder'); await wait(700); shot('12-add-folder'); await press('Choose a folder');
+  await pickerTap(/^Articles$/, '13-pick-folder'); await pickerTap(/^use this folder$/i, '14-use-folder'); await pickerTap(/^allow$/i, '15-allow');
+  await until("/articles? added/.test(document.querySelector('#status').textContent)", 'the folder is added'); const said = await run("return document.querySelector('#status').textContent"); console.log('folder:', said); shot('16-folder-added'); assert.match(said, /^2 articles added\. 1 already in the library\.$/);
 } else if (job === 'empty') { await run("const s=await import('/store.js'); for (const d of await s.allDocs()) await s.removeDoc(d.id)");
 } else { await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'PDF from another app'); console.log('opened from another app:', await run('return document.title')); }
 console.log(job, 'ok'); ws.close();

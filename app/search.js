@@ -18,4 +18,3 @@ export function around(text, s, e, room = 60) {
   if (z < text.length) { const k = text.lastIndexOf(' ', z); if (k > e) z = k; }
   return [(a > 0 ? '… ' : '') + text.slice(a, s), text.slice(s, e), text.slice(e, z) + (z < text.length ? ' …' : '')];
 }
-export const status = d => { const p = d.pos.pct || 0; return p >= 0.97 ? 'done' : p > 0.01 || d.marks.length ? 'reading' : 'new'; };

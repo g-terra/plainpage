@@ -38,8 +38,11 @@ version number, at most once a day or when the reader taps "Check for updates". 
 ## Reading
 - One section at a time, in pages, not scrolling (scrolling smears on e-ink).
 - Spacing comes first, font second: research supports spacing more than special fonts.
-- "One paragraph at a time" hides everything else.
-- Library: search covers titles, article text and notes. Each article has an Open button.
+- "One paragraph at a time" hides everything else. A title is never alone on a page: it comes with the text under it.
+- Library: search covers titles, article text and notes. The list is turned in pages, as many articles as fit, never scrolled.
+- Add takes one PDF (it opens), or several (they go to the library). Add a folder also reads the folders inside it. Google
+  Drive does not offer whole folders to other apps, so there the reader selects all files in the folder.
+- Settings holds what is rarely needed: reading goals, backup, updates.
 - Sliders for text size, letter/word spacing, line spacing and margins, with a live preview.
 - Pages turn only with a sideways swipe or the two arrow buttons, never by tapping the text or margins.
 - Full screen has its own button beside Menu. It hides every bar: swipe up for progress and page buttons, down to hide them;
@@ -48,14 +51,21 @@ version number, at most once a day or when the reader taps "Check for updates". 
 - Text runs even to both edges, or only to the left (Text size and spacing). Lines too narrow for a few words always stay
   even on the left, because stretching them would leave holes. Words are never hyphenated.
 - The saved place stays put when the layout changes, for example when the notebook opens and closes.
-- One Menu button. No animation, no grey text, large touch targets.
+- One Menu button: six large buttons, two choices, then on and off switches. No animation, no grey text, large touch targets.
+- Icons stand alone only where they are common (close, arrows, full screen, bin). Everything else keeps its words.
+
+## Original page
+- Marks are places in the rebuilt text. `leaf.js` finds where each letter is printed, so one highlight shows in both views and
+  every feature works on both. In the test articles 99.9% of the letters are found; a letter not found just has no highlight.
+- White edges are left out so the print is larger. "Fill the width" shows a page in steps that never start inside a line.
 
 ## Progress and goals
 - The library shows a progress bar for each article, with Reset. Reset keeps marks, notes and the notebook.
 - Progress counts text the reader has turned past. Jumping ahead does not count; references and back matter are left out.
 - Reading goals are optional and off at first. Parts of about 3, 5 or 10 minutes end between paragraphs. The footer bar
   shows the current part. A finished part fills a square; reaching the daily goal gives a star.
-- No streaks, reminders or lost points: missing a day must never feel like failing. No animation (e-ink).
+- Days in a row on which the goal was reached make a streak. Today is open until it ends, stars and the longest streak are
+  always kept, and nothing reminds or warns. No animation (e-ink).
 
 ## Marking
 - Tap a sentence to select it, or drag for an exact range.

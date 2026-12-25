@@ -39,6 +39,13 @@ export function addDone(days, key, n, goal) {
   const old = days[key] || { n: 0, star: false }, total = old.n + n;
   return { days: { ...days, [key]: { n: total, star: old.star || total >= goal } }, newStar: !old.star && total >= goal };
 }
+// Days in a row on which the goal was reached. Today counts once it is reached; until then the streak is still open, not lost.
+export function streakOf(days, now) {
+  const on = back => days[dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - back))]?.star; let n = 0, best = 0, run = 0, prev = null;
+  for (let i = on(0) ? 0 : 1; on(i); i++) n++;
+  for (const k of Object.keys(days).filter(k => days[k].star).sort()) { const [y, m, d] = k.split('-').map(Number); run = prev === dayKey(new Date(y, m - 1, d - 1)) ? run + 1 : 1; prev = k; best = Math.max(best, run); }
+  return { now: n, best, today: !!on(0) };
+}
 export function lastWeek(days, now) {
   return Array.from({ length: 7 }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6 + i); return { date: d, today: i === 6, n: 0, star: false, ...days[dayKey(d)] }; });
 }

@@ -2,11 +2,13 @@ package io.github.gterra.plainpage;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.view.View;
@@ -30,9 +32,13 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** A window around the web app packed in the assets. It answers every request itself and the page is kept offline.
@@ -40,7 +46,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private static final String HOST = "app.plainpage.invalid", HOME = "https://" + HOST + "/index.html";
     private static final String RELEASES = "https://github.com/g-terra/plainpage/releases";
-    private static final int PICK = 1, SAVE = 2, OLDEST_ENGINE = 98;
+    private static final int PICK = 1, SAVE = 2, FOLDER = 3, MOST = 1000, OLDEST_ENGINE = 98;
     private WebView web;
     private ValueCallback<Uri[]> picking;
     private boolean ready;
@@ -94,7 +100,7 @@ public class MainActivity extends Activity {
                 picking = done;
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
                 boolean pdf = String.join(",", p.getAcceptTypes()).contains("application/pdf");
-                i.setType(pdf ? "application/pdf" : "*/*");
+                i.setType(pdf ? "application/pdf" : "*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try { startActivityForResult(i, PICK); } catch (ActivityNotFoundException e) { picking = null; done.onReceiveValue(null); say("This tablet has no file picker."); }
                 return true;
             }
@@ -130,8 +136,29 @@ public class MainActivity extends Activity {
         if (i == null || web == null) return;
         Uri u = Intent.ACTION_SEND.equals(i.getAction()) ? i.getParcelableExtra(Intent.EXTRA_STREAM) : Intent.ACTION_VIEW.equals(i.getAction()) ? i.getData() : null;
         if (u == null || !"content".equals(u.getScheme())) return;
-        String key = "incoming/" + (++count) + ".pdf"; incoming.put(key, u);
-        waiting = new String[] { key, nameOf(u) }; deliver();
+        waiting = new String[] { offer(u), nameOf(u) }; deliver();
+    }
+    /** Lets the page read this file, at the address returned. */
+    private synchronized String offer(Uri u) { String key = "incoming/" + (++count) + ".pdf"; incoming.put(key, u); return key; }
+
+    /* ---------- a whole folder ---------- */
+    private void folder(Uri tree) {
+        JSONArray found = new JSONArray();
+        try { collect(tree, DocumentsContract.getTreeDocumentId(tree), 0, found); } catch (RuntimeException e) { runOnUiThread(() -> say("This folder could not be read.")); return; }
+        runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript("plainpageFolder(" + found + ")", null); });
+    }
+    private void collect(Uri tree, String id, int depth, JSONArray found) {
+        String[] want = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE };
+        List<String> inside = new ArrayList<>();
+        try (Cursor c = getContentResolver().query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, id), want, null, null, null)) {
+            while (c != null && c.moveToNext() && found.length() < MOST) {
+                String name = c.getString(1) == null ? "Article.pdf" : c.getString(1), type = c.getString(2);
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(type)) inside.add(c.getString(0));
+                else if ("application/pdf".equals(type) || name.toLowerCase(Locale.ROOT).endsWith(".pdf"))
+                    found.put(new JSONArray().put("/" + offer(DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)))).put(name));
+            }
+        }
+        if (depth < 5) for (String d : inside) collect(tree, d, depth + 1, found);
     }
     private String nameOf(Uri u) {
         try (Cursor c = getContentResolver().query(u, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
@@ -150,6 +177,9 @@ public class MainActivity extends Activity {
         private OutputStream out; private String name, type;
         @JavascriptInterface public void ready() { runOnUiThread(() -> { ready = true; deliver(); }); }
         @JavascriptInterface public void fullscreen(boolean on) { runOnUiThread(() -> bars(on)); }
+        @JavascriptInterface public void openFolder() {
+            runOnUiThread(() -> { try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), FOLDER); } catch (ActivityNotFoundException e) { say("This tablet cannot open folders."); } });
+        }
         @JavascriptInterface public String version() { return MainActivity.this.version(); }
         @JavascriptInterface public void checkUpdate() {
             new Thread(() -> { String tag = latest(); runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript("plainpageUpdate(" + JSONObject.quote(tag) + ")", null); }); }).start();
@@ -198,8 +228,15 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         Uri u = result == RESULT_OK && data != null ? data.getData() : null;
-        if (request == PICK && picking != null) { picking.onReceiveValue(u == null ? null : new Uri[] { u }); picking = null; }
+        if (request == PICK && picking != null) { picking.onReceiveValue(picked(u, data)); picking = null; }
+        if (request == FOLDER && u != null) new Thread(() -> folder(u)).start();
         if (request == SAVE) { if (u == null) outbox().delete(); else new Thread(() -> store(u)).start(); }
+    }
+    /** One file, or several: Android hands them over in different places. */
+    private static Uri[] picked(Uri one, Intent data) {
+        ClipData many = data == null ? null : data.getClipData();
+        if (many == null || many.getItemCount() == 0) return one == null ? null : new Uri[] { one };
+        Uri[] all = new Uri[many.getItemCount()]; for (int i = 0; i < all.length; i++) all[i] = many.getItemAt(i).getUri(); return all;
     }
     private void store(Uri to) {
         String message = "Saved.";

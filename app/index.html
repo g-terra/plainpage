@@ -4,56 +4,54 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Plainpage</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <main id="library">
-  <h1>Plainpage</h1>
-  <p class="lead">Open a PDF article. It is turned into calm, well-spaced pages.</p>
-  <div id="update" hidden><b id="updateText"></b><button class="btn" id="updateBtn">Get the update</button></div>
+  <div class="top"><h1>Plainpage</h1><button class="btn icon" id="setBtn" data-icon="settings" aria-label="Settings" aria-haspopup="dialog"></button></div>
+  <p class="lead" id="intro" hidden>Add a PDF article. It is turned into calm, well-spaced pages. Your files stay on this device.</p>
   <div class="row">
-    <label class="btn primary" for="file">Open a PDF</label>
-    <input id="file" type="file" accept="application/pdf,.pdf" class="vh">
-    <button class="btn" id="sample">Try the sample article</button>
+    <label class="btn primary" for="file" data-icon="add">Add</label>
+    <input id="file" type="file" accept="application/pdf,.pdf" multiple class="vh" aria-label="Add PDF files">
+    <button class="btn" id="folderBtn" data-icon="folder">Add a folder</button>
+    <input id="dir" type="file" webkitdirectory class="vh" tabindex="-1" aria-hidden="true">
+    <button class="btn" id="stopBtn" data-icon="close" hidden>Stop adding</button>
   </div>
   <p id="status" role="status"></p>
   <section id="shelfbox" hidden>
-    <div class="shelfhead"><h2>Library</h2><span id="today"></span><button class="btn" id="goalsBtn">Reading goals</button></div>
-    <div id="find"><input id="q" type="search" placeholder="Search titles, text and notes" aria-label="Search your library" autocomplete="off"><button class="btn" id="qclear" hidden>Clear</button></div>
-    <div class="row tight" id="filters"></div>
+    <div class="shelfhead"><h2>Library</h2><span id="today"></span><button class="btn" id="sortBtn"></button></div>
+    <div id="find"><input id="q" type="search" placeholder="Search titles, text and notes" aria-label="Search your library" autocomplete="off"><button class="btn icon" id="qclear" data-icon="close" aria-label="Clear the search" hidden></button></div>
     <p id="found" role="status"></p>
     <ul id="shelf"></ul>
+    <div id="pager" hidden><button class="btn turn" id="shelfPrev" data-icon="prev" aria-label="Previous articles"></button><span id="shelfNo" role="status"></span><button class="btn turn" id="shelfNext" data-icon="next" aria-label="More articles"></button></div>
   </section>
-  <p class="small">Your files stay on this device. Nothing is uploaded.</p>
-  <button class="btn" id="moveBtn">Move or back up your library</button>
-  <div id="version" hidden><span id="appver" role="status"></span><button class="btn" id="checkBtn">Check for updates</button></div>
 </main>
 
 <div id="reader" hidden>
-  <header><button class="btn" id="libBtn">Library</button><span id="where"></span><button class="btn icon" id="fullBtn" aria-label="Full screen" title="Full screen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6"/></svg></button><button class="btn" id="menuBtn" aria-haspopup="dialog">Menu</button></header>
+  <header><button class="btn" id="libBtn" data-icon="library">Library</button><span id="where"></span><button class="btn icon" id="fullBtn" data-icon="full" aria-label="Full screen" title="Full screen"></button><button class="btn icon" id="menuBtn" data-icon="menu" aria-label="Menu" title="Menu" aria-haspopup="dialog"></button></header>
   <div id="stage">
     <section id="original" hidden aria-label="Original page"><div id="origbar"><span id="orignum"></span></div><div id="origwrap"><canvas id="origcv"></canvas><div id="origmarks"></div></div></section>
-    <section id="page" aria-label="Article"><article id="flow"></article></section>
+    <section id="page" aria-label="Article"><article id="flow"></article><div id="leaf" hidden></div></section>
     <section id="notebook" hidden aria-label="Notebook">
-      <div class="nbbar"><button class="btn" data-tool="pen">Pen</button><button class="btn" data-tool="eraser">Eraser</button><button class="btn" id="nbundo">Undo</button><span></span><button class="btn" id="nbmove">Move</button><button class="btn" id="nbclose">Close</button></div>
+      <div class="nbbar"><button class="btn icon" data-tool="pen" data-icon="pen" aria-label="Pen"></button><button class="btn icon" data-tool="eraser" data-icon="eraser" aria-label="Eraser"></button><button class="btn icon" id="nbundo" data-icon="undo" aria-label="Undo"></button><span></span><button class="btn icon" id="nbmove" data-icon="move" aria-label="Move the notebook to another side"></button><button class="btn icon" id="nbclose" data-icon="close" aria-label="Close the notebook"></button></div>
       <div id="nbpage"><canvas aria-label="Handwriting page"></canvas></div>
-      <div class="nbbar"><button class="btn" id="nbprev">Previous</button><span id="nbcount"></span><button class="btn" id="nbnext">Next page</button></div>
+      <div class="nbbar"><button class="btn icon" id="nbprev" data-icon="prev" aria-label="Previous notebook page"></button><span id="nbcount"></span><button class="btn icon" id="nbnext" data-icon="next" aria-label="Next notebook page"></button></div>
     </section>
   </div>
   <footer>
-    <button class="btn turn" id="prev" aria-label="Previous page" title="Previous page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
+    <button class="btn turn" id="prev" data-icon="prev" aria-label="Previous page" title="Previous page"></button>
     <div id="progress"><span id="count"></span><div id="bar"><i></i></div></div>
-    <button class="btn icon" id="exitFull" aria-label="Exit full screen" title="Exit full screen" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"/></svg></button>
-    <button class="btn turn primary" id="next" aria-label="Next page" title="Next page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button>
+    <button class="btn icon" id="exitFull" data-icon="unfull" aria-label="Exit full screen" title="Exit full screen" hidden></button>
+    <button class="btn turn primary" id="next" data-icon="next" aria-label="Next page" title="Next page"></button>
   </footer>
 </div>
 
 <button id="dots" hidden aria-label="Menu" aria-haspopup="dialog"><i></i><i></i><i></i></button>
 <div id="marker" hidden role="toolbar" aria-label="Mark the selected text">
   <button data-kind="key">Key idea</button><button data-kind="evidence">Evidence</button><button data-kind="question">Question</button>
-  <button data-act="note">Add note</button><button data-act="remove">Remove</button><button data-act="cancel">Cancel</button>
+  <button data-act="note" data-icon="pen">Add note</button><button data-act="remove" data-icon="trash">Remove</button><button data-act="cancel" data-icon="close" aria-label="Cancel"></button>
 </div>
 <dialog id="sheet"><div id="sheetbody"></div></dialog>
-<script type="module" src="app.js?v=15"></script>
+<script type="module" src="app.js?v=16"></script>
 </body>
 </html>

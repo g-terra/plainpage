@@ -2,15 +2,18 @@ import * as pdfjs from './pdf4/pdf.min.mjs';
 import { extractPage } from './extract.js';
 import { convert } from './convert.js';
 import * as store from './store.js';
-import { searchDoc, around, status } from './search.js';
+import { searchDoc, around } from './search.js';
 import { createNotebook } from './notebook.js';
 import { pressureOf, segment, finish, drawStroke, lift } from './ink.js';
 import { addMark, touching, remap } from './marks.js';
-import { readShare, partsOf, isDone, partProgress, dayKey, addDone, lastWeek } from './goals.js';
+import { readShare, partsOf, isDone, partProgress, dayKey, addDone, lastWeek, streakOf } from './goals.js';
 
 import { pack, unpack, mergeDoc, mergeDays } from './transfer.js';
 import { hidden, ownedNotes } from './chips.js';
 import { newer } from './update.js';
+import { icon } from './icons.js';
+import { unitsOf } from './units.js';
+import { itemsOf, printed, place, rectsOf, nearest, stepsOf } from './leaf.js';
 
 const native = window.PlainpageNative; // present only inside the Android app
 const VERSION = 5; // raise when conversion rules change, so saved articles are rebuilt
@@ -20,6 +23,11 @@ const openPdf = bytes => pdfjs.getDocument({ data: bytes.slice(), fontExtraPrope
 
 const $ = s => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+// Buttons with an icon: with words beside it, or alone with the words read out by a screen reader.
+const act = (ic, text, onclick, cls = '') => el('button', { className: 'btn ' + cls, onclick }, icon(ic), el('span', { textContent: text }));
+const only = (ic, name, onclick, cls = '') => el('button', { className: 'btn icon ' + cls, onclick, ariaLabel: name, title: name }, icon(ic));
+const toggle = (ic, name, on, fn) => { const b = el('button', { className: 'switch', onclick: () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); fn(v); } }, icon(ic), el('span', { textContent: name }), el('i', { className: 'knob' })); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', !!on); return b; };
+for (const n of document.querySelectorAll('[data-icon]')) { n.prepend(icon(n.dataset.icon)); if (n.ariaLabel && !n.title) n.title = n.ariaLabel; }
 const KINDS = { key: 'Key idea', evidence: 'Evidence', question: 'Question', note: 'Note' };
 const flow = $('#flow'), sheet = $('#sheet'), marker = $('#marker');
 
@@ -27,9 +35,10 @@ let rec = null, pdf = null, sec = 0, page = 0, pages = 1, step = 1, pick = null,
 
 /* ---------- settings ---------- */
 const RANGES = { size: [16, 44, 1], letters: [0, 15, 1], lines: [13, 26, 1], margin: [0, 32, 2] };
-const set = Object.assign({ font: 'Atkinson', size: 22, letters: 4, lines: 17, margin: 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'both', buttons: true, pen: 'key', side: { wide: 'left', tall: 'left' }, goals: false, minutes: 5, daily: 2 }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
+const set = Object.assign({ font: 'Atkinson', size: 22, letters: 4, lines: 17, margin: 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'both', fit: 'page', chips: 'fold', buttons: true, pen: 'key', side: { wide: 'left', tall: 'left' }, goals: false, minutes: 5, daily: 2 }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
 if (set.size < 16) set.size = [18, 20, 22, 25, 28, 32, 37][set.size] || 22; // settings saved by the first version
 if (!set.leftNotebook) { set.side = { wide: 'left', tall: 'left' }; set.leftNotebook = true; } // the notebook moved to the left; Move still changes it
+if (set.cites === 'full' || set.notes === 'full') set.chips = 'full';
 function applySettings() {
   const r = document.documentElement;
   r.dataset.paper = set.paper;
@@ -39,45 +48,53 @@ function applySettings() {
 }
 
 /* ---------- library ---------- */
-const say = t => { $('#status').textContent = t; };
-let shelf = [], filter = 'all', sort = 'recent';
+let lead = ''; const say = t => { $('#status').textContent = lead + t; };
+let shelf = [], sort = 'recent', shelfPage = 0;
 async function showLibrary() {
   await flush(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   setFull(false, true); closeNotebook(true); $('#reader').hidden = true; $('#library').hidden = false; hidePick(); document.title = 'Plainpage';
-  shelf = await store.allDocs(); $('#shelfbox').hidden = !shelf.length; drawShelf(); drawToday(); checkUpdate();
+  await readShelf(); drawToday(); checkUpdate();
 }
+async function readShelf() { shelf = await store.allDocs(); $('#shelfbox').hidden = !shelf.length; $('#intro').hidden = shelf.length > 0; drawShelf(); }
 const snippet = (d, h) => { const [a, m, z] = around(d.data.blocks[h.block].text, h.s, h.e); return el('span', {}, a, el('mark', { textContent: m }), z); };
 const hitButton = (d, h, go) => el('button', { className: 'hit', onclick: go }, el('b', { textContent: h.kind === 'note' ? 'Your note: ' + h.note : sectionName(d, h.block) }), snippet(d, h.kind === 'note' ? { ...h, e: Math.min(h.e, h.s + 120) } : h));
 const sectionName = (d, id) => { const s = d.data.sections.find(s => id >= s.from && id <= s.to); return !s || s.title === 'Start' ? 'First page' : s.title; };
 const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function drawShelf() {
-  const q = $('#q').value.trim(), on = q.length > 1, names = { all: 'All', new: 'Not started', reading: 'Reading', done: 'Finished' };
-  const pressed = (t, is, fn) => { const b = el('button', { className: 'btn', textContent: t, onclick: () => { fn(); drawShelf(); } }); b.setAttribute('aria-pressed', is); return b; };
-  $('#filters').replaceChildren(...Object.entries(names).map(([k, t]) => pressed(t, filter === k, () => { filter = k; })), el('span', { className: 'gap' }), pressed('Recent', sort === 'recent', () => { sort = 'recent'; }), pressed('A to Z', sort === 'title', () => { sort = 'title'; }));
-  $('#qclear').hidden = !q;
-  let rows = shelf.filter(d => filter === 'all' || status(d) === filter).map(d => ({ d, r: on ? searchDoc(d, q, 3) : null })).filter(x => !on || x.r.title || x.r.total);
+  const q = $('#q').value.trim(), on = q.length > 1;
+  $('#sortBtn').replaceChildren(icon('sort'), sort === 'recent' ? 'Recent first' : 'A to Z'); $('#qclear').hidden = !q;
+  const rows = shelf.map(d => ({ d, r: on ? searchDoc(d, q, 3) : null })).filter(x => !on || x.r.title || x.r.total);
   rows.sort((a, b) => (on ? b.r.title - a.r.title : 0) || (sort === 'title' ? a.d.title.localeCompare(b.d.title) : b.d.opened - a.d.opened));
-  $('#found').textContent = on ? (rows.length ? `Found in ${count(rows.length, 'article')}` : `Nothing found for “${q}”`) : rows.length ? '' : 'No articles here yet.';
-  $('#shelf').replaceChildren(...rows.map(({ d, r }) => {
+  $('#found').textContent = on ? (rows.length ? `Found in ${count(rows.length, 'article')}` : `Nothing found for “${q}”`) : '';
+  const items = rows.map(({ d, r }) => {
     const p = Math.round((d.pos.pct || 0) * 100), marks = new Set(d.marks.map(m => m.id)).size, pagesOfNotes = (d.notebook || []).filter(n => n.ink.length).length;
-    const meta = [{ new: 'Not started', reading: `${p}% read`, done: 'Finished' }[status(d)], count(d.data.stats.pages, 'PDF page'), marks && count(marks, 'mark'), pagesOfNotes && count(pagesOfNotes, 'notebook page')].filter(Boolean).join(', ');
-    const li = el('li', {}, el('div', { className: 'art' }, el('div', { className: 'info' }, el('h3', { textContent: d.title }), el('span', { textContent: meta }), progressRow(d, p)), el('div', { className: 'row' }, el('button', { className: 'btn primary', textContent: 'Open', onclick: () => load(d.id) }), el('button', { className: 'btn', textContent: 'Remove', onclick: () => askRemove(d) }))));
+    const meta = [count(d.data.stats.pages, 'PDF page'), marks && count(marks, 'mark'), pagesOfNotes && count(pagesOfNotes, 'notebook page')].filter(Boolean).join(', ');
+    const li = el('li', {}, el('div', { className: 'art' }, el('div', { className: 'info' }, el('h3', { textContent: d.title }), el('span', { textContent: meta }), progressRow(d, p)),
+      el('div', { className: 'row' }, ...(p ? [only('reset', 'Reset progress of ' + d.title, () => askReset(d))] : []), only('trash', 'Remove ' + d.title, () => askRemove(d)), el('button', { className: 'btn primary', textContent: 'Open', onclick: () => load(d.id) }))));
     if (r) { li.append(...r.hits.slice(0, 3).map(h => hitButton(d, h, () => load(d.id, h)))); if (r.total > 3) li.append(el('button', { className: 'hit', onclick: async () => { await load(d.id); searchSheet(q); } }, el('b', { textContent: `See all ${r.total} places` }))); }
     return li;
-  }));
+  });
+  // As many articles as fit on the screen, so the list is turned like a page instead of scrolled.
+  const list = $('#shelf'), pager = $('#pager'); list.replaceChildren(...items); pager.hidden = false;
+  const room = Math.max(360, innerHeight - list.getBoundingClientRect().top - scrollY - pager.offsetHeight - 40), tall = items.map(n => n.getBoundingClientRect().height), starts = [0]; let used = 0;
+  tall.forEach((h, i) => { if (used && used + h > room) { starts.push(i); used = 0; } used += h; });
+  shelfPage = Math.min(Math.max(0, shelfPage), starts.length - 1);
+  list.replaceChildren(...items.slice(starts[shelfPage], starts[shelfPage + 1])); pager.hidden = starts.length < 2;
+  $('#shelfNo').textContent = `Page ${shelfPage + 1} of ${starts.length}`; $('#shelfPrev').disabled = !shelfPage; $('#shelfNext').disabled = shelfPage === starts.length - 1;
 }
+const turnShelf = d => { if ($('#pager').hidden || $(d < 0 ? '#shelfPrev' : '#shelfNext').disabled) return; shelfPage += d; drawShelf(); scrollTo(0, 0); };
 function progressRow(d, p) {
   const bar = el('div', { className: 'bar' }, el('i')); bar.firstChild.style.width = p + '%';
   for (const [k, v] of Object.entries({ role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': p, 'aria-label': 'Read so far' })) bar.setAttribute(k, v);
-  return el('div', { className: 'prog' }, bar, el('span', { textContent: p + '%' }), ...(p ? [el('button', { className: 'btn', textContent: 'Reset', ariaLabel: 'Reset progress of ' + d.title, onclick: () => askReset(d) })] : []));
+  return el('div', { className: 'prog' }, bar, el('span', { textContent: p + '%' }));
 }
 function askReset(d) {
   openSheet('Start this article again?', el('p', { textContent: `“${d.title}” goes back to 0% and opens at the first page. Your marks, notes and notebook are kept.` }),
-    el('div', { className: 'row' }, el('button', { className: 'btn primary', textContent: 'Reset progress', onclick: async () => { d.pos = { sec: 0, block: 0, pct: 0 }; d.seen = []; await store.putDoc(d); sheet.close(); showLibrary(); } }), el('button', { className: 'btn', textContent: 'Cancel', onclick: () => sheet.close() })));
+    el('div', { className: 'row' }, act('reset', 'Reset progress', async () => { d.pos = { sec: 0, block: 0, pct: 0 }; d.seen = []; await store.putDoc(d); sheet.close(); showLibrary(); }, 'primary'), el('button', { className: 'btn', textContent: 'Cancel', onclick: () => sheet.close() })));
 }
 function askRemove(d) {
   openSheet('Remove this article?', el('p', { textContent: `“${d.title}” and its ${d.marks.length} marks and notes will be deleted from this device. This cannot be undone.` }),
-    el('div', { className: 'row' }, el('button', { className: 'btn primary', textContent: 'Remove', onclick: async () => { await store.removeDoc(d.id); sheet.close(); showLibrary(); } }), el('button', { className: 'btn', textContent: 'Keep', onclick: () => sheet.close() })));
+    el('div', { className: 'row' }, act('trash', 'Remove', async () => { await store.removeDoc(d.id); sheet.close(); showLibrary(); }, 'primary'), el('button', { className: 'btn', textContent: 'Keep', onclick: () => sheet.close() })));
 }
 async function build(bytes, name) {
   const doc = await openPdf(bytes), out = []; stage = 'reading the text';
@@ -98,25 +115,46 @@ function explain(e) {
   const why = { 'reading the file': 'The browser could not read this file. If it is in cloud storage, download it to the device first.', 'checking the file': 'This file is not a complete PDF. Download it again and retry.', 'saving': 'The article was converted, but this browser could not save it.' }[stage] || 'Something went wrong while converting this PDF.';
   $('#status').replaceChildren(why, el('br'), el('span', { className: 'small', textContent: `Details: ${stage}; ${e?.name || 'Error'}: ${e?.message || e}; ${v}` }));
 }
-async function addFile(f) {
-  try { stage = 'reading the file'; say('Opening the PDF…'); await add(new Uint8Array(await f.arrayBuffer()), f.name); } catch (e) { explain(e); }
+const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+const addFiles = files => addAll([...files].map(f => ({ name: f.name, read: async () => new Uint8Array(await f.arrayBuffer()) })));
+// Put one PDF in the library. Tells whether it is new, was here already, or is a scan without text.
+async function take(bytes, name, when) {
+  stage = 'checking the file';
+  if (!new TextDecoder('latin1').decode(bytes.subarray(0, 1024)).includes('%PDF')) throw new Error(`${bytes.length} bytes, no PDF header`);
+  stage = 'looking in the library';
+  const id = store.idOf(bytes); if (await store.getDoc(id)) return { id, was: 'here' };
+  say('Opening the PDF…'); stage = 'opening the PDF';
+  const data = await build(bytes, name); if (data.scanned) return { was: 'scan' };
+  stage = 'saving'; await store.putFile(id, bytes);
+  await store.putDoc({ id, title: data.title, name, data, v: VERSION, marks: [], pos: { sec: 0, block: 0 }, opened: when });
+  return { id, was: 'new' };
 }
-async function add(bytes, name) {
+// One file opens at once. Several files, or a folder, only go to the library.
+let adding = false, stopAdding = false;
+async function addAll(list) {
+  if (adding || !list.length) return; adding = true; stopAdding = false; $('#stopBtn').hidden = list.length < 2; const now = Date.now();
   try {
-    stage = 'checking the file';
-    if (!new TextDecoder('latin1').decode(bytes.subarray(0, 1024)).includes('%PDF')) throw new Error(`${bytes.length} bytes, no PDF header`);
-    stage = 'looking in the library';
-    const id = store.idOf(bytes), old = await store.getDoc(id);
-    if (old) return load(id);
-    say('Opening the PDF…'); stage = 'opening the PDF';
-    const data = await build(bytes, name);
-    if (data.scanned) return say('This PDF is a scan: it holds pictures of pages, not text. This version cannot read scans yet.');
-    stage = 'saving'; await store.putFile(id, bytes);
-    await store.putDoc({ id, title: data.title, name, data, v: VERSION, marks: [], pos: { sec: 0, block: 0 }, opened: Date.now() });
-    stage = 'showing the article'; await load(id);
-  } catch (e) {
-    explain(e);
-  }
+    if (list.length === 1) {
+      try {
+        stage = 'reading the file'; say('Opening the PDF…'); const r = await take(await list[0].read(), list[0].name, now);
+        if (r.was === 'scan') say('This PDF is a scan: it holds pictures of pages, not text. This version cannot read scans yet.'); else { stage = 'showing the article'; await load(r.id); }
+      } catch (e) { explain(e); }
+      return;
+    }
+    const n = { new: 0, here: 0 }, bad = []; let i = 0;
+    for (const f of list) {
+      if (stopAdding) break; lead = `${++i} of ${list.length}, ${f.name}: `;
+      try { stage = 'reading the file'; say('Opening the PDF…'); const r = await take(await f.read(), f.name, now - i); if (r.was === 'scan') bad.push(f.name + ' (a scan without text)'); else n[r.was]++; }
+      catch (e) { console.error(f.name, stage, e); bad.push(f.name + (e?.name === 'PasswordException' ? ' (locked with a password)' : '')); }
+    }
+    lead = ''; if (!$('#library').hidden) await readShelf();
+    say([`${count(n.new, 'article')} added.`, n.here && `${n.here} already in the library.`, stopAdding && 'Stopped.', bad.length && `Could not be read: ${bad.join(', ')}.`].filter(Boolean).join(' '));
+  } finally { adding = false; lead = ''; $('#stopBtn').hidden = true; }
+}
+function addFolder() {
+  if (!native) return $('#dir').click();
+  openSheet('Add a folder', el('h3', { textContent: 'From this tablet' }), el('p', { textContent: 'Every PDF in the folder is added, also from the folders inside it.' }), act('folder', 'Choose a folder', () => { sheet.close(); native.openFolder(); }, 'primary'),
+    el('h3', { textContent: 'From Google Drive' }), el('p', { textContent: 'Drive does not let other apps open a whole folder. You can still add everything in it at once: choose Drive in the menu of the file window, open the folder, hold your finger on one PDF, then tap the others or choose Select all.' }), act('add', 'Choose files', () => { sheet.close(); $('#file').click(); }));
 }
 async function load(id, hit) {
   rec = await store.getDoc(id);
@@ -131,6 +169,7 @@ async function load(id, hit) {
   }
   // Articles opened before progress was counted this way: what lies before the saved place was read.
   if (!rec.seen) { rec.seen = rec.data.blocks.filter(b => (rec.pos.pct || 0) >= 0.97 || b.id < rec.pos.block).map(b => b.id); rec.pos.pct = readShare(rec.data, rec.seen); }
+  places.clear(); leaves.clear(); orig = rec.view === 'pdf'; if (orig) { one = false; if (compare) setCompare(false, true); }
   parts = null; owned = ownedNotes(rec.data.blocks); peek = false; rec.opened = Date.now(); await store.putDoc(rec); say('');
   pdf = await openPdf(bytes);
   $('#library').hidden = true; $('#reader').hidden = false; document.title = rec.title;
@@ -142,7 +181,7 @@ async function load(id, hit) {
 let found = null;
 function goTo(h) { found = h; const i = rec.data.sections.findIndex(s => h.block >= s.from && h.block <= s.to); showSection(i, h.block); openHidden(h.block); }
 // Something inside a folded footnote: the page shows its paragraph, so open the footnote itself too.
-function openHidden(id) { const b = rec.data.blocks[id]; if (!shown(b)) showNotes([{ id }]); }
+function openHidden(id) { if (orig) return; const b = rec.data.blocks[id]; if (!shown(b)) showNotes([{ id }]); }
 let saveT, unsaved = null; const flush = async () => { clearTimeout(saveT); const r = unsaved; unsaved = null; if (r) await store.putDoc(r); };
 const save = (wait = 250) => { clearTimeout(saveT); unsaved = rec; saveT = setTimeout(flush, wait); };
 addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
@@ -196,10 +235,12 @@ function blockNode(b, W, H) {
 let owned = new Set(); const shown = b => b.type !== 'note' || set.notes === 'full' || !owned.has(b.id);
 const inSection = () => { const s = rec.data.sections[sec]; return rec.data.blocks.slice(s.from, s.to + 1).filter(shown); };
 
+const units = () => unitsOf(inSection());
 function showSection(i, block, last, at) {
+  if (orig) { sec = i; return onLeaf(() => showLeaf({ block: block ?? rec.data.sections[i].from, at })); }
   while (block > 0 && !shown(rec.data.blocks[block])) { block--; at = undefined; } // a footnote opens from the paragraph before it
-  sec = i; const list = inSection();
-  if (one) { para = last ? list.length - 1 : Math.max(0, list.findIndex(b => b.id === block)); }
+  sec = i;
+  if (one) { const u = units(); para = last ? u.length - 1 : Math.max(0, u.findIndex(u => u.some(b => b.id === block))); }
   render(block, last, at);
 }
 // Draw again after a change of size or settings. The saved place stays put, so changing back returns to the same page.
@@ -211,14 +252,15 @@ function edgeOf(n, at) {
   const r = document.createRange(), i = Math.min(at - x._s, x.firstChild.length - 1); r.setStart(x.firstChild, i); r.setEnd(x.firstChild, i + 1); return r.getClientRects()[0]?.left;
 }
 function render(block, last, at, keep) {
-  drawn++;
+  drawn++; flow.hidden = orig; $('#leaf').hidden = !orig;
+  if (orig) return onLeaf(() => showLeaf({ block, at, keep }));
   const box = $('#page'), cs = getComputedStyle(box), availW = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const H = Math.floor(box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
   // Beside another pane the space is already narrow, so margins shrink with it.
   const side = (compare || nbOpen) && $('#stage').clientWidth > box.clientWidth * 1.3 ? 0.4 : 1;
   const W = Math.floor(Math.max(180, availW * (1 - 2 * set.margin * side / 100))), gap = 40;
   Object.assign(flow.style, { width: W + 'px', columnWidth: W + 'px', columnGap: gap + 'px', textAlign: W < 14 * set.size ? 'left' : '' }); // few words fit on a narrow line, so even edges would leave holes in it
-  const list = one ? [inSection()[para]] : inSection();
+  const list = one ? units()[para] : inSection();
   flow.replaceChildren(...list.map(b => blockNode(b, W, H)));
   step = W + gap; pages = Math.max(1, Math.round((flow.scrollWidth + gap) / step));
   page = last ? pages - 1 : 0;
@@ -227,7 +269,7 @@ function render(block, last, at, keep) {
 }
 function go(keep) {
   flow.scrollLeft = page * step;
-  const S = rec.data.sections, n = inSection().length, first = firstBlock();
+  const S = rec.data.sections, n = one ? units().length : 0, first = firstBlock();
   $('#where').textContent = S[sec].title === 'Start' ? rec.title : S[sec].title;
   $('#count').textContent = `Section ${sec + 1} of ${S.length}, ` + (one ? `part ${para + 1} of ${n}` : `page ${page + 1} of ${pages}`);
   const total = S.reduce((a, s) => a + s.words, 0) || 1, done = S.slice(0, sec).reduce((a, s) => a + s.words, 0) + S[sec].words * (one ? (para + 1) / n : (page + 1) / pages);
@@ -240,26 +282,123 @@ function go(keep) {
   rec.pos = { sec, block: top.block, at: top.at, pct: readShare(rec.data, rec.seen) }; showPart(first); save();
   if (compare) drawOriginal();
 }
-const visible = () => { const r = flow.getBoundingClientRect(); return [...flow.children].filter(n => [...n.getClientRects()].some(q => q.right > r.left + 2 && q.left < r.right - 2 && q.width)); };
+const visible = () => { if (orig) return blocksOn(leaf).filter(b => { const [y, y2] = spanOn(b, leaf); return y2 > view.y + 2 && y < view.y2 - 2; }); const r = flow.getBoundingClientRect(); return [...flow.children].filter(n => [...n.getClientRects()].some(q => q.right > r.left + 2 && q.left < r.right - 2 && q.width)); };
 // The first character on this page.
-function topOf(block) { const f = flow.getBoundingClientRect(), c = caretAt(f.left + 1, f.top + set.size * set.lines / 20); return c && c.block === block ? c : { block, at: undefined }; }
-const firstBlock = () => { const v = visible(); return +(v[0]?.dataset.b ?? rec.data.sections[sec].from); };
+function topOf(block) {
+  if (orig) { const i = places.get(block)?.findIndex(c => c && c.page === leaf && c.y > view.y - 2) ?? -1; return { block, at: i > 0 ? i : undefined }; }
+  const f = flow.getBoundingClientRect(), c = caretAt(f.left + 1, f.top + set.size * set.lines / 20); return c && c.block === block ? c : { block, at: undefined }; }
+const firstBlock = () => {
+  if (orig) { const v = visible().filter(b => b.type !== 'note').map(b => b.id); return v.length ? Math.min(...v) : rec.data.blocks.findLast(b => b.page <= leaf && b.type !== 'note')?.id ?? 0; }
+  const v = visible(); return +(v[0]?.dataset.b ?? rec.data.sections[sec].from); };
 // Blocks that end on this page count as read once the reader turns forward.
 function markRead() {
-  const r = flow.getBoundingClientRect(), has = new Set(rec.seen), now = visible().filter(n => [...n.getClientRects()].every(q => q.left < r.right - 2)).map(n => +n.dataset.b).filter(i => !has.has(i));
+  const r = flow.getBoundingClientRect(), has = new Set(rec.seen);
+  const now = (orig ? visible().filter(b => lastPage(b) === leaf && spanOn(b, leaf)[1] < view.y2 + 3).map(b => b.id) : visible().filter(n => [...n.getClientRects()].every(q => q.left < r.right - 2)).map(n => +n.dataset.b)).filter(i => !has.has(i));
   if (now.length) rec.seen = [...rec.seen, ...now];
 }
-function turn(d) {
+const turn = d => orig ? onLeaf(() => turnNow(d)) : turnNow(d);
+async function turnNow(d) {
   const before = rec.seen; if (d > 0) markRead();
-  move(d);
+  await (orig ? moveLeaf(d) : move(d));
   if (set.goals && rec.seen !== before) { const P = allParts(), fresh = P.filter(p => !isDone(p, before) && isDone(p, rec.seen)); if (fresh.length) partDone(P, fresh); }
 }
 function move(d) {
   hidePick(); found = null;
-  const S = rec.data.sections, n = inSection().length;
+  const S = rec.data.sections, n = one ? units().length : 0;
   if (page + d >= 0 && page + d < pages) { page += d; return go(); }
   if (one && para + d >= 0 && para + d < n) { para += d; return render(null, d < 0); }
   if (S[sec + d]) showSection(sec + d, S[sec + d].from, d < 0);
+}
+
+/* ---------- the original page, with the same marks ---------- */
+let orig = false, leaf = 1, view = null, leafQ = Promise.resolve(); const leaves = new Map(), places = new Map();
+// Pages are drawn one after the other, however fast they are turned.
+const onLeaf = fn => { const r = rec; return leafQ = leafQ.then(() => orig && rec === r ? fn() : null).catch(console.error); };
+const boxesOn = (b, no) => (b.made ? [] : b.crop ? [b.crop, ...b.boxes] : b.boxes).filter(x => x.page === no);
+const blocksOn = no => rec.data.blocks.filter(b => boxesOn(b, no).length);
+const spanOn = (b, no) => { const q = boxesOn(b, no); return [Math.min(...q.map(x => x.y)), Math.max(...q.map(x => x.y2))]; };
+const lastPage = b => Math.max(...b.boxes.map(x => x.page));
+// The words of a page, and the area it uses: white edges are left out so that the print is larger.
+async function leafOf(no) {
+  if (leaves.has(no)) return leaves.get(no);
+  const p = await pdf.getPage(no), vp = p.getViewport({ scale: 1 }), items = itemsOf(await p.getTextContent(), vp), k = 300 / vp.width, cv = el('canvas'); cv.width = 300; cv.height = Math.ceil(vp.height * k);
+  const g = cv.getContext('2d', { willReadFrequently: true }); await p.render({ canvas: cv, canvasContext: g, viewport: p.getViewport({ scale: k }) }).promise;
+  const px = g.getImageData(0, 0, cv.width, cv.height).data; let a = cv.width, b = 0, c = cv.height, d = 0;
+  for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) { const i = (y * cv.width + x) * 4; if (px[i] + px[i + 1] + px[i + 2] < 735) { if (x < a) a = x; if (x > b) b = x; if (y < c) c = y; if (y > d) d = y; } }
+  const box = b > a && d > c ? { x: Math.max(0, a / k - 8), x2: Math.min(vp.width, (b + 1) / k + 8), y: Math.max(0, c / k - 8), y2: Math.min(vp.height, (d + 1) / k + 8) } : { x: 0, y: 0, x2: vp.width, y2: vp.height };
+  const out = { items, box, width: vp.width }; leaves.set(no, out); return out;
+}
+async function placesOf(b) {
+  if (places.has(b.id)) return places.get(b.id); const all = [];
+  if (!b.made) for (const no of new Set(b.boxes.map(x => x.page))) all.push(...printed((await leafOf(no)).items, b.boxes.filter(x => x.page === no), no));
+  const out = place(b.text, all); places.set(b.id, out); return out;
+}
+async function showLeaf({ no, block, at, keep, end, step: to }) {
+  const r = rec, stale = () => rec !== r || !orig; let y = null;
+  if (block != null) {
+    const b = rec.data.blocks[block], c = (await placesOf(b)).slice(found?.block === block ? found.s : at || 0).find(Boolean), q = c || (b.crop ?? b.boxes[0]);
+    no = q?.page ?? b.page; y = q?.y;
+  }
+  const { box, width, items } = await leafOf(no); for (const b of blocksOn(no)) await placesOf(b); if (stale()) return;
+  const P = $('#page'), cs = getComputedStyle(P), W = P.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), H = P.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const w = box.x2 - box.x, h = box.y2 - box.y, most = 1.4 * W / width, k = Math.min(most, W / w, set.fit === 'page' ? H / h : 9), steps = stepsOf(h * k, H, 20 * k);
+  const cur = to ?? (y === null ? (end ? steps.length - 1 : 0) : Math.max(0, steps.findLastIndex(t => (y - box.y) * k >= t - 1))), cutAt = box.y + steps[cur] / k, top = steps[cur] ? Math.min(cutAt, ...items.filter(i => i.y - i.size < cutAt && i.y + i.size * 0.3 > cutAt).map(i => i.y - i.size)) : cutAt; // never start in the middle of a line
+  const low = Math.min(box.y2, top + H / k), foot = cur === steps.length - 1 ? low : Math.max(low - 14, Math.min(low, ...items.filter(i => i.y - i.size * 0.8 < low && i.y + i.size * 0.25 > low).map(i => i.y - i.size * 0.9)));
+  const v = { x: box.x, x2: box.x2, y: top, y2: foot, k, page: no }, cv = el('canvas', { ariaLabel: `Original page ${no}` }); cv.setAttribute('role', 'img');
+  Object.assign(cv.style, { width: w * k + 'px', height: (v.y2 - v.y) * k + 'px' }); await paint(cv, v, w * k); if (stale()) return;
+  view = v; leaf = no; page = cur; pages = steps.length; $('#leaf').replaceChildren(cv, el('div', { id: 'over' })); $('#leaf').style.width = w * k + 'px'; drawOver(); atLeaf(keep, block);
+}
+async function moveLeaf(d) {
+  hidePick(); found = null;
+  if (page + d >= 0 && page + d < pages) return showLeaf({ no: leaf, step: page + d });
+  if (leaf + d >= 1 && leaf + d <= pdf.numPages) return showLeaf({ no: leaf + d, end: d < 0 });
+}
+function atLeaf(keep, went) {
+  const S = rec.data.sections, there = went != null && rec.data.blocks[went].type !== 'note', first = there ? went : firstBlock(), N = pdf.numPages; sec = Math.max(0, S.findIndex(s => first >= s.from && first <= s.to));
+  $('#where').textContent = S[sec].title === 'Start' ? rec.title : S[sec].title;
+  $('#count').textContent = `Page ${leaf} of ${N}` + (pages > 1 ? `, part ${page + 1} of ${pages}` : ''); $('#bar i').style.width = (leaf - 1 + (page + 1) / pages) / N * 100 + '%';
+  $('#prev').disabled = leaf === 1 && page === 0; $('#next').disabled = leaf === N && page === pages - 1; if ($('#next').disabled) markRead();
+  const top = keep ? rec.pos : there ? { block: went } : topOf(first); rec.pos = { sec, block: top.block, at: top.at, pct: readShare(rec.data, rec.seen) }; showPart(first); save();
+}
+// Highlights, the picked sentence, a search hit and note buttons, drawn over the printed words.
+function drawOver() {
+  const over = $('#over'); if (!over) return; const { x, y, y2, k } = view, out = [];
+  const put = (r, cls, id) => { if (r.y2 < y || r.y > y2) return; const n = el('i', { className: 'hl ' + cls }); if (id) n.dataset.mark = id; Object.assign(n.style, { left: (r.x - x) * k - 1 + 'px', top: (r.y - y) * k + 'px', width: (r.x2 - r.x) * k + 2 + 'px', height: (r.y2 - r.y) * k + 'px' }); out.push(n); };
+  const all = [...rec.marks.map(m => ({ ...m, cls: m.kind === 'note' ? 'key' : m.kind })), ...(pick?.ranges || []).map(r => ({ ...r, cls: 'pick' })), ...(found ? [{ ...found, cls: 'found' }] : [])];
+  for (const m of all) {
+    const p = places.get(m.block); if (!p) continue; const rects = rectsOf(p, m.s, m.e, leaf); rects.forEach(r => put(r, m.cls, m.id));
+    const z = m.id && m.last && (m.note || m.ink) && p.slice(m.s, m.e).findLast(Boolean);
+    if (z && z.page === leaf && z.y >= y - 2 && z.y < y2) { const b = el('button', { className: 'pin', type: 'button', textContent: 'my note' }); b.pin = m.id; Object.assign(b.style, { left: Math.min((z.x2 - x) * k + 2, (view.x2 - x) * k - 60) + 'px', top: (z.y - y) * k - 6 + 'px' }); out.push(b); }
+  }
+  over.replaceChildren(...out);
+}
+// The text under a point on the original page. `near` also accepts the white space around a line.
+function wordAt(cx, cy, near) {
+  const q = $('#over')?.getBoundingClientRect(); if (!q || !view) return null;
+  return nearest(blocksOn(leaf).map(b => [b.id, places.get(b.id) || []]), leaf, view.x + (cx - q.left) / view.k, view.y + (cy - q.top) / view.k, near ? 60 : 6, near ? 9 : 4);
+}
+$('#leaf').addEventListener('click', e => {
+  const p = e.target.closest('.pin'); if (p) return noteSheet(p.pin);
+  if (Date.now() - held < 500) return; if (pick) return hidePick();
+  const o = wordAt(e.clientX, e.clientY); if (!o) return; const b = rec.data.blocks[o.block], inside = c => o.on >= c.s && o.on < c.e;
+  const cite = b.cites?.find(inside), foot = b.notes?.find(inside), mine = rec.marks.find(m => m.block === o.block && inside(m));
+  if (cite) return showRefs(cite); if (foot) return showNotes([foot]); if (mine) return pickMark(mine.id);
+  setPick([{ block: o.block, ...sentenceAt(b, o.on) }]);
+});
+// Select exact words: drag with the mouse, or hold a finger still for a moment and then drag.
+let hold = null, held = 0;
+$('#leaf').addEventListener('pointerdown', e => { if (e.pointerType === 'pen' || e.button || e.target.closest('.pin')) return; hold = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), on: e.pointerType === 'mouse' }; });
+$('#leaf').addEventListener('pointermove', e => {
+  if (!hold || e.pointerId !== hold.id) return; const far = Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 12;
+  if (!hold.on) { if (Date.now() - hold.t > 450) hold.on = true; else { if (far) hold = null; return; } }
+  if (far) { hold.moved = true; tx = null; }
+});
+$('#leaf').addEventListener('pointerup', e => { const h = hold; hold = null; if (!h?.moved) return; held = Date.now(); hidePick(); const r = strokeRanges([[h.x, h.y], [e.clientX, e.clientY]]); if (r.length) setPick(r); });
+$('#leaf').addEventListener('pointercancel', () => { hold = null; });
+function setView(v) {
+  hidePick(); const at = rec.pos; if (v === 'pdf') { one = false; } orig = v === 'pdf'; rec.view = orig ? 'pdf' : undefined;
+  if (compare !== (v === 'both')) { compare = v === 'both'; if (compare) closeNotebook(true); origPage = 0; $('#original').hidden = !compare; $('#stage').classList.toggle('compare', compare); }
+  flow.hidden = orig; $('#leaf').hidden = !orig; showSection(at.sec, at.block, false, at.at);
 }
 
 /* ---------- pictures cut from the PDF ---------- */
@@ -282,7 +421,7 @@ function drawOriginal() {
     $('#origmarks i')?.scrollIntoView({ block: 'nearest' });
   }).catch(console.error);
 }
-function setCompare(on) { if (on) closeNotebook(true); compare = on; origPage = 0; $('#original').hidden = !on; $('#stage').classList.toggle('compare', on); relayout(); }
+function setCompare(on, quiet) { if (on) closeNotebook(true); compare = on; origPage = 0; $('#original').hidden = !on; $('#stage').classList.toggle('compare', on); if (!quiet) relayout(); }
 
 /* ---------- reading goals (off until the reader turns them on) ---------- */
 let parts = null; const allParts = () => parts ||= partsOf(rec.data, set.minutes);
@@ -303,25 +442,30 @@ function weekRow() {
   const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   return el('ul', { className: 'week' }, ...lastWeek(getDays(), new Date()).map(d => { const li = el('li', { className: d.today ? 'now' : '' }, el('b', { textContent: d.star ? '★' : d.n || '·' }), el('span', { textContent: d.today ? 'Today' : names[d.date.getDay()] })); li.setAttribute('aria-label', `${names[d.date.getDay()]}: ${count(d.n, 'part')}${d.star ? ', goal reached' : ''}`); return li; }));
 }
+const streak = () => streakOf(getDays(), new Date()), days = n => count(n, 'day');
+function streakRow() {
+  const { now, best, today } = streak(); if (!best) return el('p', { className: 'streak' }, icon('flame'), el('span', { textContent: 'Reach your goal today to start a streak.' }));
+  return el('p', { className: 'streak' }, icon('flame'), el('span', {}, el('b', { textContent: now ? `${days(now)} in a row` : 'Start a new streak today' }), el('br'), (now && !today ? 'Reach today’s goal to add another day. ' : '') + `Your longest: ${days(best)}.`));
+}
 const todayText = () => { const n = today(); return n >= set.daily ? `Today: ${count(n, 'part')} read. Goal reached ★` : `Today: ${n} of ${count(set.daily, 'part')}.`; };
 function partDone(P, fresh) {
   const { days, newStar } = addDone(getDays(), dayKey(new Date()), fresh.length, set.daily); localStorage.setItem('plainpage-days', JSON.stringify(days));
   const all = P.every(p => isDone(p, rec.seen));
-  openSheet(all ? 'You finished this article' : newStar ? '★ Today’s goal reached' : 'Part done', el('p', { textContent: `You finished “${fresh.at(-1).title}”.` }), pathOf(P), el('p', { textContent: todayText() }), ...(newStar ? [weekRow()] : []),
+  openSheet(all ? 'You finished this article' : newStar ? '★ Today’s goal reached' : 'Part done', el('p', { textContent: `You finished “${fresh.at(-1).title}”.` }), pathOf(P), el('p', { textContent: todayText() }), ...(newStar ? [streakRow(), weekRow()] : []),
     el('div', { className: 'row' }, el('button', { className: 'btn primary', textContent: 'Keep reading', onclick: () => sheet.close() }), el('button', { className: 'btn', textContent: 'Stop here', onclick: () => { sheet.close(); showLibrary(); } })));
 }
 function goalSheet() {
   const reading = !$('#reader').hidden;
   const change = (k, v) => { set[k] = v; parts = null; applySettings(); if (reading) go(); else drawToday(); goalSheet(); };
   const group = (name, key, opts) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'row' }, ...opts.map(([v, t]) => { const b = el('button', { className: 'btn', textContent: t, onclick: () => change(key, v) }); b.setAttribute('aria-pressed', set[key] === v); return b; })));
-  const kids = [el('p', { textContent: 'Split an article into small parts and collect a star when you reach your goal for the day. Missing a day never takes anything away.' }), group('Use reading goals', 'goals', [[true, 'On'], [false, 'Off']])];
+  const kids = [el('p', { textContent: 'Split an article into small parts and collect a star when you reach your goal for the day. Days in a row make a streak. Your stars and your longest streak are always kept.' }), el('div', { className: 'switches' }, toggle('star', 'Reading goals', set.goals, v => change('goals', v)))];
   if (set.goals) {
-    kids.push(group('Length of a part', 'minutes', [[3, 'About 3 minutes'], [5, 'About 5 minutes'], [10, 'About 10 minutes']]), group('Goal for a day', 'daily', [1, 2, 3, 5].map(n => [n, count(n, 'part')])), el('p', { textContent: todayText() }), weekRow());
+    kids.push(group('Length of a part', 'minutes', [[3, 'About 3 minutes'], [5, 'About 5 minutes'], [10, 'About 10 minutes']]), group('Goal for a day', 'daily', [1, 2, 3, 5].map(n => [n, count(n, 'part')])), el('p', { textContent: todayText() }), streakRow(), weekRow());
     if (reading) { const P = allParts(), here = P.findIndex(p => p.ids.includes(rec.pos.block)); kids.push(el('h3', { textContent: 'Parts of this article' }), pathOf(P), listOf(P.map((p, i) => [`${isDone(p, rec.seen) ? '✓ ' : ''}${i + 1}. ${p.title.replace(/^[\dA-Z]{1,2}(\.\d+)*\.?\s+(?=\p{Lu})/u, '')}, about ${count(Math.max(1, Math.round(p.words / 140)), 'minute')}`, () => { sheet.close(); showSection(rec.data.sections.findIndex(s => p.from >= s.from && p.from <= s.to), p.from); }, i === here]))); }
   }
   openSheet('Reading goals', ...kids);
 }
-function drawToday() { $('#today').textContent = set.goals ? todayText() : ''; }
+function drawToday() { const n = set.goals && streak().now; $('#today').textContent = set.goals ? todayText() + (n ? ` Streak: ${days(n)}.` : '') : ''; }
 
 /* ---------- full screen, page buttons, notebook ---------- */
 let full = false, nbOpen = false, peek = false; // peek: the bar was called up with a swipe
@@ -390,13 +534,13 @@ function sentenceAt(b, off) {
   }
   return { s: from, e: t.length };
 }
-const redraw = ids => { for (const id of new Set(ids)) { const n = flow.querySelector(`[data-b="${id}"]`); if (!n) continue; const t = n.querySelector('figcaption') || n; if (t.tagName === 'FIGURE') continue; t.replaceChildren(); fill(t, rec.data.blocks[id]); } flow.scrollLeft = page * step; };
+const redraw = ids => { if (orig) return drawOver(); for (const id of new Set(ids)) { const n = flow.querySelector(`[data-b="${id}"]`); if (!n) continue; const t = n.querySelector('figcaption') || n; if (t.tagName === 'FIGURE') continue; t.replaceChildren(); fill(t, rec.data.blocks[id]); } flow.scrollLeft = page * step; };
 function setPick(ranges, group) {
   const old = pick?.ranges || []; pick = { ranges, group }; redraw([...old, ...ranges].map(r => r.block));
   marker.querySelector('[data-act=remove]').hidden = !group; marker.hidden = false; marker.classList.remove('top');
   const pr = $('#page').getBoundingClientRect(); marker.style.left = pr.left + pr.width / 2 + 'px'; marker.style.maxWidth = pr.width - 16 + 'px'; marker.style.setProperty('--low', innerHeight - pr.bottom + 12 + 'px'); marker.style.setProperty('--high', pr.top + 8 + 'px');
   const box = marker.getBoundingClientRect();
-  if ([...flow.querySelectorAll('.pick')].some(n => [...n.getClientRects()].some(q => q.bottom > box.top && q.left >= 0 && q.left < innerWidth))) marker.classList.add('top');
+  if ([...$('#page').querySelectorAll('.pick')].some(n => [...n.getClientRects()].some(q => q.bottom > box.top && q.left >= 0 && q.left < innerWidth))) marker.classList.add('top');
 }
 function hidePick() { const old = pick?.ranges || []; pick = null; marker.hidden = true; if (rec && old.length) redraw(old.map(r => r.block)); }
 function applyMark(kind) {
@@ -442,7 +586,7 @@ marker.addEventListener('click', e => {
 
 /* ---------- sheets ---------- */
 function openSheet(title, ...kids) {
-  $('#sheetbody').replaceChildren(el('div', { className: 'sheethead' }, el('h2', { textContent: title, tabIndex: -1 }), el('button', { className: 'btn', textContent: 'Close', onclick: () => sheet.close() })), ...kids);
+  $('#sheetbody').replaceChildren(el('div', { className: 'sheethead' }, el('h2', { textContent: title, tabIndex: -1 }), only('close', 'Close', () => sheet.close())), ...kids);
   if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; $('#sheetbody h2').focus();
 }
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
@@ -453,18 +597,25 @@ const listOf = rows => el('ul', { className: 'list' }, ...rows.map(([t, fn, cur]
 function menu() {
   hidePick();
   const n = new Set(rec.marks.map(m => m.id)).size, then = fn => () => { sheet.close(); fn(); };
-  const quick = (t, fn, on) => { const b = el('button', { className: 'btn', textContent: t, onclick: fn }); if (on !== undefined) b.setAttribute('aria-pressed', on); return b; };
-  const head = t => el('h3', { textContent: t });
+  const tile = (ic, t, fn, on) => { const b = act(ic, t, fn); if (on !== undefined) b.setAttribute('aria-pressed', on); return b; };
+  // A switch changes the page behind the menu, and the menu stays open.
+  const again = fn => () => { fn(); const y = sheet.scrollTop; if ($('#sheetbody h2')?.textContent === 'Menu') { menu(); sheet.scrollTop = y; } };
+  const choice = (name, opts, now, fn) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'parts' }, ...opts.map(([v, ic, t]) => { const b = tile(ic, t, again(() => fn(v)), now === v); if (KINDS[v]) b.classList.add('ink', v); return b; })));
+  const chip = k => v => { set[k] = v ? set.chips : 'hide'; applySettings(); showSection(sec, rec.pos.block, false, rec.pos.at); };
   openSheet('Menu',
-    el('div', { className: 'quick' }, ...(full ? [quick('Exit full screen', then(toggleFull))] : []), quick('Notebook', then(() => nbOpen ? closeNotebook() : openNotebook()), nbOpen), quick('Text size and spacing', textSheet)),
-    head('Find'), listOf([['Contents', contents], ['Search this article', () => searchSheet('')], [`Marks and notes (${n})`, notes]]),
-    head('View'), listOf([
-      [`Pen highlights as: ${KINDS[set.pen]}`, () => { const k = ['key', 'evidence', 'question']; set.pen = k[(k.indexOf(set.pen) + 1) % 3]; applySettings(); menu(); }],
-      ['References and footnotes', chipSheet],
-      [set.buttons ? 'Hide page buttons and progress' : 'Show page buttons and progress', then(toggleButtons)],
-      [one ? 'Show full pages' : 'Show one paragraph at a time', then(() => { one = !one; showSection(sec, rec.pos.block, false, rec.pos.at); })],
-      [compare ? 'Hide the original page' : 'Compare with the original page', then(() => setCompare(!compare))],
-      [`Reading goals: ${set.goals ? 'on' : 'off'}`, goalSheet], ['What was changed in this PDF', report], ['Library', then(showLibrary)]]));
+    el('div', { className: 'quick' }, tile('contents', 'Contents', contents), tile('search', 'Search', () => searchSheet('')), tile('marks', `Marks and notes (${n})`, notes),
+      tile('notebook', 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook()), nbOpen), orig ? tile('text', 'Page size', fitSheet) : tile('text', 'Text and spacing', textSheet), tile('star', 'Reading goals', goalSheet),
+      ...(full ? [tile('unfull', 'Exit full screen', then(toggleFull)), tile('library', 'Library', then(showLibrary))] : [])),
+    choice('Show the article as', [['text', 'text', 'Text'], ['pdf', 'page', 'Original PDF'], ['both', 'both', 'Both']], orig ? 'pdf' : compare ? 'both' : 'text', setView),
+    choice('The pen highlights', ['key', 'evidence', 'question'].map(k => [k, 'pen', KINDS[k]]), set.pen, k => { set.pen = k; applySettings(); }),
+    el('div', { className: 'switches' },
+      ...(orig ? [] : [toggle('paragraph', 'One paragraph at a time', one, v => { one = v; showSection(sec, rec.pos.block, false, rec.pos.at); }), toggle('refs', 'References in the text', set.cites !== 'hide', chip('cites')), toggle('note', 'Footnotes in the text', set.notes !== 'hide', chip('notes'))]),
+      ...(full ? [] : [toggle('bar', 'Progress and page buttons', set.buttons, then(toggleButtons))])),
+    act('info', 'What was changed in this PDF', report, 'plain'));
+}
+function fitSheet() {
+  openSheet('Page size', el('div', { className: 'quick' }, ...[['page', 'page', 'Whole page'], ['width', 'move', 'Fill the width']].map(([v, ic, t]) => { const b = act(ic, t, () => { set.fit = v; applySettings(); relayout(); fitSheet(); }); b.setAttribute('aria-pressed', set.fit === v); return b; })),
+    el('p', { textContent: 'Fill the width makes the print larger and shows each page in two or more steps. Text size and spacing can only be changed in the Text view, because this is the page as it was printed.' }));
 }
 function searchSheet(q) {
   const box = el('input', { type: 'search', value: q, placeholder: 'Search this article' }), out = el('div'); box.setAttribute('aria-label', 'Search this article');
@@ -474,12 +625,6 @@ function searchSheet(q) {
 function contents() { openSheet('Contents', listOf(rec.data.sections.map((s, i) => [s.title === 'Start' ? 'Title page' : s.title, () => { sheet.close(); showSection(i, s.from); }, i === sec]))); }
 function showRefs(c) { hidePick(); openSheet(c.ids.length > 1 ? 'References' : 'Reference', ...c.ids.map(i => el('p', { textContent: rec.data.blocks[i].text }))); }
 function showNotes(list) { hidePick(); openSheet('Footnote', ...list.map(n => el('p', { textContent: rec.data.blocks[n.id].text }))); }
-function chipSheet() {
-  const change = (k, v) => { set[k] = v; applySettings(); showSection(sec, rec.pos.block, false, rec.pos.at); chipSheet(); };
-  const group = (name, key, opts) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'row' }, ...opts.map(([v, t]) => { const b = el('button', { className: 'btn', textContent: t, onclick: () => change(key, v) }); b.setAttribute('aria-pressed', set[key] === v); return b; })));
-  openSheet('References and footnotes', group('References', 'cites', [['fold', 'Small button'], ['full', 'As printed'], ['hide', 'Hidden']]), group('Footnotes', 'notes', [['fold', 'Small button'], ['full', 'Box under the text'], ['hide', 'Hidden']]),
-    el('p', { className: 'small', textContent: 'Tap a small button to read the reference or footnote. Hiding changes only what you see: the reference list stays at the end of the article, and a reference that is part of a sentence, as in “shown in [12]”, stays too.' }));
-}
 function report() {
   const s = rec.data.stats, heads = s.removed.filter(r => !r.toc), toc = s.removed.length - heads.length, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const lines = [`${plural(s.pages, 'page')} rebuilt${s.twoColumn ? `, ${s.twoColumn} with two columns` : ''}.`, `Figures, tables and equations kept as original pictures: ${s.pictures}.`, `Page headers, footers and page numbers left out: ${heads.length}.`];
@@ -490,7 +635,7 @@ function report() {
 }
 function textSheet() {
   const group = (name, key, opts) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'row' }, ...opts.map(([v, t]) => { const b = el('button', { className: 'btn', textContent: t, onclick: () => change(key, v) }); b.setAttribute('aria-pressed', set[key] === v); if (key === 'font') b.style.fontFamily = v; return b; })));
-  const change = async (k, v) => { set[k] = v; applySettings(); await document.fonts.load(`20px ${set.font}`); await document.fonts.load(`bold 20px ${set.font}`); relayout(); const y = sheet.scrollTop; textSheet(); sheet.scrollTop = y; };
+  const change = async (k, v) => { set[k] = v; if (k === 'chips') for (const c of ['cites', 'notes']) if (set[c] !== 'hide') set[c] = v; applySettings(); await document.fonts.load(`20px ${set.font}`); await document.fonts.load(`bold 20px ${set.font}`); relayout(); const y = sheet.scrollTop; textSheet(); sheet.scrollTop = y; };
   // Sliders show their effect in the preview at once; the page is laid out again when the finger lifts.
   const slider = (name, key, show) => {
     const [min, max, st] = RANGES[key], val = el('output', { textContent: show(set[key]) }), inp = el('input', { type: 'range', min, max, step: st, value: set[key] }); inp.setAttribute('aria-label', name);
@@ -501,7 +646,7 @@ function textSheet() {
   };
   openSheet('Text size and spacing', el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Move a slider and watch this text change.' })),
     slider('Text size', 'size', v => String(v)), slider('Letter and word spacing', 'letters', v => v ? String(v) : 'None'), slider('Line spacing', 'lines', v => (v / 10).toFixed(1)), slider('Margins', 'margin', v => v + '%'),
-    group('Text edges', 'edges', [['both', 'Even on both sides'], ['left', 'Even on the left']]), group('Letters', 'font', [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['OpenDyslexic', 'OpenDyslexic']]), group('Page colour', 'paper', [['white', 'White'], ['cream', 'Cream'], ['blue', 'Pale blue']]), group('Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]));
+    group('Text edges', 'edges', [['both', 'Even on both sides'], ['left', 'Even on the left']]), group('Letters', 'font', [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['OpenDyslexic', 'OpenDyslexic']]), group('Page colour', 'paper', [['white', 'White'], ['cream', 'Cream'], ['blue', 'Pale blue']]), group('Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]), group('References and footnotes', 'chips', [['fold', 'Small buttons'], ['full', 'Printed in full']]));
 }
 function noteSheet(id, fresh) {
   hidePick();
@@ -510,8 +655,8 @@ function noteSheet(id, fresh) {
   const pad = el('canvas', { id: 'pad' }); pad.setAttribute('aria-label', 'Handwriting area');
   openSheet('Note', el('blockquote', { textContent: quote(id).slice(0, 260) }), ta, el('p', { textContent: 'Or write by hand:', className: 'small' }), pad,
     el('div', { className: 'row', style: 'margin-top:14px' }, el('button', { className: 'btn primary', textContent: 'Save note', onclick: () => sheet.close() }),
-      el('button', { className: 'btn', textContent: 'Clear handwriting', onclick: () => { ink.length = 0; drawInk(pad, ink); } }),
-      el('button', { className: 'btn', textContent: fresh ? 'Discard' : 'Delete mark and note', onclick: () => { onClose = null; sheet.close(); removeMark(id); } })));
+      act('eraser', 'Clear handwriting', () => { ink.length = 0; drawInk(pad, ink); }),
+      act('trash', fresh ? 'Discard' : 'Delete mark and note', () => { onClose = null; sheet.close(); removeMark(id); })));
   // Every way of closing keeps what was written.
   onClose = () => { m.note = ta.value.trim(); m.ink = ink.length ? ink : undefined; save(); redraw(rec.marks.filter(x => x.id === id).map(x => x.block)); };
   drawInk(pad, ink); let cur = null, box = null; const base = () => 2.8 / box.width;
@@ -539,7 +684,7 @@ function notes() {
     if (m.ink) { const cv = el('canvas', { className: 'inkimg' }); b.append(cv); requestAnimationFrame(() => { cv.style.height = cv.clientWidth * 220 / 560 + 'px'; drawInk(cv, m.ink); }); }
     return el('li', {}, b);
   }));
-  openSheet('Marks and notes', el('button', { className: 'btn', textContent: 'Save as a text file', style: 'margin-bottom:14px', onclick: exportNotes }), ...bookList, ...(books.length ? [el('h3', { textContent: 'Marked passages' })] : []), ul);
+  openSheet('Marks and notes', act('save', 'Save as a text file', exportNotes), ...bookList, ...(books.length ? [el('h3', { textContent: 'Marked passages' })] : []), ul);
 }
 function exportNotes() {
   let out = `# ${rec.title}\n`, s = -1;
@@ -554,12 +699,17 @@ async function saveFile(blob, name) {
   native.finish();
 }
 
+/* ---------- settings ---------- */
+function settingsSheet() {
+  openSheet('Settings', el('div', { className: 'quick' }, act('star', 'Reading goals', goalSheet), act('backup', 'Move or back up your library', moveSheet)), el('div', { id: 'updates' }), el('p', { className: 'small', textContent: 'Your files stay on this device. Nothing is uploaded.' })); drawUpdate();
+}
+
 /* ---------- moving the library between devices ---------- */
 function moveSheet() {
   const note = el('p'); note.setAttribute('role', 'status');
   const input = el('input', { type: 'file', id: 'libfile', className: 'vh', onchange: async e => { const f = e.target.files[0]; if (!f) return; e.target.value = ''; note.textContent = 'Bringing in the library…'; try { note.textContent = await bringIn(f); } catch (x) { console.error(x); note.textContent = x instanceof SyntaxError ? 'This library file is damaged.' : x.message; } } });
   openSheet('Move or back up your library', el('p', { textContent: 'Save everything to one file: articles, highlights, notes and progress. Then bring that file in on another device, or in the Plainpage app.' }),
-    el('div', { className: 'row' }, ...(shelf.length ? [el('button', { className: 'btn primary', textContent: 'Save library to a file', onclick: async () => { note.textContent = 'Preparing the file…'; try { await saveLibrary(); note.textContent = native ? 'Choose where to keep the file.' : 'Saved in your downloads.'; } catch (x) { console.error(x); note.textContent = 'The library could not be saved: ' + x.message; } } })] : []), el('label', { className: 'btn', htmlFor: 'libfile', textContent: 'Bring in a library file' }), input), note);
+    el('div', { className: 'row' }, ...(shelf.length ? [act('save', 'Save library to a file', async () => { note.textContent = 'Preparing the file…'; try { await saveLibrary(); note.textContent = native ? 'Choose where to keep the file.' : 'Saved in your downloads.'; } catch (x) { console.error(x); note.textContent = 'The library could not be saved: ' + x.message; } }, 'primary')] : []), el('label', { className: 'btn', htmlFor: 'libfile' }, icon('bring'), 'Bring in a library file'), input), note);
 }
 async function saveLibrary() {
   const items = []; for (const doc of await store.allDocs()) { const bytes = await store.getFile(doc.id); if (bytes) items.push({ doc, bytes }); }
@@ -577,12 +727,17 @@ async function bringIn(file) {
 }
 
 /* ---------- controls ---------- */
-$('#file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) addFile(f); };
-$('#sample').onclick = async () => add(new Uint8Array(await (await fetch('sample.pdf')).arrayBuffer()), 'sample.pdf');
+$('#file').onchange = e => { const list = [...e.target.files]; e.target.value = ''; addFiles(list); };
+$('#dir').onchange = e => { const list = [...e.target.files].filter(isPdf); e.target.value = ''; if (list.length) addFiles(list); else say('There are no PDF files in this folder.'); };
+// Phones and tablets cannot pick a folder from a web page; the Android app can.
+$('#folderBtn').hidden = !native?.openFolder && /Android|iPhone|iPad|Mobile/.test(navigator.userAgent); $('#folderBtn').onclick = addFolder; $('#stopBtn').onclick = () => { stopAdding = true; };
+$('#sortBtn').onclick = () => { sort = sort === 'recent' ? 'title' : 'recent'; shelfPage = 0; drawShelf(); }; $('#shelfPrev').onclick = () => turnShelf(-1); $('#shelfNext').onclick = () => turnShelf(1);
+let lx = null; $('#library').addEventListener('touchstart', e => { lx = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+$('#library').addEventListener('touchend', e => { if (!lx) return; const dx = e.changedTouches[0].clientX - lx[0], dy = e.changedTouches[0].clientY - lx[1]; lx = null; if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) turnShelf(dx < 0 ? 1 : -1); });
 addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', async e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && !$('#library').hidden) addFile(f); });
-$('#goalsBtn').onclick = goalSheet; $('#moveBtn').onclick = moveSheet; $('#menuBtn').onclick = $('#dots').onclick = menu; $('#libBtn').onclick = showLibrary;
-let qt; $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(drawShelf, 300); }; $('#qclear').onclick = () => { $('#q').value = ''; drawShelf(); $('#q').focus(); };
+addEventListener('drop', async e => { e.preventDefault(); if (!$('#library').hidden) addFiles([...e.dataTransfer.files].filter(isPdf)); });
+$('#setBtn').onclick = settingsSheet; $('#menuBtn').onclick = $('#dots').onclick = menu; $('#libBtn').onclick = showLibrary;
+let qt; $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { shelfPage = 0; drawShelf(); }, 300); }; $('#qclear').onclick = () => { $('#q').value = ''; shelfPage = 0; drawShelf(); $('#q').focus(); };
 $('#fullBtn').onclick = $('#exitFull').onclick = toggleFull;
 $('#next').onclick = () => turn(1); $('#prev').onclick = () => turn(-1);
 addEventListener('keydown', e => {
@@ -602,9 +757,9 @@ pg.addEventListener('click', e => { if (e.target === pg) hidePick(); });
 
 /* ---------- pen on the text: drag to highlight, tap as with a finger ---------- */
 let stroke = null, lastPen = 0;
-const caretAt = (x, y) => { const f = flow.getBoundingClientRect(); x = Math.min(f.right - 2, Math.max(f.left + 1, x)); y = Math.min(f.bottom - 2, Math.max(f.top + 1, y)); const p = document.caretPositionFromPoint?.(x, y), q = p ? null : document.caretRangeFromPoint?.(x, y); const n = p?.offsetNode || q?.startContainer; return n && flow.contains(n) ? offsetOf(n, p ? p.offset : q.startOffset) : null; };
+const caretAt = (x, y) => { if (orig) return wordAt(x, y, true); const f = flow.getBoundingClientRect(); x = Math.min(f.right - 2, Math.max(f.left + 1, x)); y = Math.min(f.bottom - 2, Math.max(f.top + 1, y)); const p = document.caretPositionFromPoint?.(x, y), q = p ? null : document.caretRangeFromPoint?.(x, y); const n = p?.offsetNode || q?.startContainer; return n && flow.contains(n) ? offsetOf(n, p ? p.offset : q.startOffset) : null; };
 function strokeRanges(pts) {
-  const ys = pts.map(p => p[1]), line = set.size * set.lines / 10, xs = pts.map(p => p[0]); let a, z;
+  const ys = pts.map(p => p[1]), line = orig ? 13 * view.k : set.size * set.lines / 10, xs = pts.map(p => p[0]); let a, z;
   // A stroke along one line is read at its middle height, so a slanted hand does not catch the next line.
   if (Math.max(...ys) - Math.min(...ys) < line * 0.9) { const y = [...ys].sort((p, q) => p - q)[ys.length >> 1]; a = caretAt(Math.min(...xs), y); z = caretAt(Math.max(...xs), y); }
   else { a = caretAt(...pts[0]); z = caretAt(...pts.at(-1)); }
@@ -616,7 +771,7 @@ pg.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'pen') return; lastPen = Date.now(); hidePick();
   const r = pg.getBoundingClientRect(), d = devicePixelRatio, cv = el('canvas', { id: 'trail' }); cv.width = r.width * d; cv.height = r.height * d;
   Object.assign(cv.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, -r.left * d, -r.top * d); g.lineCap = g.lineJoin = 'round'; g.lineWidth = set.size * 0.9;
+  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, -r.left * d, -r.top * d); g.lineCap = g.lineJoin = 'round'; g.lineWidth = orig ? 11 * view.k : set.size * 0.9;
   const rub = (e.buttons & 32) > 0; g.strokeStyle = rub ? '#999' : getComputedStyle(document.documentElement).getPropertyValue('--' + set.pen);
   stroke = { id: e.pointerId, pts: [[e.clientX, e.clientY]], cv, g, rub, target: e.target }; try { pg.setPointerCapture(e.pointerId); } catch {}
 });
@@ -644,32 +799,35 @@ pg.addEventListener('mousedown', e => { if (stroke) e.preventDefault(); });
 let penDragged = 0;
 pg.addEventListener('click', e => { if ((e.pointerType === 'touch' && Date.now() - lastPen < 700) || Date.now() - penDragged < 80) e.stopPropagation(); }, true);
 
-let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (rec && !$('#reader').hidden && !(sheet.open && /TEXTAREA|INPUT/.test(document.activeElement?.tagName))) placeNotebook(); }, 200); });
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (rec && !$('#reader').hidden && !(sheet.open && /TEXTAREA|INPUT/.test(document.activeElement?.tagName))) placeNotebook(); else if (!$('#library').hidden && shelf.length && document.activeElement !== $('#q')) drawShelf(); }, 200); });
 
 /* ---------- newer versions of the Android app ---------- */
 // Android asks GitHub for the number of the newest version, at most once a day. Nothing about the reader is sent.
 const APP = native?.version?.(), getUpdate = () => JSON.parse(localStorage.getItem('plainpage-update') || '{}');
-let asked = false;
+let asked = false, answer = '';
 function drawUpdate() {
-  const { tag } = getUpdate(), on = newer(tag, APP); $('#update').hidden = !on; $('#version').hidden = !APP; if (!APP) return;
-  $('#appver').textContent = `Version ${APP}`; if (on) $('#updateText').textContent = `Version ${tag.slice(1)} of Plainpage is available.`;
+  const { tag } = getUpdate(), on = newer(tag, APP), box = $('#updates'); $('#setBtn').classList.toggle('dot', on); $('#setBtn').setAttribute('aria-label', on ? 'Settings, an update is available' : 'Settings'); if (!box || !APP) return;
+  const say = el('p', { id: 'appver', textContent: answer || (on ? `Version ${tag.slice(1)} of Plainpage is available. You have ${APP}.` : `Version ${APP}`) }); say.setAttribute('role', 'status');
+  box.replaceChildren(el('h3', { textContent: 'Version' }), say, on ? act('save', 'Get the update', updateSheet, 'primary') : act('update', 'Check for updates', () => checkUpdate(true)));
 }
 function checkUpdate(byHand) {
-  drawUpdate(); if (!APP || (!byHand && getUpdate().day === dayKey(new Date()))) return;
-  asked = !!byHand; if (byHand) $('#appver').textContent = 'Checking…'; native.checkUpdate();
+  answer = ''; drawUpdate(); if (!APP || (!byHand && getUpdate().day === dayKey(new Date()))) return;
+  asked = !!byHand; if (byHand) { answer = 'Checking…'; drawUpdate(); } native.checkUpdate();
 }
 window.plainpageUpdate = tag => {
   const mine = asked; asked = false; if (tag) localStorage.setItem('plainpage-update', JSON.stringify({ day: dayKey(new Date()), tag }));
-  drawUpdate(); if (mine) $('#appver').textContent = !tag ? 'Could not check. Is Wi-Fi on?' : newer(tag, APP) ? `Version ${APP}` : `Version ${APP} is the newest.`;
+  answer = !mine ? '' : !tag ? 'Could not check. Is Wi-Fi on?' : newer(tag, APP) ? '' : `Version ${APP} is the newest.`; drawUpdate();
 };
-$('#checkBtn').onclick = () => checkUpdate(true);
-$('#updateBtn').onclick = () => openSheet('Update Plainpage', el('p', { textContent: 'Your browser will download the new version. When it is done, open the file and tap Install or Update.' }), el('p', { textContent: 'Your articles, notes and settings stay. Do not uninstall Plainpage first: that would delete them.' }),
+const updateSheet = () => openSheet('Update Plainpage', el('p', { textContent: 'Your browser will download the new version. When it is done, open the file and tap Install or Update.' }), el('p', { textContent: 'Your articles, notes and settings stay. Do not uninstall Plainpage first: that would delete them.' }),
   el('div', { className: 'row' }, el('button', { className: 'btn primary', textContent: 'Download', onclick: () => { sheet.close(); native.getUpdate(getUpdate().tag); } }), el('button', { className: 'btn', textContent: 'Not now', onclick: () => sheet.close() })));
 
 applySettings(); showLibrary();
 
 /* ---------- inside the Android app ---------- */
-window.plainpageOpen = async (url, name) => { if (sheet.open) sheet.close(); await showLibrary(); try { stage = 'reading the file'; say('Opening the PDF…'); const r = await fetch(url); if (!r.ok) throw new Error('The file could not be read.'); await add(new Uint8Array(await r.arrayBuffer()), name); } catch (e) { explain(e); } };
+window.plainpageOpen = async (url, name) => { if (sheet.open) sheet.close(); await showLibrary(); try { await addAll([{ name, read: () => bytesOf(url) }]); } catch (e) { explain(e); } };
+const bytesOf = async url => { const r = await fetch(url); if (!r.ok) throw new Error('The file could not be read.'); return new Uint8Array(await r.arrayBuffer()); };
+// The PDFs of a folder picked in Android: [address, name] pairs.
+window.plainpageFolder = list => { if (list.length) addAll(list.map(([url, name]) => ({ name, read: () => bytesOf(url) }))); else say('There are no PDF files in this folder.'); };
 // The tablet's Back gesture closes the nearest thing first. False means there is nothing left to close.
 window.plainpageBack = () => {
   if (sheet.open) sheet.close(); else if (pick) hidePick(); else if (full) toggleFull(); else if (!$('#reader').hidden) showLibrary(); else return false;
