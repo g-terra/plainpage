@@ -12,7 +12,8 @@
 | Native Android app | Best pen and e-ink refresh control | Can't be checked on the computer; slow to change |
 | Convert to EPUB and use the Boox reader | Least work | No control over reading, highlighting or checking against the original |
 
-Later: wrap the same web app as an installable Android app once the reading experience is right.
+The same web app is also packed into an Android app (`android/`): one window, no internet permission, files only through
+Android's own picker or "Open with".
 
 ## Conversion rules
 1. Read text with its position, size and font. Everything runs on the device; no upload.

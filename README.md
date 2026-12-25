@@ -10,7 +10,16 @@ academic articles, into well-spaced pages, without changing the author's words.
 - **Library.** Search titles, text and notes. See your progress in each article, and reset it.
 - **Optional reading goals.** Small parts and a daily star, with no streak to lose.
 
-## Run it
+## Android app
+
+Download the `.apk` file from [Releases](https://github.com/g-terra/plainpage/releases) on the tablet and open it.
+It needs Android 9 or newer, works offline, and has no internet permission. "Move or back up your library" carries
+articles and notes between the browser version and the app.
+
+GitHub builds the app and tries it on a virtual tablet with every change (`android/`, `.github/workflows/`).
+A tag such as `v0.2.0` publishes a signed version.
+
+## Run it in a browser
 
 Needs Node.js and Python 3.
 
