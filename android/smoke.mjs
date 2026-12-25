@@ -24,7 +24,7 @@ if (job === 'main') {
   await tap('Menu'); await tap('Notebook'); await wait(600);
   const c = await run("const r=document.querySelector('#nbpage canvas').getBoundingClientRect(); return [r.left,r.top,r.width]");
   sh(`adb shell input stylus swipe ${px(c[0] + 40, c[1] + 80)} ${px(c[0] + c[2] - 60, c[1] + 160)} 500`); await wait(2200); shot('4-notebook');
-  await tap('Menu'); await tap('Full screen'); await wait(1200); if (await run("return document.querySelector('#sheet').open")) await tap('Close'); await wait(600); shot('5-full-screen');
+  await tap('Menu'); await tap('Full screen'); await wait(1200); if (await run("return document.querySelector('#sheet').open")) await run("document.querySelector('#sheet').close()"); await wait(600); shot('5-full-screen');
   // Back closes one thing at a time and never quits from the reader
   sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#reader').classList.contains('full')"), false);
   sh('adb shell input keyevent BACK'); await wait(1200); assert.equal(await run("return document.querySelector('#library').hidden"), false);
@@ -32,7 +32,7 @@ if (job === 'main') {
   // Move the library out and in
   const r = await run("const s=await import('/store.js'),t=await import('/transfer.js'); const d=(await s.allDocs())[0], f=await s.getFile(d.id); const u=await t.unpack(t.pack([{doc:d,bytes:f}])); const b=await u.docs[0].bytes(); return s.idOf(b)===d.id"); assert.equal(r, true);
   await tap('Move or back up'); await tap('Save library'); await wait(3500); shot('7-save-library'); assert.match(sh('adb shell dumpsys activity activities | grep -iE "ResumedActivity" || true'), /documentsui/i); sh('adb shell input keyevent BACK'); await wait(1200);
-  if (await run("return document.querySelector('#sheet').open")) await tap('Close');
+  if (await run("return document.querySelector('#sheet').open")) await run("document.querySelector('#sheet').close()");
 } else if (job === 'empty') { await run("const s=await import('/store.js'); for (const d of await s.allDocs()) await s.removeDoc(d.id)");
 } else { await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'PDF from another app'); console.log('opened from another app:', await run('return document.title')); }
 console.log(job, 'ok'); ws.close();

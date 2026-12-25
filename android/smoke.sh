@@ -4,7 +4,9 @@ set -ex
 P=io.github.gterra.plainpage.debug; mkdir -p shots
 adb shell wm size 1860x2480; adb shell wm density 300; adb shell settings put system accelerometer_rotation 0
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-adb shell dumpsys package $P | grep -A8 'requested permissions' | tee shots/permissions.txt || true
+adb shell dumpsys package $P > shots/package.txt; grep -q versionName shots/package.txt
+if grep android.permission.INTERNET shots/package.txt; then echo 'The app must not ask for internet access'; exit 1; fi
+adb shell settings put secure immersive_mode_confirmations confirmed   # Android's own one-time tip
 adb logcat -c
 adb shell am start -W -n $P/io.github.gterra.plainpage.MainActivity
 sleep 8
