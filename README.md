@@ -6,6 +6,7 @@ academic articles, into well-spaced pages, without changing the author's words.
 - **Conversion on the device.** Columns, split words, footnotes, citations and figures are put back in reading order.
   Files are never uploaded.
 - **Reading your way.** Text size, spacing, margins, typeface and page colour. One paragraph at a time if you like.
+  References and footnotes are small buttons in the text, or hidden.
 - **Pen first.** Drag the pen over text to highlight it. Write in a notebook beside the article, with pen pressure.
 - **Library.** Search titles, text and notes. See your progress in each article, and reset it.
 - **Optional reading goals.** Small parts and a daily star, with no streak to lose.
@@ -13,7 +14,8 @@ academic articles, into well-spaced pages, without changing the author's words.
 ## Android app
 
 Download the `.apk` file from [Releases](https://github.com/g-terra/plainpage/releases) on the tablet and open it.
-It needs Android 9 or newer, works offline, and has no internet permission. "Move or back up your library" carries
+It needs Android 9 or newer and works offline. It uses the internet for one thing: once a day it asks GitHub for the number
+of the newest version, and shows a button when there is one. Your articles and notes are never sent. "Move or back up your library" carries
 articles and notes between the browser version and the app.
 
 GitHub builds the app and tries it on a virtual tablet with every change (`android/`, `.github/workflows/`).

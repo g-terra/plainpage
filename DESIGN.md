@@ -12,8 +12,9 @@
 | Native Android app | Best pen and e-ink refresh control | Can't be checked on the computer; slow to change |
 | Convert to EPUB and use the Boox reader | Least work | No control over reading, highlighting or checking against the original |
 
-The same web app is also packed into an Android app (`android/`): one window, no internet permission, files only through
-Android's own picker or "Open with".
+The same web app is also packed into an Android app (`android/`): one window, files only through Android's own picker or
+"Open with". The page inside is blocked from the internet. Only the Android part goes online, to ask GitHub for the newest
+version number, at most once a day or when the reader taps "Check for updates". Downloading is left to the browser.
 
 ## Conversion rules
 1. Read text with its position, size and font. Everything runs on the device; no upload.
@@ -22,10 +23,12 @@ Android's own picker or "Open with".
 4. Rejoin lines into paragraphs and mend words split by hyphens.
 5. Find headings and split the article into sections.
 6. Keep figures, tables and displayed equations as pictures cut from the original page: never guess at them.
-7. Fold in-text citations to a small marker; tap to see the reference.
+7. Fold in-text citations to a small marker; tap to see the reference. They can be shown as printed or hidden, except where
+   the sentence needs them ("as shown in [12]").
 8. Every paragraph remembers where it came from, so "Original" can always show the source.
 
-9. Footnotes sit in a box under the paragraph that points to them; figures follow their first mention.
+9. Footnotes open from a small button where the text points to them (or: a box under the paragraph, or hidden). Footnotes
+   that nothing points to are kept in a section before the references. Footnotes never count as reading. Figures follow their first mention.
 10. Raised numbers are folded as citations when they match the reference list (never powers or footnotes).
 11. `p < 0.001`, number ranges and hyphenated words never break across lines. Italics show as bold (can be turned off).
 12. If the PDF links its raised citations, linked numbers are references and unlinked ones are footnotes.
@@ -38,8 +41,10 @@ Android's own picker or "Open with".
 - "One paragraph at a time" hides everything else.
 - Library: search covers titles, article text and notes. Each article has an Open button.
 - Sliders for text size, letter/word spacing, line spacing and margins, with a live preview.
-- Full screen hides every bar; three dots open the menu. Page buttons can also be hidden on their own:
-  tap the margins or swipe to turn pages.
+- Pages turn only with a sideways swipe or the Back and Next buttons, never by tapping the text or margins.
+- Full screen has its own button beside Menu. It hides every bar: swipe up for progress and page buttons, down to hide them;
+  three dots open the menu. The bars can also be hidden without full screen.
+- The saved place stays put when the layout changes, so opening and closing the bar returns to the same page.
 - One Menu button. No animation, no grey text, large touch targets.
 
 ## Progress and goals
