@@ -70,6 +70,8 @@ version number, at most once a day or when the reader taps "Check for updates". 
   counts but its time does not. The clock stops in menus and while the app is out of sight.
 - Reading goals are optional and off at first. Short, medium or long parts end between paragraphs, and the
   footer then has a second bar for the current part. Both bars follow the page on screen, so going back empties them. A finished part fills a square; reaching the daily goal gives a star.
+- After a part the app asks once whether to go on or stop. It asks again only in a new session: the reader left, came back,
+  and an hour has passed. In between, parts and stars are counted silently.
 - Days in a row on which the goal was reached make a streak. Today is open until it ends, stars and the longest streak are
   always kept, and nothing reminds or warns. No animation (e-ink).
 

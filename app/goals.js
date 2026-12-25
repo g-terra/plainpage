@@ -35,6 +35,9 @@ export function partShare(data, part, id, at = 0) {
   return (before + (part.ids.includes(id) && b.text ? words(b) * Math.min(1, at / b.text.length) : 0)) / part.words;
 }
 export const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// "Keep reading or stop here?" is asked once in a session. A new session starts when the reader left the app and came back,
+// and at least an hour has passed since the question was last asked.
+export const mayAsk = (last, cameBack, now) => cameBack && !(now - last < 3600000);
 // Count finished parts for today. A star, once earned, stays even if the goal is raised later.
 export function addDone(days, key, n, goal) {
   const old = days[key] || { n: 0, star: false }, total = old.n + n;
