@@ -8,6 +8,9 @@ import { pressureOf, segment, finish, drawStroke } from './ink.js';
 import { addMark, touching, remap } from './marks.js';
 import { readShare, partsOf, isDone, partProgress, dayKey, addDone, lastWeek } from './goals.js';
 
+import { pack, unpack, mergeDoc, mergeDays } from './transfer.js';
+
+const native = window.PlainpageNative; // present only inside the Android app
 const VERSION = 4; // raise when conversion rules change, so saved articles are rebuilt
 const at = p => new URL(p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = at('./pdf4/pdf.worker.min.mjs');
@@ -306,12 +309,12 @@ function applyChrome() {
   $('#reader').classList.toggle('full', full); $('#reader').classList.toggle('bare', full || !set.buttons);
   $('#dots').hidden = !full || $('#reader').hidden;
 }
-function setFull(on, quiet) { if (full === on) return; full = on; applyChrome(); if (!quiet) { render(rec.pos.block); } }
+function setFull(on, quiet) { if (full === on) return; full = on; native?.fullscreen(on); applyChrome(); if (!quiet) { render(rec.pos.block); } }
 let fullSince = 0;
 function toggleFull() {
   const on = !full;
   // Ask the browser to hide its own bars, but never wait for it: some browsers refuse or do not answer.
-  try { const r = on ? document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }) : document.fullscreenElement && document.exitFullscreen(); r?.catch?.(e => console.warn(e)); } catch (e) { console.warn(e); }
+  if (!native) try { const r = on ? document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }) : document.fullscreenElement && document.exitFullscreen(); r?.catch?.(e => console.warn(e)); } catch (e) { console.warn(e); }
   setFull(on); if (on) turnHint();
 }
 // Leaving by a system gesture or Esc brings the bars back; an instant refusal by the browser does not.
@@ -512,7 +515,36 @@ function notes() {
 function exportNotes() {
   let out = `# ${rec.title}\n`, s = -1;
   for (const m of markList()) { if (m.sec !== s) { s = m.sec; out += `\n## ${rec.data.sections[s].title}\n`; } out += `\n**${KINDS[m.kind]}** (page ${m.page})\n> ${m.text.replace(/\n/g, '\n> ')}\n`; if (m.note) out += `\nNote: ${m.note}\n`; if (m.ink) out += '\n(Handwritten note: open the article to see it)\n'; }
-  const a = el('a', { href: URL.createObjectURL(new Blob([out], { type: 'text/markdown' })), download: rec.title.replace(/[^\p{L}\p{N} -]/gu, '').slice(0, 60).trim() + ' notes.md' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  saveFile(new Blob([out], { type: 'text/markdown' }), rec.title.replace(/[^\p{L}\p{N} -]/gu, '').slice(0, 60).trim() + ' notes.md');
+}
+async function saveFile(blob, name) {
+  if (!native) { const a = el('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return; }
+  // The app has no downloads: hand the file over in pieces, then Android asks where to keep it.
+  native.begin(name, blob.type); const size = 393216;
+  for (let i = 0; i < blob.size; i += size) native.write(await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(r.error); r.readAsDataURL(blob.slice(i, i + size)); }));
+  native.finish();
+}
+
+/* ---------- moving the library between devices ---------- */
+function moveSheet() {
+  const note = el('p'); note.setAttribute('role', 'status');
+  const input = el('input', { type: 'file', id: 'libfile', className: 'vh', onchange: async e => { const f = e.target.files[0]; if (!f) return; note.textContent = 'Bringing in the library…'; try { note.textContent = await bringIn(f); } catch (x) { console.error(x); note.textContent = x instanceof SyntaxError ? 'This library file is damaged.' : x.message; } } });
+  openSheet('Move or back up your library', el('p', { textContent: 'Save everything to one file: articles, highlights, notes and progress. Then bring that file in on another device, or in the Plainpage app.' }),
+    el('div', { className: 'row' }, ...(shelf.length ? [el('button', { className: 'btn primary', textContent: 'Save library to a file', onclick: async () => { note.textContent = 'Preparing the file…'; try { await saveLibrary(); note.textContent = native ? 'Choose where to keep the file.' : 'Saved in your downloads.'; } catch (x) { console.error(x); note.textContent = 'The library could not be saved: ' + x.message; } } })] : []), el('label', { className: 'btn', htmlFor: 'libfile', textContent: 'Bring in a library file' }), input), note);
+}
+async function saveLibrary() {
+  const items = []; for (const doc of await store.allDocs()) { const bytes = await store.getFile(doc.id); if (bytes) items.push({ doc, bytes }); }
+  const { leftNotebook, ...look } = set; await saveFile(pack(items, { settings: look, days: getDays() }), `Plainpage library ${dayKey(new Date())}.plainpage`);
+}
+async function bringIn(file) {
+  const lib = await unpack(file), empty = !(await store.allDocs()).length; let added = 0, merged = 0;
+  for (const { doc, bytes } of lib.docs) {
+    const b = await bytes(); if (store.idOf(b) !== doc.id) throw new Error('This library file is damaged.');
+    const old = await store.getDoc(doc.id); await store.putFile(doc.id, b); await store.putDoc(old ? mergeDoc(old, doc) : doc); old ? merged++ : added++;
+  }
+  localStorage.setItem('plainpage-days', JSON.stringify(mergeDays(getDays(), lib.days)));
+  if (empty && lib.settings) { for (const k of Object.keys(set)) if (typeof lib.settings[k] === typeof set[k]) set[k] = lib.settings[k]; applySettings(); }
+  await showLibrary(); return `${count(added, 'article')} added${merged ? `, ${merged} combined with what was here` : ''}.`;
 }
 
 /* ---------- controls ---------- */
@@ -520,7 +552,7 @@ $('#file').onchange = async e => { const f = e.target.files[0]; e.target.value =
 $('#sample').onclick = async () => add(new Uint8Array(await (await fetch('sample.pdf')).arrayBuffer()), 'sample.pdf');
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', async e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && !$('#library').hidden) addFile(f); });
-$('#goalsBtn').onclick = goalSheet; $('#menuBtn').onclick = $('#dots').onclick = menu; $('#libBtn').onclick = showLibrary;
+$('#goalsBtn').onclick = goalSheet; $('#moveBtn').onclick = moveSheet; $('#menuBtn').onclick = $('#dots').onclick = menu; $('#libBtn').onclick = showLibrary;
 let qt; $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(drawShelf, 300); }; $('#qclear').onclick = () => { $('#q').value = ''; drawShelf(); $('#q').focus(); };
  $('#next').onclick = () => turn(1); $('#prev').onclick = () => turn(-1);
 addEventListener('keydown', e => {
@@ -580,3 +612,12 @@ pg.addEventListener('click', e => { if ((e.pointerType === 'touch' && Date.now()
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (rec && !$('#reader').hidden && !(sheet.open && /TEXTAREA|INPUT/.test(document.activeElement?.tagName))) placeNotebook(); }, 200); });
 
 applySettings(); showLibrary();
+
+/* ---------- inside the Android app ---------- */
+window.plainpageOpen = async (url, name) => { if (sheet.open) sheet.close(); await showLibrary(); try { stage = 'reading the file'; say('Opening the PDF…'); const r = await fetch(url); if (!r.ok) throw new Error('The file could not be read.'); await add(new Uint8Array(await r.arrayBuffer()), name); } catch (e) { explain(e); } };
+// The tablet's Back gesture closes the nearest thing first. False means there is nothing left to close.
+window.plainpageBack = () => {
+  if (sheet.open) sheet.close(); else if (pick) hidePick(); else if (full) toggleFull(); else if (!$('#reader').hidden) showLibrary(); else return false;
+  return true;
+};
+native?.ready();

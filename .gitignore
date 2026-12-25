@@ -2,3 +2,6 @@ node_modules/
 samples/
 .DS_Store
 .claude/settings.local.json
+android/.gradle/
+android/**/build/
+shots/

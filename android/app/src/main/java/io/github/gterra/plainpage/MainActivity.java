@@ -1,0 +1,190 @@
+package io.github.gterra.plainpage;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.util.Base64;
+import android.view.View;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.Collections;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import org.json.JSONObject;
+
+/** A window around the web app packed in the assets. It answers every request itself; the app has no internet permission. */
+public class MainActivity extends Activity {
+    private static final String HOST = "app.plainpage.invalid", HOME = "https://" + HOST + "/index.html";
+    private static final int PICK = 1, SAVE = 2, OLDEST_ENGINE = 98;
+    private WebView web;
+    private ValueCallback<Uri[]> picking;
+    private boolean ready;
+    private String[] waiting; // a PDF that arrived before the page was ready: address, name
+    private final Map<String, Uri> incoming = new ConcurrentHashMap<>();
+    private int count;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        int engine = engine();
+        if (engine < OLDEST_ENGINE) {
+            TextView t = new TextView(this);
+            t.setPadding(64, 96, 64, 64); t.setTextSize(20); t.setTextColor(0xFF000000);
+            t.setText("Plainpage needs a newer “Android System WebView”.\n\nThis tablet has version " + engine + ", and version " + OLDEST_ENGINE + " or newer is needed. Update it in the app store, then open Plainpage again.");
+            setContentView(t); return;
+        }
+        start();
+        if (state == null) receive(getIntent());
+    }
+
+    private static int engine() {
+        PackageInfo p = WebView.getCurrentWebViewPackage();
+        try { return Integer.parseInt(p.versionName.split("\\.")[0]); } catch (RuntimeException e) { return 0; }
+    }
+
+    private void start() {
+        WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0);
+        ready = false;
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false); s.setAllowContentAccess(false);
+        s.setTextZoom(100); s.setSupportZoom(false);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setVerticalScrollBarEnabled(false);
+        web.addJavascriptInterface(new Bridge(), "PlainpageNative");
+        web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return answer(r.getUrl()); }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                if (HOST.equals(r.getUrl().getHost())) return false;
+                if ("https".equals(r.getUrl().getScheme()) || "http".equals(r.getUrl().getScheme()))
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (ActivityNotFoundException e) { say("No app can open this link."); }
+                return true;
+            }
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { v.destroy(); start(); return true; }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> done, FileChooserParams p) {
+                if (picking != null) picking.onReceiveValue(null);
+                picking = done;
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
+                boolean pdf = String.join(",", p.getAcceptTypes()).contains("application/pdf");
+                i.setType(pdf ? "application/pdf" : "*/*");
+                try { startActivityForResult(i, PICK); } catch (ActivityNotFoundException e) { picking = null; done.onReceiveValue(null); say("This tablet has no file picker."); }
+                return true;
+            }
+        });
+        setContentView(web);
+        web.loadUrl(HOME);
+    }
+
+    /* ---------- answering the page's requests ---------- */
+    private WebResourceResponse answer(Uri u) {
+        if ("blob".equals(u.getScheme()) || "data".equals(u.getScheme())) return null;
+        String path = u.getPath() == null ? "" : u.getPath().replaceFirst("^/+", "");
+        if (HOST.equals(u.getHost())) try {
+            Uri file = incoming.get(path);
+            InputStream in = file != null ? getContentResolver().openInputStream(file) : getAssets().open(path);
+            if (in != null) return new WebResourceResponse(type(path), isText(path) ? "utf-8" : null, 200, "OK", Collections.singletonMap("Cache-Control", "no-store"), in);
+        } catch (IOException | SecurityException e) { /* answered as missing below */ }
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+    }
+    private static boolean isText(String p) { return p.matches(".*\\.(html|css|m?js|txt)$"); }
+    private static String type(String p) {
+        if (p.endsWith(".html")) return "text/html";
+        if (p.endsWith(".js") || p.endsWith(".mjs")) return "text/javascript";
+        if (p.endsWith(".css")) return "text/css";
+        if (p.endsWith(".woff2")) return "font/woff2";
+        if (p.endsWith(".pdf")) return "application/pdf";
+        return "application/octet-stream";
+    }
+
+    /* ---------- PDFs sent from other apps ---------- */
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); receive(i); }
+    private void receive(Intent i) {
+        if (i == null || web == null) return;
+        Uri u = Intent.ACTION_SEND.equals(i.getAction()) ? i.getParcelableExtra(Intent.EXTRA_STREAM) : Intent.ACTION_VIEW.equals(i.getAction()) ? i.getData() : null;
+        if (u == null || !"content".equals(u.getScheme())) return;
+        String key = "incoming/" + (++count) + ".pdf"; incoming.put(key, u);
+        waiting = new String[] { key, nameOf(u) }; deliver();
+    }
+    private String nameOf(Uri u) {
+        try (Cursor c = getContentResolver().query(u, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0);
+        } catch (RuntimeException e) { /* the name is only a nicety */ }
+        return "Article.pdf";
+    }
+    private void deliver() {
+        if (!ready || waiting == null) return;
+        String[] w = waiting; waiting = null;
+        web.evaluateJavascript("plainpageOpen(" + JSONObject.quote("/" + w[0]) + "," + JSONObject.quote(w[1]) + ")", null);
+    }
+
+    /* ---------- what the page may ask of Android ---------- */
+    private final class Bridge {
+        private OutputStream out; private String name, type;
+        @JavascriptInterface public void ready() { runOnUiThread(() -> { ready = true; deliver(); }); }
+        @JavascriptInterface public void fullscreen(boolean on) { runOnUiThread(() -> bars(on)); }
+        @JavascriptInterface public void begin(String name, String type) throws IOException {
+            if (out != null) out.close();
+            this.name = name; this.type = type; out = new FileOutputStream(outbox());
+        }
+        @JavascriptInterface public void write(String part) throws IOException { out.write(Base64.decode(part, Base64.DEFAULT)); }
+        @JavascriptInterface public void finish() throws IOException {
+            out.close(); out = null;
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(type == null || type.isEmpty() ? "application/octet-stream" : type).putExtra(Intent.EXTRA_TITLE, name);
+            runOnUiThread(() -> { try { startActivityForResult(i, SAVE); } catch (ActivityNotFoundException e) { say("This tablet cannot save files."); } });
+        }
+    }
+    private File outbox() { return new File(getCacheDir(), "outbox"); }
+    @SuppressWarnings("deprecation") private void bars(boolean hidden) {
+        getWindow().getDecorView().setSystemUiVisibility(hidden
+            ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+            : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        Uri u = result == RESULT_OK && data != null ? data.getData() : null;
+        if (request == PICK && picking != null) { picking.onReceiveValue(u == null ? null : new Uri[] { u }); picking = null; }
+        if (request == SAVE) { if (u == null) outbox().delete(); else new Thread(() -> store(u)).start(); }
+    }
+    private void store(Uri to) {
+        String message = "Saved.";
+        try (InputStream in = new FileInputStream(outbox()); OutputStream out = getContentResolver().openOutputStream(to, "wt")) {
+            byte[] b = new byte[65536]; for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+        } catch (IOException | RuntimeException e) { message = "The file could not be saved."; }
+        outbox().delete(); String m = message; runOnUiThread(() -> say(m));
+    }
+    private void say(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
+
+    /* ---------- the tablet's own controls ---------- */
+    @SuppressWarnings("deprecation") @Override public void onBackPressed() {
+        if (web == null || !ready) { moveTaskToBack(true); return; }
+        web.evaluateJavascript("plainpageBack()", handled -> { if (!"true".equals(handled)) moveTaskToBack(true); });
+    }
+    @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
+    @Override protected void onDestroy() { if (web != null) web.destroy(); super.onDestroy(); }
+}

@@ -1,0 +1,28 @@
+plugins { id 'com.android.application' }
+def keyFile = System.getenv('PLAINPAGE_KEYSTORE')
+android {
+    namespace 'io.github.gterra.plainpage'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.gterra.plainpage'
+        minSdk 28
+        targetSdk 34
+        versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+        versionName System.getenv('PLAINPAGE_VERSION') ?: '0.0.0-dev'
+    }
+    // The reader itself is the web app in ../app, packed as it is.
+    sourceSets { main { assets.srcDirs = ['../../app'] } }
+    signingConfigs {
+        if (keyFile) release {
+            storeFile file(keyFile)
+            storePassword System.getenv('PLAINPAGE_KEYSTORE_PASSWORD')
+            keyAlias 'plainpage'
+            keyPassword System.getenv('PLAINPAGE_KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.debug' }   // can be installed beside the real app
+        release { minifyEnabled false; if (keyFile) signingConfig signingConfigs.release }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

@@ -1,0 +1,12 @@
+<resources>
+    <color name="paper">#FFFFFF</color>
+    <!-- White from the first moment and no opening animation: e-ink shows both badly. -->
+    <style name="Plain" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:statusBarColor">@color/paper</item>
+        <item name="android:navigationBarColor">@color/paper</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>
