@@ -77,7 +77,7 @@ if (job === 'main') {
   assert.equal(await run("const s=await import('/store.js'); const d=(await s.allDocs())[0], f=await s.getFile(d.id); return d.marks[0].note+' '+(s.idOf(f)===d.id)"), 'my note true'); shot('11-back'); console.log('library saved and brought back');
   // A whole folder, with a PDF in a folder inside it
   await run("document.querySelector('#sheet').close()"); await press('Add a folder'); await wait(700); shot('12-add-folder'); await press('Choose a folder');
-  await pickerTap(/^Articles$/, '13-pick-folder'); await pickerTap(/^use this folder$/i, '14-use-folder'); await pickerTap(/^allow$/i, '15-allow');
+  await pickerTap(/^Download$/, '13-pick-download'); await pickerTap(/^Articles$/, '13-pick-folder'); await pickerTap(/^use this folder$/i, '14-use-folder'); await pickerTap(/^allow$/i, '15-allow');
   await until("/articles? added/.test(document.querySelector('#status').textContent)", 'the folder is added'); const said = await run("return document.querySelector('#status').textContent"); console.log('folder:', said); shot('16-folder-added'); assert.match(said, /^2 articles added\. 1 already in the library\.$/);
 } else if (job === 'empty') { await run("const s=await import('/store.js'); for (const d of await s.allDocs()) await s.removeDoc(d.id)");
 } else { await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'PDF from another app'); console.log('opened from another app:', await run('return document.title')); }

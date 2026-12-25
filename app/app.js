@@ -153,7 +153,7 @@ async function addAll(list) {
 }
 function addFolder() {
   if (!native) return $('#dir').click();
-  openSheet('Add a folder', el('h3', { textContent: 'From this tablet' }), el('p', { textContent: 'Every PDF in the folder is added, also from the folders inside it.' }), act('folder', 'Choose a folder', () => { sheet.close(); native.openFolder(); }, 'primary'),
+  openSheet('Add a folder', el('h3', { textContent: 'From this tablet' }), el('p', { textContent: 'Every PDF in the folder is added, also from the folders inside it. Android does not allow the main Download folder itself: open a folder inside it, or choose the files instead.' }), act('folder', 'Choose a folder', () => { sheet.close(); native.openFolder(); }, 'primary'),
     el('h3', { textContent: 'From Google Drive' }), el('p', { textContent: 'Drive may not be offered when you choose a folder. You can still add everything in it at once: tap Choose files, choose Drive in the menu of the file window, open the folder, hold your finger on one PDF, then tap the others or choose Select all.' }), act('add', 'Choose files', () => { sheet.close(); $('#file').click(); }));
 }
 async function load(id, hit) {
