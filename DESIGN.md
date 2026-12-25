@@ -41,7 +41,7 @@ version number, at most once a day or when the reader taps "Check for updates". 
 - "One paragraph at a time" hides everything else. A title is never alone on a page: it comes with the text under it.
 - Library: search covers titles, article text and notes. The list is turned in pages, as many articles as fit, never scrolled.
 - Add takes one PDF (it opens), or several (they go to the library). Add a folder also reads the folders inside it. Google
-  Drive does not offer whole folders to other apps, so there the reader selects all files in the folder.
+  Drive is reported not to offer whole folders to other apps, so there the reader selects all files in the folder.
 - Settings holds what is rarely needed: reading goals, backup, updates.
 - Sliders for text size, letter/word spacing, line spacing and margins, with a live preview.
 - Pages turn only with a sideways swipe or the two arrow buttons, never by tapping the text or margins.

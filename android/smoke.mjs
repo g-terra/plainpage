@@ -9,7 +9,7 @@ const until = async (code, what) => { for (let i = 0; i < 60; i++) { if (await r
 // CSS position on the page -> pixel on the screen
 const origin = () => { const x = sh('adb shell dumpsys window displays'); return +(x.match(/statusBars[^\n]*?frame=\[0,0\]\[\d+,(\d+)\]/)?.[1] || 0); };
 // A real finger tap on a button or label of the page (file inputs only react to real taps)
-const press = async t => { const q = await run(`const b=[...document.querySelectorAll('button,label.btn')].filter(b=>b.getClientRects().length&&b.textContent.startsWith(${JSON.stringify(t)})).at(-1); if(!b) throw new Error('no ${t}'); const r=b.getBoundingClientRect(); return [(r.left+r.width/2)*devicePixelRatio,(r.top+r.height/2)*devicePixelRatio]`); sh(`adb shell input tap ${Math.round(q[0])} ${Math.round(q[1] + origin())}`); };
+const press = async t => { const q = await run(`const b=[...document.querySelectorAll('button,label.btn')].filter(b=>b.getClientRects().length&&b.textContent.startsWith(${JSON.stringify(t)})).sort((a,z)=>(a.textContent.trim()===${JSON.stringify(t)})-(z.textContent.trim()===${JSON.stringify(t)})).at(-1); if(!b) throw new Error('no ${t}'); const r=b.getBoundingClientRect(); return [(r.left+r.width/2)*devicePixelRatio,(r.top+r.height/2)*devicePixelRatio]`); sh(`adb shell input tap ${Math.round(q[0])} ${Math.round(q[1] + origin())}`); };
 // Tap something in Android's own file picker, by its text
 const pickerTap = async (want, name) => {
   let seen = '';
