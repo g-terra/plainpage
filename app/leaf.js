@@ -4,7 +4,9 @@ const wide = c => /[iljtfrI.,;:'’|!()[\]]/.test(c) ? 0.5 : /[mwMW@%—]/.test(
 
 // pdf.js text content -> pieces with a baseline, in page units from the top left.
 export function itemsOf(content, vp) {
-  return content.items.filter(i => i.str?.trim() && Math.abs(i.transform[1]) <= Math.abs(i.transform[0]) * 0.1).map(i => {
+  // Level as shown: a page may be stored on its side and turned by the PDF itself.
+  const t = vp.transform || [1, 0, 0, -1], level = ([a, b]) => Math.abs(t[1] * a + t[3] * b) <= Math.abs(t[0] * a + t[2] * b) * 0.1;
+  return content.items.filter(i => i.str?.trim() && level(i.transform)).map(i => {
     const [x, y] = vp.convertToViewportPoint(i.transform[4], i.transform[5]); return { str: i.str, x, y, w: i.width, size: Math.hypot(i.transform[2], i.transform[3]) || i.height };
   });
 }

@@ -2,8 +2,8 @@
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { readFileSync } from 'node:fs';
 import { extractPage } from '../app/extract.js';
-export async function pagesOf(path) {
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(readFileSync(path)), verbosity: 0, fontExtraProperties: true, standardFontDataUrl: 'node_modules/pdfjs-dist/standard_fonts/' }).promise;
+export async function pagesOf(path) { // a path, or the bytes of a PDF
+  const doc = await pdfjs.getDocument({ data: typeof path === 'string' ? new Uint8Array(readFileSync(path)) : path, verbosity: 0, fontExtraProperties: true, standardFontDataUrl: 'node_modules/pdfjs-dist/standard_fonts/' }).promise;
   const out = []; for (let i = 1; i <= doc.numPages; i++) out.push(await extractPage(await doc.getPage(i)));
   return out;
 }
