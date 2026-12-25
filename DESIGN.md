@@ -34,6 +34,12 @@ version number, at most once a day or when the reader taps "Check for updates". 
 12. If the PDF links its raised citations, linked numbers are references and unlinked ones are footnotes.
 13. Affiliations sit under the authors. Web addresses stored letter by letter are rejoined. All-bold paragraphs show in normal weight.
 14. Figures are cropped to the real picture, which may be wider than the text. Text drawn as shapes cannot be read.
+15. A caption needs a sign that it is one: a full stop or colon after the number, a bold label, or small print. "Table 2 shows"
+    in the middle of a paragraph is not a caption. A figure or table is as wide as both columns when its caption, its lines or its
+    rows say so. A figure alone on a page is joined with its caption on the next page.
+16. A page whose text mostly runs up or down holds a table printed sideways. It is read turned, and its picture is shown turned.
+17. Text and pictures that the author cropped away (outside a form's edge or a clipping path) are not on the page, so they are not read.
+18. Lists of references may set in the first line or the later ones, and may go on after a publisher's note.
 
 ## Reading
 - One section at a time, in pages, not scrolling (scrolling smears on e-ink).

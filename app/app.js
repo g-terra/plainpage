@@ -17,7 +17,7 @@ import { unitsOf } from './units.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
 
 const native = window.PlainpageNative; // present only inside the Android app
-const VERSION = 5; // raise when conversion rules change, so saved articles are rebuilt
+const VERSION = 6; // raise when conversion rules change, so saved articles are rebuilt
 const at = p => new URL(p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = at('./pdf4/pdf.worker.min.mjs');
 const openPdf = bytes => pdfjs.getDocument({ data: bytes.slice(), fontExtraProperties: true, verbosity: 0, standardFontDataUrl: at('./pdf4/standard_fonts/'), cMapUrl: at('./pdf4/cmaps/'), cMapPacked: true }).promise;
@@ -223,8 +223,8 @@ function fill(node, b) {
 function blockNode(b, W, H) {
   let n;
   if (b.crop) {
-    const c = b.crop, ratio = (c.x2 - c.x) / (c.y2 - c.y), w = Math.min(W, H * 0.72 * ratio, b.type === 'math' ? (c.x2 - c.x) * set.size / 10 : 1e9);
-    const cv = el('canvas'); cv.style.width = w + 'px'; cv.style.height = w / ratio + 'px'; cv.crop = c; cv.cssW = w;
+    const c = b.crop.as || b.crop, ratio = (c.x2 - c.x) / (c.y2 - c.y), w = Math.min(W, H * 0.72 * ratio, b.type === 'math' ? (c.x2 - c.x) * set.size / 10 : 1e9);
+    const cv = el('canvas'); cv.style.width = w + 'px'; cv.style.height = w / ratio + 'px'; cv.crop = b.crop; cv.cssW = w;
     cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', b.inside || b.text);
     n = el('figure', {}, cv);
     if (b.type !== 'math') { const cap = el('figcaption'); fill(cap, b); n.append(cap); }
@@ -471,8 +471,9 @@ function setView(v) {
 }
 
 /* ---------- pictures cut from the PDF ---------- */
-async function paint(cv, crop, cssW) {
-  const p = await pdf.getPage(crop.page), scale = cssW * Math.min(3, devicePixelRatio * 1.25) / (crop.x2 - crop.x), vp = p.getViewport({ scale, offsetX: -crop.x * scale, offsetY: -crop.y * scale });
+// A table printed sideways is shown turned: `as` is its place on the page once the page is turned.
+async function paint(cv, { page, turn, as, ...c }, cssW) {
+  const p = await pdf.getPage(page), crop = as || c, scale = cssW * Math.min(3, devicePixelRatio * 1.25) / (crop.x2 - crop.x), vp = p.getViewport({ scale, rotation: (p.rotate + (turn || 0)) % 360, offsetX: -crop.x * scale, offsetY: -crop.y * scale });
   cv.width = Math.round((crop.x2 - crop.x) * scale); cv.height = Math.round((crop.y2 - crop.y) * scale);
   await p.render({ canvas: cv, canvasContext: cv.getContext('2d'), viewport: vp }).promise;
 }

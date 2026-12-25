@@ -78,3 +78,101 @@ test('a picture at the very top of a page keeps its top edge', () => {
   assert.ok(fig.crop.y <= 40);
 });
 test('a paragraph knows where each footnote belongs', () => { const i = d.blocks.findIndex(b => b.type === 'note'), b = d.blocks[i - 1]; assert.deepEqual(b.notes.map(n => [b.text.slice(n.s, n.e), n.key, n.id]), [['1', '1', i]]); assert.equal(b.notes[0].e, b.text.length); });
+
+// Faults found in ten open-access articles from different publishers. Each test is a small page with the same shape.
+const L1 = 'words that fill one of the two columns up to its', col2 = (y, x, n = 8, end = '.') => Array.from({ length: n }, (_, i) => [y + i * 12, x, i === n - 1 ? L1.slice(0, -1) + end : L1]);
+const two = (y, n) => [...col2(y, 50, n), ...col2(y, 310, n)], bodyOf = c => c.blocks.filter(b => b.type === 'para').map(b => b.text).join('\n'), kinds = c => c.blocks.filter(b => b.crop).map(b => b.type);
+const B = { bold: true }, plain = sheet(two(100, 30));
+test('"Table 1 Title" with a bold label and no full stop is a caption', () => {
+  const c = convert([sheet([...col2(100, 50, 8), ...col2(100, 310, 30), [230, 50, [['Table 1', 0, B], ' The people who took part'], 9], [245, 50, 'Group', 8], [245, 180, 'Age', 8], [257, 50, 'Nurses', 8], [257, 180, '24', 8], ...col2(300, 50, 13)])]);
+  assert.deepEqual(kinds(c), ['table']); assert.match(c.blocks.find(b => b.type === 'table').inside, /Nurses/); assert.doesNotMatch(bodyOf(c), /Nurses/);
+});
+test('a sentence that starts a line with "Fig. 1." or "Table 2" is not a caption', () => {
+  const c = convert([sheet([[100, 50, L1], [112, 50, 'Fig. 1. On one hand we have a set of methods and'], [124, 50, L1], [136, 50, 'Table 2 shows the same thing for the other group.'], ...col2(160, 50, 20), ...col2(100, 310, 26)])]);
+  assert.deepEqual(kinds(c), []); assert.match(bodyOf(c), /Fig\. 1\. On one hand/);
+});
+test('a wide figure is not cut to one column when the first line of its caption is short', () => {
+  const cap = 'words of a caption in small print that runs on across both of the columns of the page and has a lot to say in all';
+  const c = convert([{ ...sheet([[340, 50, 'Figure 1. The trial'], [352, 50, cap, 9], [364, 50, 'and the end of it.', 9], ...two(400, 25)].map(r => r[0] === 340 ? [...r, 9] : r)), art: [{ x: 60, x2: 540, y: 60, y2: 320, image: true }] }, plain]);
+  const f = c.blocks.find(b => b.type === 'figure'); assert.ok(f.crop.x <= 60 && f.crop.x2 >= 540); assert.match(f.text, /across both.*the end of it\.$/); assert.doesNotMatch(bodyOf(c), /of a caption/);
+});
+test('a wide table under a short title is not cut to one column', () => {
+  const rows = n => Array.from({ length: n }, (_, i) => [[90 + i * 10, 50, 'Name ' + i, 7], [90 + i * 10, 400, 'Value ' + i, 7]]).flat();
+  const c = convert([{ ...sheet([[70, 50, 'Table 1. Names.', 9], ...rows(6), ...two(200, 30)]), art: [{ x: 50, x2: 550, y: 76, y2: 76 }] }, plain]), t = c.blocks.find(b => b.type === 'table');
+  assert.match(t.inside, /Value 5/); assert.ok(t.crop.x2 > 430); assert.doesNotMatch(bodyOf(c), /Value/);
+  const split = convert([{ ...sheet([[70, 50, 'Table 1. Names.', 9], ...rows(6), ...two(200, 30)]), art: [{ x: 50, x2: 290, y: 76, y2: 76 }, { x: 290, x2: 550, y: 76, y2: 76 }] }, plain]);
+  assert.match(split.blocks.find(b => b.type === 'table').inside, /Value 5/); // its lines are drawn in pieces
+});
+test('two tables side by side stay two tables', () => {
+  const rows = x => Array.from({ length: 5 }, (_, i) => [90 + i * 10, x, 'Cell ' + x + i, 7]);
+  const c = convert([sheet([[70, 50, 'Table 1. Left.', 9], [70, 310, 'Table 2. Right.', 9], ...rows(50), ...rows(310), ...two(200, 30)]), plain]), t = c.blocks.filter(b => b.type === 'table');
+  assert.equal(t.length, 2); assert.doesNotMatch(t[0].inside, /Cell 310/); assert.doesNotMatch(t[1].inside, /Cell 50/);
+});
+test('a wide table does not hide the two columns under it', () => {
+  const wide = 'small print of a table that goes on over the whole width of the page from one side right to the other and fills it';
+  const c = convert([plain, plain, { ...sheet([[70, 50, 'Table 1. Notation.', 8], ...Array.from({ length: 30 }, (_, i) => [84 + i * 9, 50, wide, 8.5]), ...col2(400, 50, 10), ...col2(400, 310, 10).map(r => [r[0], r[1], r[2].replace('words', 'terms')])]), art: [{ x: 50, x2: 550, y: 73, y2: 73 }] }]);
+  const t = c.blocks.find(b => b.text.includes('terms')).text; assert.ok(t.lastIndexOf('words') < t.indexOf('terms')); assert.equal(c.stats.twoColumn, 3); assert.equal(c.blocks.find(b => b.type === 'table').text, 'Table 1. Notation.');
+});
+test('"Table 2" at the top of several pages is not taken for a running header', () => {
+  const p = n => sheet([[60, 72, [['Table ' + n, 0, B]], 8], [70, 72, 'What the table shows', 8], [84, 72, 'Cell ' + n, 7], [84, 300, 'Cell', 7], [94, 72, 'More', 7], [94, 300, 'Cell', 7], ...Array.from({ length: 20 }, (_, i) => [150 + i * 13, 72, long])]);
+  const c = convert([p(1), p(2), p(3)]); assert.deepEqual(kinds(c), ['table', 'table', 'table']); assert.deepEqual(c.blocks.filter(b => b.type === 'table').map(b => b.text.slice(0, 7)), ['Table 1', 'Table 2', 'Table 3']);
+});
+test('a caption printed under its small label is read as one', () => {
+  const c = convert([{ ...sheet([[230, 72, 'FIGURE 1', 5.5], [239, 72, 'How norms change over the course of the game.', 7], ...Array.from({ length: 20 }, (_, i) => [280 + i * 13, 72, long])]), art: [{ x: 80, x2: 500, y: 60, y2: 215, image: true }] }]);
+  assert.match(c.blocks.find(b => b.type === 'figure').text, /^FIGURE 1 How norms/); assert.doesNotMatch(bodyOf(c), /How norms/);
+});
+test('a figure alone on a page is joined with its caption on the next page', () => {
+  const text = Array.from({ length: 40 }, (_, i) => [80 + i * 13, 72, long]);
+  const c = convert([sheet(text), { ...sheet([[780, 380, '(caption on next page)', 8]]), art: [{ x: 100, x2: 480, y: 60, y2: 700, image: true }] }, sheet([...text, [640, 72, 'FIGURE 2. The gas each diet gives off.', 8]])]), f = c.blocks.find(b => b.type === 'figure');
+  assert.equal(f.crop.page, 2); assert.match(f.text, /each diet/); assert.doesNotMatch(bodyOf(c), /caption on next/);
+});
+test('a table straight above a figure does not swallow it', () => {
+  const c = convert([{ ...sheet([[80, 72, 'TABLE 1 The model.', 7], [100, 72, 'Norm', 7], [100, 300, '0.35', 7], [112, 72, 'Rule', 7], [112, 300, '0.12', 7], [420, 72, 'FIGURE 5', 7], [429, 72, 'What came after.', 7], ...Array.from({ length: 20 }, (_, i) => [480 + i * 13, 72, long])]), art: [{ x: 80, x2: 500, y: 150, y2: 400, image: true }] }]);
+  const [t, f] = ['table', 'figure'].map(k => c.blocks.find(b => b.type === k)); assert.ok(t.crop.y2 < 150); assert.ok(f.crop.y > t.crop.y2 - 10 && f.crop.y <= 150 && f.crop.y2 >= 400);
+});
+test('the last short line of a paragraph is not taken into the figure under it', () => {
+  const c = convert([{ ...sheet([[100, 72, long], [113, 72, long], [126, 72, 'see the figure.'], [420, 72, 'Fig. 1. The chart.', 8], [450, 72, long], [463, 72, long + '.']]), art: [{ x: 80, x2: 500, y: 140, y2: 400, image: true }] }]);
+  assert.match(bodyOf(c), /prose ok see the figure\./); assert.ok(c.blocks.find(b => b.type === 'figure').crop.y > 126);
+});
+test('the reference list is found when it follows the authors\' addresses in small print', () => {
+  const c = convert([sheet([...Array.from({ length: 30 }, (_, i) => [80 + i * 12, 72, i === 4 ? 'as was shown before [1, 2] ' + long.slice(27) : long]), [500, 72, [['1', 1], 'Clinic of Rehabilitation, Trondheim'], 7.5], [512, 72, 'Received: 2 July 2024', 7.5], [540, 72, [['References', 0, B]], 7.5], [552, 72, '1. Author A. A title. 2020.', 7.5], [562, 72, '2. Author B. A title. 2021.', 7.5]])]);
+  assert.equal(c.refs.length, 2); assert.equal(c.blocks.find(b => b.cites).cites[0].ids.length, 2);
+});
+
+// Real, very small PDF files, to test how the drawing commands are read.
+const pdfOf = (content, { page = '', form } = {}) => {
+  const obj = [`<</Type/Catalog/Pages 2 0 R>>`, `<</Type/Pages/Kids[3 0 R]/Count 1>>`, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]${page}/Contents 4 0 R/Resources<</Font<</F 5 0 R>>${form ? '/XObject<</X 6 0 R>>' : ''}>>>>`, `<</Length ${content.length}>>\nstream\n${content}\nendstream`, `<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>`];
+  if (form) obj.push(`<</Type/XObject/Subtype/Form/BBox[${form.box}]/Resources<</Font<</F 5 0 R>>>>/Length ${form.content.length}>>\nstream\n${form.content}\nendstream`);
+  let out = '%PDF-1.4\n'; const at = obj.map((o, i) => { const n = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return n; }), xref = out.length;
+  return new TextEncoder().encode(out + `xref\n0 ${obj.length + 1}\n0000000000 65535 f \n${at.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size ${obj.length + 1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`);
+};
+const words = p => p.items.map(i => i.str).join('|');
+test('text that the author cropped out of a figure is not read', async () => {
+  const say = (x, y, t) => `BT /F 10 Tf ${x} ${y} Td (${t}) Tj ET\n`;
+  const [form] = await pagesOf(pdfOf(say(50, 700, 'Real text') + 'q /X Do Q', { form: { box: '50 300 300 500', content: say(60, 400, 'Inside') + say(60, 600, 'Old draft') + 'BT /F 10 Tf 320 400 Td (Beside) Tj ( it) Tj ET' } }));
+  assert.equal(words(form), 'Real text|Inside');
+  const [path] = await pagesOf(pdfOf('q 50 300 250 200 re W n ' + say(60, 400, 'Inside') + say(60, 600, 'Old draft') + 'Q ' + say(60, 620, 'After')));
+  assert.equal(words(path), 'Inside|After');
+});
+test('a page stored on its side and turned by the PDF keeps its text', async () => {
+  const [p] = await pagesOf(pdfOf('BT /F 10 Tf 0 1 -1 0 100 200 Tm (Wide table) Tj ET', { page: '/Rotate 90' }));
+  assert.equal(words(p), 'Wide table'); assert.equal(p.width, 800); assert.equal(p.turn, undefined);
+});
+test('a table printed sideways on an upright page becomes a picture, turned to be read', async () => {
+  const up = (x, y, t) => `BT /F 10 Tf 0 1 -1 0 ${x} ${y} Tm (${t}) Tj ET\n`, rows = Array.from({ length: 12 }, (_, i) => up(130 + i * 14, 80, 'Row number ' + i) + up(130 + i * 14, 500, 'Value ' + i)).join('').replaceAll('/F 10', '/F 8');
+  const [p] = await pagesOf(pdfOf('BT /F 9 Tf 50 780 Td (Page 5) Tj ET ' + up(100, 80, 'Table 1. Rows and values.') + rows));
+  assert.equal(p.turn, 90); assert.equal(p.width, 800);
+  const t = convert([p, sheet(Array.from({ length: 40 }, (_, i) => [80 + i * 13, 72, long]))]).blocks.find(b => b.type === 'table');
+  assert.match(t.inside, /Value 11/); assert.equal(t.crop.turn, 90); assert.ok(t.crop.as.x2 - t.crop.as.x > t.crop.as.y2 - t.crop.as.y); // wide when turned
+  assert.ok(t.crop.x < 130 && t.crop.x2 > 284 && t.crop.y2 - t.crop.y > 400); // and tall where it is printed
+});
+test('references whose first line is set in are kept whole, and their citations fold', () => {
+  const who = ['Adams', 'Baker', 'Clark', 'Dixon'], list = who.flatMap((n, i) => [[500 + i * 24, 78, `${n}, A., and Other, B. (201${i}). A title that runs on over the end of the line`, 8], [509 + i * 24, 72, 'and goes on here. J. Name 12, 1–20.', 8]]);
+  const c = convert([sheet([...Array.from({ length: 28 }, (_, i) => [80 + i * 13, 72, i === 5 ? 'norms change over time (Adams and Other, 2010; Dixon and Other, 2013) ' + long.slice(0, 12) : long]), [480, 72, 'References', 12, B], ...list])]);
+  assert.equal(c.refs.length, 4); assert.ok(c.refs.every((r, i) => r.text.startsWith(who[i]) && /1–20\.$/.test(r.text))); assert.equal(c.blocks.find(b => b.cites).cites[0].ids.length, 2);
+});
+test('a reference list goes on after a publisher\'s note in the middle of it', () => {
+  const ref = (y, n) => [y, 72, `${n}, A. (2010). A title of a study. Journal 12, 1–20.`, 8];
+  const c = convert([sheet([...Array.from({ length: 28 }, (_, i) => [80 + i * 13, 72, i === 5 ? 'norms change over time (Adams, 2010; Dixon, 2010) ' + long.slice(0, 30) : long]), [480, 72, 'References', 12, B], ref(500, 'Adams'), ref(512, 'Baker'), [540, 72, 'Publisher\'s note', 12, B], [560, 72, long], [573, 72, 'and nothing more.'], ref(610, 'Clark'), ref(622, 'Dixon')])]);
+  assert.deepEqual(c.refs.map(r => r.text.slice(0, 5)), ['Adams', 'Baker', 'Clark', 'Dixon']); assert.equal(c.blocks.find(b => b.cites).cites[0].ids.length, 2); assert.match(c.blocks.at(-1).text, /nothing more/);
+});
