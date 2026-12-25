@@ -9,3 +9,9 @@ export function hidden(text, c) {
 }
 // Footnotes that some paragraph points to. Only these can be folded or hidden: the others have no place to open from.
 export const ownedNotes = blocks => new Set(blocks.flatMap(b => (b.notes || []).map(n => n.id)));
+// A footnote opened from its own button needs no number: "1Growth mindset" reads as "Growth mindset". The raised number is
+// marked in the text, so "8" and "33% analyzing" are told apart even when they are printed without a space.
+export function unnumbered(b) {
+  const sup = b.marks?.find(m => m.t === 'sup' && m.s === 0 && m.e < 4); if (sup) return b.text.slice(sup.e).trimStart();
+  return b.text.replace(/^\s*(?:\d{1,2}(?![\d%]|[.,]\d)|[*†‡§¶]+)[.)]?\s*(?=\S)/u, '');
+}

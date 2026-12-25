@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Plainpage</title>
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <main id="library">
@@ -40,7 +40,8 @@
   </div>
   <footer>
     <button class="btn turn" id="prev" data-icon="prev" aria-label="Previous page" title="Previous page"></button>
-    <div id="progress"><span id="count"></span><div id="bar"><i></i></div></div>
+    <div id="progress"><div id="partbox" hidden><span id="partno"></span><div class="bar" id="partbar"><i></i></div></div><div><span id="count"></span><div class="bar" id="bar"><i></i></div></div></div>
+    <div id="zoom" hidden><button class="btn icon" id="zoomOut" data-icon="zoomout" aria-label="Zoom out"></button><button class="btn icon" id="zoomIn" data-icon="zoomin" aria-label="Zoom in"></button></div>
     <button class="btn icon" id="exitFull" data-icon="unfull" aria-label="Exit full screen" title="Exit full screen" hidden></button>
     <button class="btn turn primary" id="next" data-icon="next" aria-label="Next page" title="Next page"></button>
   </footer>
@@ -52,6 +53,6 @@
   <button data-act="note" data-icon="pen">Add note</button><button data-act="remove" data-icon="trash">Remove</button><button data-act="cancel" data-icon="close" aria-label="Cancel"></button>
 </div>
 <dialog id="sheet"><div id="sheetbody"></div></dialog>
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>

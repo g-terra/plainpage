@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { itemsOf, printed, place, rectsOf, nearest, stepsOf } from '../app/leaf.js'; import { unitsOf } from '../app/units.js'; import { streakOf } from '../app/goals.js';
+import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from '../app/leaf.js'; import { unitsOf } from '../app/units.js'; import { streakOf } from '../app/goals.js';
 import { convert } from '../app/convert.js'; import { pagesOf } from '../tools/dump.mjs';
 const d = convert(await pagesOf('app/sample.pdf')), doc = await pdfjs.getDocument({ data: new Uint8Array(readFileSync('app/sample.pdf')), verbosity: 0 }).promise, items = [];
 for (let i = 1; i <= doc.numPages; i++) { const p = await doc.getPage(i); items[i] = itemsOf(await p.getTextContent(), p.getViewport({ scale: 1 })); }
@@ -14,3 +14,4 @@ const B = (...t) => t.map((type, id) => ({ type, id })), ids = u => u.map(x => x
 test('a title comes with the text under it', () => { assert.deepEqual(ids(unitsOf(B('heading', 'para', 'para'))), [[0, 1], [2]]); assert.deepEqual(ids(unitsOf(B('heading', 'heading', 'para', 'heading', 'figure'))), [[0, 1, 2], [3, 4]]); });
 test('a title at the end of a section joins the text before it', () => { assert.deepEqual(ids(unitsOf(B('para', 'heading'))), [[0, 1]]); assert.deepEqual(ids(unitsOf(B('heading'))), [[0]]); });
 test('a streak counts days in a row, across months, and today is still open', () => { const s = { n: 1, star: true }, now = new Date(2027, 0, 2, 9); assert.deepEqual(streakOf({ '2026-12-31': s, '2027-01-01': s }, now), { now: 2, best: 2, today: false }); assert.deepEqual(streakOf({ '2026-12-29': s, '2026-12-30': s, '2026-12-28': s, '2027-01-02': s }, now), { now: 1, best: 3, today: true }); assert.deepEqual(streakOf({ '2027-01-01': { n: 1, star: false } }, now), { now: 0, best: 0, today: false }); });
+test('a zoomed page never moves past its edges', () => { assert.equal(within(-20, 10, 110, 40), 10); assert.equal(within(500, 10, 110, 40), 70); assert.equal(within(30, 10, 110, 40), 30); assert.equal(within(30, 10, 40, 60), 10); });

@@ -57,6 +57,11 @@ if (job === 'main') {
   const w = await run("const o=document.querySelector('#over').getBoundingClientRect(), h=[...document.querySelectorAll('#over .hl')].map(n=>n.getBoundingClientRect()).at(-1); return [o.left,o.top,o.width,h.left,h.bottom,h.height,document.querySelectorAll('#over .hl').length]"), y0 = w[4] + w[5] * 3;
   sh(`adb shell input stylus swipe ${at(w[3] + 10, y0)} ${at(w[3] + 110, y0)} 600`); await wait(2000); shot('5d-original-pen');
   const inked = await run("return document.querySelectorAll('#over .hl').length"); console.log('pen on the original page:', w[6], '->', inked); assert.ok(inked > w[6]);
+  // Zoom keeps the marks on their words, and zooming out returns to the whole page
+  const wide = () => run("const c=document.querySelector('#leaf canvas'),h=document.querySelector('#over .hl');return {page:c.offsetWidth,hl:h?Math.round(h.getBoundingClientRect().height):0,out:document.querySelector('#zoomOut').disabled,count:document.querySelector('#count').textContent}");
+  const z0 = await wide(); for (let i = 0; i < 2; i++) { await run("document.querySelector('#zoomIn').click()"); await wait(1500); } const z1 = await wide(); shot('5e-zoom');
+  for (let i = 0; i < 2; i++) { await run("document.querySelector('#zoomOut').click()"); await wait(1500); } const z2 = await wide(); console.log('zoom:', z0, z1, z2);
+  assert.equal(z0.out, true); assert.equal(z1.out, false); assert.deepEqual(z2, z0); assert.match(z0.count, /^Page \d+ of \d+/);
   await tap('Menu'); await run("[...document.querySelectorAll('#sheetbody fieldset button')].find(b=>b.textContent==='Text').click(); document.querySelector('#sheet').close()"); await wait(900);
   // Back closes one thing at a time and never quits from the reader
   sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#reader').classList.contains('full')"), false);

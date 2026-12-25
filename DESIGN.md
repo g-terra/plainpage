@@ -57,13 +57,16 @@ version number, at most once a day or when the reader taps "Check for updates". 
 ## Original page
 - Marks are places in the rebuilt text. `leaf.js` finds where each letter is printed, so one highlight shows in both views and
   every feature works on both. In the test articles 99.9% of the letters are found; a letter not found just has no highlight.
-- White edges are left out so the print is larger. "Fill the width" shows a page in steps that never start inside a line.
+- White edges are left out so the print is larger. Pinch zooms up to 5 times, one finger moves the page, and a swipe at the
+  edge still turns it. The page is drawn again, sharp, only when the fingers lift, which suits e-ink. "Fill the width" shows a page in steps that never start inside a line.
 
 ## Progress and goals
 - The library shows a progress bar for each article, with Reset. Reset keeps marks, notes and the notebook.
 - Progress counts text the reader has turned past. Jumping ahead does not count; references and back matter are left out.
-- Reading goals are optional and off at first. Parts of about 3, 5 or 10 minutes end between paragraphs. The footer bar
-  shows the current part. A finished part fills a square; reaching the daily goal gives a star.
+- The footer bar covers the whole article and says how many pages are left to the end. It never shows a time: reading
+  speed is personal.
+- Reading goals are optional and off at first. Short, medium or long parts end between paragraphs, and the
+  footer then has a second bar for the current part. Both bars follow the page on screen, so going back empties them. A finished part fills a square; reaching the daily goal gives a star.
 - Days in a row on which the goal was reached make a streak. Today is open until it ends, stars and the longest streak are
   always kept, and nothing reminds or warns. No animation (e-ink).
 

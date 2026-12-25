@@ -6,14 +6,14 @@ import { searchDoc, around } from './search.js';
 import { createNotebook } from './notebook.js';
 import { pressureOf, segment, finish, drawStroke, lift } from './ink.js';
 import { addMark, touching, remap } from './marks.js';
-import { readShare, partsOf, isDone, partProgress, dayKey, addDone, lastWeek, streakOf } from './goals.js';
+import { readShare, partsOf, isDone, partShare, dayKey, addDone, lastWeek, streakOf } from './goals.js';
 
 import { pack, unpack, mergeDoc, mergeDays } from './transfer.js';
-import { hidden, ownedNotes } from './chips.js';
+import { hidden, ownedNotes, unnumbered } from './chips.js';
 import { newer } from './update.js';
 import { icon } from './icons.js';
 import { unitsOf } from './units.js';
-import { itemsOf, printed, place, rectsOf, nearest, stepsOf } from './leaf.js';
+import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
 
 const native = window.PlainpageNative; // present only inside the Android app
 const VERSION = 5; // raise when conversion rules change, so saved articles are rebuilt
@@ -169,7 +169,7 @@ async function load(id, hit) {
   }
   // Articles opened before progress was counted this way: what lies before the saved place was read.
   if (!rec.seen) { rec.seen = rec.data.blocks.filter(b => (rec.pos.pct || 0) >= 0.97 || b.id < rec.pos.block).map(b => b.id); rec.pos.pct = readShare(rec.data, rec.seen); }
-  places.clear(); leaves.clear(); orig = rec.view === 'pdf'; if (orig) { one = false; if (compare) setCompare(false, true); }
+  places.clear(); leaves.clear(); zoom = 1; orig = rec.view === 'pdf'; if (orig) { one = false; if (compare) setCompare(false, true); }
   parts = null; owned = ownedNotes(rec.data.blocks); peek = false; rec.opened = Date.now(); await store.putDoc(rec); say('');
   pdf = await openPdf(bytes);
   $('#library').hidden = true; $('#reader').hidden = false; document.title = rec.title;
@@ -233,9 +233,9 @@ function blockNode(b, W, H) {
   n.dataset.b = b.id; return n;
 }
 let owned = new Set(); const shown = b => b.type !== 'note' || set.notes === 'full' || !owned.has(b.id);
-const inSection = () => { const s = rec.data.sections[sec]; return rec.data.blocks.slice(s.from, s.to + 1).filter(shown); };
+const inSection = (i = sec) => { const s = rec.data.sections[i]; return rec.data.blocks.slice(s.from, s.to + 1).filter(shown); };
 
-const units = () => unitsOf(inSection());
+const units = i => unitsOf(inSection(i));
 function showSection(i, block, last, at) {
   if (orig) { sec = i; return onLeaf(() => showLeaf({ block: block ?? rec.data.sections[i].from, at })); }
   while (block > 0 && !shown(rec.data.blocks[block])) { block--; at = undefined; } // a footnote opens from the paragraph before it
@@ -252,7 +252,7 @@ function edgeOf(n, at) {
   const r = document.createRange(), i = Math.min(at - x._s, x.firstChild.length - 1); r.setStart(x.firstChild, i); r.setEnd(x.firstChild, i + 1); return r.getClientRects()[0]?.left;
 }
 function render(block, last, at, keep) {
-  drawn++; flow.hidden = orig; $('#leaf').hidden = !orig;
+  drawn++; flow.hidden = orig; $('#leaf').hidden = $('#zoom').hidden = !orig;
   if (orig) return onLeaf(() => showLeaf({ block, at, keep }));
   const box = $('#page'), cs = getComputedStyle(box), availW = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const H = Math.floor(box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
@@ -265,21 +265,49 @@ function render(block, last, at, keep) {
   step = W + gap; pages = Math.max(1, Math.round((flow.scrollWidth + gap) / step));
   page = last ? pages - 1 : 0;
   if (!last && block != null) { const n = flow.querySelector(`[data-b="${block}"]`); const f = found?.block === block && flow.querySelector('.found'), t = f || n; if (t) page = Math.min(pages - 1, Math.max(0, Math.floor((((f ? null : edgeOf(n, at)) ?? t.getBoundingClientRect().left) - flow.getBoundingClientRect().left + flow.scrollLeft + 5) / step))); }
-  go(keep); drawPictures(drawn);
+  countPages(W, H); go(keep); drawPictures(drawn);
 }
+// How many pages every section takes at this size, so the footer can say how many are left. The other sections are laid out
+// out of sight, a little at a time, and the result is kept until the size or a setting changes.
+let counts = null, countKey = '';
+function countPages(W, H) {
+  const { font, size, letters, lines, edges, ital, cites, notes, chips } = set, key = JSON.stringify([rec.id, W, H, one, font, size, letters, lines, edges, ital, cites, notes, chips]);
+  if (key === countKey && (!counts || counts[sec]?.[one ? para : 0] === pages)) return;
+  countKey = key; counts = null; const token = countPages.now = {}, r = rec, box = flow.cloneNode(false), out = [], gap = 40;
+  Object.assign(box.style, { position: 'fixed', left: 0, top: 0, height: flow.clientHeight + 'px', visibility: 'hidden' });
+  const jobs = r.data.sections.flatMap((_, i) => { out[i] = []; return (one ? units(i) : [inSection(i)]).map((list, j) => [i, j, list]); });
+  const some = () => {
+    if (token !== countPages.now) return; if (rec !== r || orig || $('#reader').hidden) { countKey = ''; return; }
+    const t = performance.now(); $('#page').append(box);
+    while (jobs.length && performance.now() - t < 40) { const [i, j, list] = jobs.shift(); box.replaceChildren(...list.map(b => blockNode(b, W, H))); out[i][j] = Math.max(1, Math.round((box.scrollWidth + gap) / (W + gap))); }
+    box.remove(); if (jobs.length) return setTimeout(some, 10);
+    counts = out; sayPages();
+  };
+  setTimeout(some, 60);
+}
+// The footer: pages to the end with a bar for the whole article and, with goals on, a bar for the part being read. Both follow
+// the page on screen: empty on the first page. What was read before does not fill them, so going back empties them again.
+const fillBar = (id, share) => { $(id + ' i').style.width = Math.max(0, Math.min(1, share)) * 100 + '%'; };
+function sayPages() {
+  const S = rec.data.sections; sayPart(firstBlock());
+  if (counts) {
+    const sum = a => a.reduce((x, n) => x + n, 0), all = sum(counts.flat()), at = sum(counts.slice(0, sec).flat()) + sum(counts[sec].slice(0, one ? para : 0)) + page;
+    $('#count').textContent = toEnd(all - 1 - at); return fillBar('#bar', all > 1 ? at / (all - 1) : 1);
+  }
+  const words = a => a.reduce((n, s) => n + s.words, 0); $('#count').textContent = ''; // still counting the pages
+  fillBar('#bar', (words(S.slice(0, sec)) + S[sec].words * (one ? para / units().length : page / pages)) / (words(S) || 1));
+}
+const toEnd = n => n > 0 ? `${count(n, 'page')} to the end` : 'Last page';
 function go(keep) {
   flow.scrollLeft = page * step;
   const S = rec.data.sections, n = one ? units().length : 0, first = firstBlock();
   $('#where').textContent = S[sec].title === 'Start' ? rec.title : S[sec].title;
-  $('#count').textContent = `Section ${sec + 1} of ${S.length}, ` + (one ? `part ${para + 1} of ${n}` : `page ${page + 1} of ${pages}`);
-  const total = S.reduce((a, s) => a + s.words, 0) || 1, done = S.slice(0, sec).reduce((a, s) => a + s.words, 0) + S[sec].words * (one ? (para + 1) / n : (page + 1) / pages);
-  $('#bar i').style.width = Math.min(100, done / total * 100) + '%';
   const end = sec === S.length - 1 && page === pages - 1 && (!one || para === n - 1);
   $('#prev').disabled = sec === 0 && page === 0 && (!one || para === 0);
   $('#next').disabled = sec === S.length - 1 && page === pages - 1 && (!one || para === n - 1);
   if (end) markRead(); // there is no next page to turn to
   const top = keep ? rec.pos : topOf(first);
-  rec.pos = { sec, block: top.block, at: top.at, pct: readShare(rec.data, rec.seen) }; showPart(first); save();
+  rec.pos = { sec, block: top.block, at: top.at, pct: readShare(rec.data, rec.seen) }; sayPages(); save();
   if (compare) drawOriginal();
 }
 const visible = () => { if (orig) return blocksOn(leaf).filter(b => { const [y, y2] = spanOn(b, leaf); return y2 > view.y + 2 && y < view.y2 - 2; }); const r = flow.getBoundingClientRect(); return [...flow.children].filter(n => [...n.getClientRects()].some(q => q.right > r.left + 2 && q.left < r.right - 2 && q.width)); };
@@ -311,6 +339,7 @@ function move(d) {
 }
 
 /* ---------- the original page, with the same marks ---------- */
+const MOST = 5; let zoom = 1; // 1 shows the page at its normal size
 let orig = false, leaf = 1, view = null, leafQ = Promise.resolve(); const leaves = new Map(), places = new Map();
 // Pages are drawn one after the other, however fast they are turned.
 const onLeaf = fn => { const r = rec; return leafQ = leafQ.then(() => orig && rec === r ? fn() : null).catch(console.error); };
@@ -333,32 +362,46 @@ async function placesOf(b) {
   if (!b.made) for (const no of new Set(b.boxes.map(x => x.page))) all.push(...printed((await leafOf(no)).items, b.boxes.filter(x => x.page === no), no));
   const out = place(b.text, all); places.set(b.id, out); return out;
 }
-async function showLeaf({ no, block, at, keep, end, step: to }) {
-  const r = rec, stale = () => rec !== r || !orig; let y = null;
+async function showLeaf({ no, block, at, keep, end, step: to, pan }) {
+  const r = rec, stale = () => rec !== r || !orig; let y = null, x = null;
   if (block != null) {
     const b = rec.data.blocks[block], c = (await placesOf(b)).slice(found?.block === block ? found.s : at || 0).find(Boolean), q = c || (b.crop ?? b.boxes[0]);
-    no = q?.page ?? b.page; y = q?.y;
+    no = q?.page ?? b.page; y = q?.y; x = q?.x;
   }
   const { box, width, items } = await leafOf(no); for (const b of blocksOn(no)) await placesOf(b); if (stale()) return;
   const P = $('#page'), cs = getComputedStyle(P), W = P.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), H = P.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  const w = box.x2 - box.x, h = box.y2 - box.y, most = 1.4 * W / width, k = Math.min(most, W / w, set.fit === 'page' ? H / h : 9), steps = stepsOf(h * k, H, 20 * k);
-  const cur = to ?? (y === null ? (end ? steps.length - 1 : 0) : Math.max(0, steps.findLastIndex(t => (y - box.y) * k >= t - 1))), cutAt = box.y + steps[cur] / k, top = steps[cur] ? Math.min(cutAt, ...items.filter(i => i.y - i.size < cutAt && i.y + i.size * 0.3 > cutAt).map(i => i.y - i.size)) : cutAt; // never start in the middle of a line
-  const low = Math.min(box.y2, top + H / k), foot = cur === steps.length - 1 ? low : Math.max(low - 14, Math.min(low, ...items.filter(i => i.y - i.size * 0.8 < low && i.y + i.size * 0.25 > low).map(i => i.y - i.size * 0.9)));
-  const v = { x: box.x, x2: box.x2, y: top, y2: foot, k, page: no }, cv = el('canvas', { ariaLabel: `Original page ${no}` }); cv.setAttribute('role', 'img');
-  Object.assign(cv.style, { width: w * k + 'px', height: (v.y2 - v.y) * k + 'px' }); await paint(cv, v, w * k); if (stale()) return;
-  view = v; leaf = no; page = cur; pages = steps.length; $('#leaf').replaceChildren(cv, el('div', { id: 'over' })); $('#leaf').style.width = w * k + 'px'; drawOver(); atLeaf(keep, block);
+  const w = box.x2 - box.x, h = box.y2 - box.y, most = 1.4 * W / width, k = Math.min(most, W / w, set.fit === 'page' ? H / h : 9) * zoom, steps = stepsOf(h * k, H, 20 * k);
+  const cur = to ?? (pan ? Math.max(0, steps.findLastIndex(t => (within(pan.y, box.y, box.y2, H / k) - box.y) * k >= t - 1)) : y === null ? (end ? steps.length - 1 : 0) : Math.max(0, steps.findLastIndex(t => (y - box.y) * k >= t - 1))), cutAt = box.y + steps[cur] / k, top = pan ? within(pan.y, box.y, box.y2, H / k) : steps[cur] ? Math.min(cutAt, ...items.filter(i => i.y - i.size < cutAt && i.y + i.size * 0.3 > cutAt).map(i => i.y - i.size)) : cutAt; // never start in the middle of a line
+  const low = Math.min(box.y2, top + H / k), foot = zoom > 1 || cur === steps.length - 1 ? low : Math.max(low - 14, Math.min(low, ...items.filter(i => i.y - i.size * 0.8 < low && i.y + i.size * 0.25 > low).map(i => i.y - i.size * 0.9)));
+  // Zoomed in, only part of the width fits. Turning pages keeps the same part; a jump to a word shows that word.
+  const wide = Math.min(w, W / k); let left = pan ? pan.x : view && zoom > 1 ? view.x : box.x; if (!pan && x !== null && (x < left || x > left + wide - 40 / k)) left = x - 12;
+  left = within(left, box.x, box.x2, wide);
+  const v = { x: left, x2: left + wide, box, y: top, y2: foot, k, page: no }, cv = el('canvas', { ariaLabel: `Original page ${no}` }); cv.setAttribute('role', 'img');
+  Object.assign(cv.style, { width: wide * k + 'px', height: (v.y2 - v.y) * k + 'px' }); await paint(cv, v, wide * k); if (stale()) return;
+  view = v; leaf = no; page = cur; pages = steps.length; $('#leaf').replaceChildren(cv, el('div', { id: 'over' })); Object.assign($('#leaf').style, { width: wide * k + 'px', transform: '' }); $('#zoomOut').disabled = zoom <= 1; $('#zoomIn').disabled = zoom >= MOST; drawOver(); atLeaf(keep, block);
 }
 async function moveLeaf(d) {
   hidePick(); found = null;
   if (page + d >= 0 && page + d < pages) return showLeaf({ no: leaf, step: page + d });
   if (leaf + d >= 1 && leaf + d <= pdf.numPages) return showLeaf({ no: leaf + d, end: d < 0 });
 }
+// Zoom so that the point of the page under (cx, cy) stays where it is.
+function zoomTo(z, cx, cy) {
+  z = z < 1.08 ? 1 : Math.min(MOST, z);
+  return onLeaf(() => {
+    if (!view) return; const P = $('#page').getBoundingClientRect(), cs = getComputedStyle($('#page')), k = view.k * z / zoom; cx ??= P.left + P.width / 2; cy ??= P.top + P.height / 2;
+    const l = P.left + parseFloat(cs.paddingLeft), t = P.top + parseFloat(cs.paddingTop), room = P.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), was = (view.x2 - view.x) * view.k;
+    const px = view.x + (cx - l - (room - was) / 2) / view.k, py = view.y + (cy - t) / view.k; hidePick(); zoom = z;
+    return showLeaf({ no: leaf, pan: { x: px - (cx - l) / k, y: py - (cy - t) / k } });
+  });
+}
+const slide = (dx, dy) => onLeaf(() => { hidePick(); return showLeaf({ no: leaf, pan: { x: view.x + dx / view.k, y: view.y + dy / view.k } }); });
 function atLeaf(keep, went) {
   const S = rec.data.sections, there = went != null && rec.data.blocks[went].type !== 'note', first = there ? went : firstBlock(), N = pdf.numPages; sec = Math.max(0, S.findIndex(s => first >= s.from && first <= s.to));
   $('#where').textContent = S[sec].title === 'Start' ? rec.title : S[sec].title;
-  $('#count').textContent = `Page ${leaf} of ${N}` + (pages > 1 ? `, part ${page + 1} of ${pages}` : ''); $('#bar i').style.width = (leaf - 1 + (page + 1) / pages) / N * 100 + '%';
+  sayPart(first); $('#count').textContent = `Page ${leaf} of ${N}` + (leaf < N ? `, ${toEnd(N - leaf)}` : ''); const most = N - 1 / pages; fillBar('#bar', most > 0 && N * pages > 1 ? (leaf - 1 + page / pages) / most : 1);
   $('#prev').disabled = leaf === 1 && page === 0; $('#next').disabled = leaf === N && page === pages - 1; if ($('#next').disabled) markRead();
-  const top = keep ? rec.pos : there ? { block: went } : topOf(first); rec.pos = { sec, block: top.block, at: top.at, pct: readShare(rec.data, rec.seen) }; showPart(first); save();
+  const top = keep ? rec.pos : there ? { block: went } : topOf(first); rec.pos = { sec, block: top.block, at: top.at, pct: readShare(rec.data, rec.seen) }; save();
 }
 // Highlights, the picked sentence, a search hit and note buttons, drawn over the printed words.
 function drawOver() {
@@ -398,7 +441,7 @@ $('#leaf').addEventListener('pointercancel', () => { hold = null; });
 function setView(v) {
   hidePick(); const at = rec.pos; if (v === 'pdf') { one = false; } orig = v === 'pdf'; rec.view = orig ? 'pdf' : undefined;
   if (compare !== (v === 'both')) { compare = v === 'both'; if (compare) closeNotebook(true); origPage = 0; $('#original').hidden = !compare; $('#stage').classList.toggle('compare', compare); }
-  flow.hidden = orig; $('#leaf').hidden = !orig; showSection(at.sec, at.block, false, at.at);
+  flow.hidden = orig; $('#leaf').hidden = $('#zoom').hidden = !orig; showSection(at.sec, at.block, false, at.at);
 }
 
 /* ---------- pictures cut from the PDF ---------- */
@@ -426,12 +469,10 @@ function setCompare(on, quiet) { if (on) closeNotebook(true); compare = on; orig
 /* ---------- reading goals (off until the reader turns them on) ---------- */
 let parts = null; const allParts = () => parts ||= partsOf(rec.data, set.minutes);
 const getDays = () => JSON.parse(localStorage.getItem('plainpage-days') || '{}'), today = () => getDays()[dayKey(new Date())]?.n || 0;
-// The bar in the footer fills for the part being read: a near target is easier to reach than a far one.
-function showPart(block) {
-  if (!set.goals) return; while (rec.data.blocks[block]?.type === 'note') block--;
-  const P = allParts(), i = P.findIndex(p => p.ids.includes(block)); if (i < 0) return;
-  const { share, minutes } = partProgress(rec.data, P[i], rec.seen);
-  $('#count').textContent = `Part ${i + 1} of ${P.length}, ` + (share >= 1 ? 'done' : `about ${count(minutes, 'minute')} left`); $('#bar i').style.width = share * 100 + '%';
+function sayPart(block) {
+  $('#partbox').hidden = !set.goals; if (!set.goals) return; while (rec.data.blocks[block]?.type === 'note') block--;
+  const P = allParts(), i = P.findIndex(p => p.ids.includes(block)); $('#partbox').style.visibility = i < 0 ? 'hidden' : ''; if (i < 0) return; // references belong to no part
+  const at = topOf(block).at; $('#partno').textContent = `Part ${i + 1} of ${P.length}`; fillBar('#partbar', partShare(rec.data, P[i], block, at));
 }
 function pathOf(P) {
   const n = P.filter(p => isDone(p, rec.seen)).length, box = el('div', { className: 'path' }); box.setAttribute('role', 'img'); box.setAttribute('aria-label', `${n} of ${count(P.length, 'part')} done`);
@@ -460,8 +501,8 @@ function goalSheet() {
   const group = (name, key, opts) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'row' }, ...opts.map(([v, t]) => { const b = el('button', { className: 'btn', textContent: t, onclick: () => change(key, v) }); b.setAttribute('aria-pressed', set[key] === v); return b; })));
   const kids = [el('p', { textContent: 'Split an article into small parts and collect a star when you reach your goal for the day. Days in a row make a streak. Your stars and your longest streak are always kept.' }), el('div', { className: 'switches' }, toggle('star', 'Reading goals', set.goals, v => change('goals', v)))];
   if (set.goals) {
-    kids.push(group('Length of a part', 'minutes', [[3, 'About 3 minutes'], [5, 'About 5 minutes'], [10, 'About 10 minutes']]), group('Goal for a day', 'daily', [1, 2, 3, 5].map(n => [n, count(n, 'part')])), el('p', { textContent: todayText() }), streakRow(), weekRow());
-    if (reading) { const P = allParts(), here = P.findIndex(p => p.ids.includes(rec.pos.block)); kids.push(el('h3', { textContent: 'Parts of this article' }), pathOf(P), listOf(P.map((p, i) => [`${isDone(p, rec.seen) ? '✓ ' : ''}${i + 1}. ${p.title.replace(/^[\dA-Z]{1,2}(\.\d+)*\.?\s+(?=\p{Lu})/u, '')}, about ${count(Math.max(1, Math.round(p.words / 140)), 'minute')}`, () => { sheet.close(); showSection(rec.data.sections.findIndex(s => p.from >= s.from && p.from <= s.to), p.from); }, i === here]))); }
+    kids.push(group('Length of a part', 'minutes', [[3, 'Short'], [5, 'Medium'], [10, 'Long']]), group('Goal for a day', 'daily', [1, 2, 3, 5].map(n => [n, count(n, 'part')])), el('p', { textContent: todayText() }), streakRow(), weekRow());
+    if (reading) { const P = allParts(), here = P.findIndex(p => p.ids.includes(rec.pos.block)); kids.push(el('h3', { textContent: 'Parts of this article' }), pathOf(P), listOf(P.map((p, i) => [`${isDone(p, rec.seen) ? '✓ ' : ''}${i + 1}. ${p.title.replace(/^[\dA-Z]{1,2}(\.\d+)*\.?\s+(?=\p{Lu})/u, '')}`, () => { sheet.close(); showSection(rec.data.sections.findIndex(s => p.from >= s.from && p.from <= s.to), p.from); }, i === here]))); }
   }
   openSheet('Reading goals', ...kids);
 }
@@ -615,7 +656,7 @@ function menu() {
 }
 function fitSheet() {
   openSheet('Page size', el('div', { className: 'quick' }, ...[['page', 'page', 'Whole page'], ['width', 'move', 'Fill the width']].map(([v, ic, t]) => { const b = act(ic, t, () => { set.fit = v; applySettings(); relayout(); fitSheet(); }); b.setAttribute('aria-pressed', set.fit === v); return b; })),
-    el('p', { textContent: 'Fill the width makes the print larger and shows each page in two or more steps. Text size and spacing can only be changed in the Text view, because this is the page as it was printed.' }));
+    el('p', { textContent: 'To zoom, spread two fingers on the page, or use the buttons beside the page arrows. Move the page with one finger. The arrows then go down the page first, and on to the next one.' }), el('p', { textContent: 'Fill the width makes the print larger and shows each page in two or more steps. Text size and spacing can only be changed in the Text view, because this is the page as it was printed.' }));
 }
 function searchSheet(q) {
   const box = el('input', { type: 'search', value: q, placeholder: 'Search this article' }), out = el('div'); box.setAttribute('aria-label', 'Search this article');
@@ -624,7 +665,7 @@ function searchSheet(q) {
 }
 function contents() { openSheet('Contents', listOf(rec.data.sections.map((s, i) => [s.title === 'Start' ? 'Title page' : s.title, () => { sheet.close(); showSection(i, s.from); }, i === sec]))); }
 function showRefs(c) { hidePick(); openSheet(c.ids.length > 1 ? 'References' : 'Reference', ...c.ids.map(i => el('p', { textContent: rec.data.blocks[i].text }))); }
-function showNotes(list) { hidePick(); openSheet('Footnote', ...list.map(n => el('p', { textContent: rec.data.blocks[n.id].text }))); }
+function showNotes(list) { hidePick(); openSheet('Footnote', ...list.map(n => el('p', { textContent: unnumbered(rec.data.blocks[n.id]) }))); }
 function report() {
   const s = rec.data.stats, heads = s.removed.filter(r => !r.toc), toc = s.removed.length - heads.length, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const lines = [`${plural(s.pages, 'page')} rebuilt${s.twoColumn ? `, ${s.twoColumn} with two columns` : ''}.`, `Figures, tables and equations kept as original pictures: ${s.pictures}.`, `Page headers, footers and page numbers left out: ${heads.length}.`];
@@ -747,6 +788,34 @@ addEventListener('keydown', e => {
   if (d) { e.preventDefault(); turn(d); }
 });
 let tx = null; const pg = $('#page');
+// The original page: two fingers zoom, one finger moves the page when it is zoomed in. The page is drawn sharp when the fingers lift.
+let pinch = null, drag = null; const gap = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), box0 = $('#leaf');
+pg.addEventListener('touchstart', e => {
+  drag = null; if (!orig || !view || stroke || Date.now() - lastPen < 700) return; const t = e.touches;
+  if (t.length === 2) { hold = null; const cx = (t[0].clientX + t[1].clientX) / 2, cy = (t[0].clientY + t[1].clientY) / 2, q = box0.getBoundingClientRect(); pinch = { from: gap(t) || 1, cx, cy, by: 1 }; box0.style.transformOrigin = `${cx - q.left}px ${cy - q.top}px`; }
+  else if (t.length === 1 && zoom > 1) drag = { x: t[0].clientX, y: t[0].clientY, t: Date.now() };
+}, { capture: true, passive: true });
+pg.addEventListener('touchmove', e => {
+  if (pinch && e.touches.length === 2) { pinch.by = Math.min(MOST / zoom, Math.max(1 / zoom, gap(e.touches) / pinch.from)); box0.style.transform = `scale(${pinch.by})`; }
+  else if (drag) { if (hold?.on || stroke) { drag = null; box0.style.transform = ''; return; } drag.dx = drag.x - e.touches[0].clientX; drag.dy = drag.y - e.touches[0].clientY; box0.style.transform = `translate(${-drag.dx}px,${-drag.dy}px)`; }
+}, { capture: true, passive: true });
+const liftFingers = e => {
+  if (pinch) { const p = pinch; pinch = null; tx = null; held = Date.now(); if (e.type === 'touchend' && Math.abs(p.by - 1) > 0.04) zoomTo(zoom * p.by, p.cx, p.cy); else box0.style.transform = ''; return; }
+  if (!orig || zoom <= 1) return; tx = null; const d = drag; drag = null; if (!d) return; const still = () => { box0.style.transform = ''; };
+  const { dx = 0, dy = 0 } = d; if (e.type !== 'touchend' || Math.hypot(dx, dy) < 12) return still(); held = Date.now();
+  // Already at the edge: a quick swipe turns the page, or shows the bar, as it does without zoom.
+  const { x, x2, y, y2, box } = view, quick = Date.now() - d.t < 600, flat = Math.abs(dx) > 2 * Math.abs(dy), tall = Math.abs(dy) > 2 * Math.abs(dx);
+  if (quick && flat && Math.abs(dx) > 60 && (dx > 0 ? x2 > box.x2 - 2 : x < box.x + 2)) return still(), turn(dx > 0 ? 1 : -1);
+  if (quick && tall && Math.abs(dy) > 60 && (dy > 0 ? y2 > box.y2 - 2 : y < box.y + 2)) return still(), showBar(dy > 0);
+  slide(dx, dy);
+};
+pg.addEventListener('touchend', liftFingers, { capture: true }); pg.addEventListener('touchcancel', liftFingers, { capture: true });
+$('#zoomIn').onclick = () => zoomTo(zoom * 1.4); $('#zoomOut').onclick = () => zoomTo(zoom / 1.4);
+// On a computer: the wheel or trackpad moves a zoomed page, and zooms with Ctrl or a pinch.
+let spin = null; pg.addEventListener('wheel', e => {
+  if (!orig || !view) return; e.preventDefault(); spin ||= { by: 1, x: 0, y: 0 }; if (e.ctrlKey || e.metaKey) spin.by *= Math.exp(-e.deltaY / 200); else { spin.x += e.deltaX; spin.y += e.deltaY; }
+  clearTimeout(spin.t); spin.t = setTimeout(() => { const s = spin; spin = null; if (s.by !== 1) zoomTo(zoom * s.by, e.clientX, e.clientY); else if (zoom > 1) slide(s.x, s.y); }, 90);
+}, { passive: false });
 // Swipes also count on the strip of the page bar, shown or not.
 for (const area of [pg, $('#reader footer')]) {
 area.addEventListener('touchstart', e => { tx = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY, Date.now()] : null; }, { passive: true });

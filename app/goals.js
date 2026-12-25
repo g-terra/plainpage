@@ -1,7 +1,7 @@
 // Reading progress and optional goals. Pure functions: no page access, so they can be tested in Node.
 // Progress counts the blocks a reader has turned past, so jumping ahead through the contents never counts as reading.
 const BACK = /^(?:[\dA-Z]{1,2}[.\s]+)?(references|bibliography|works cited|literature cited|referências|acknowledge?ments?|author contributions?|funding|declarations|competing interests|conflicts? of interest|additional information|data availability|footnotes|appendix\b.*)\.?$/i;
-export const PACE = 140; // words a minute: unhurried reading of academic text
+const PACE = 140; // words a minute, only used to size the parts; the reader never sees a time
 const words = b => b.crop ? 30 : b.text.split(/\s+/).length;
 
 // Everything except references, footnotes and other back matter. If that leaves nothing, the whole text counts.
@@ -13,7 +13,7 @@ export function readShare(data, seen) {
   const has = new Set(seen), main = mainBlocks(data), all = main.reduce((n, b) => n + words(b), 0) || 1;
   return main.reduce((n, b) => n + (has.has(b.id) ? words(b) : 0), 0) / all;
 }
-// Split into parts of about `minutes`, only between paragraphs, and at a heading when one is near.
+// Split into short, medium or long parts (`minutes` is 3, 5 or 10), only between paragraphs, and at a heading when one is near.
 export function partsOf(data, minutes) {
   const want = minutes * PACE, parts = []; let cur = null, name = '';
   for (const b of mainBlocks(data)) {
@@ -29,9 +29,10 @@ export function partsOf(data, minutes) {
   return parts.map(p => ({ title: p.title, from: p.blocks[0].id, ids: p.blocks.map(b => b.id), words: p.words }));
 }
 export const isDone = (part, seen) => { const has = new Set(seen); return part.ids.every(i => has.has(i)); };
-export function partProgress(data, part, seen) {
-  const has = new Set(seen), read = part.ids.reduce((n, i) => n + (has.has(i) ? words(data.blocks[i]) : 0), 0);
-  return { share: read / part.words, minutes: Math.max(1, Math.round((part.words - read) / PACE)) };
+// How much of a part lies before this place: block `id`, character `at`. It follows the page on screen, not what was read before.
+export function partShare(data, part, id, at = 0) {
+  const before = part.ids.reduce((n, i) => n + (i < id ? words(data.blocks[i]) : 0), 0), b = data.blocks[id];
+  return (before + (part.ids.includes(id) && b.text ? words(b) * Math.min(1, at / b.text.length) : 0)) / part.words;
 }
 export const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 // Count finished parts for today. A star, once earned, stays even if the goal is raised later.

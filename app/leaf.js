@@ -55,6 +55,8 @@ export function nearest(list, page, x, y, dx, dy) {
   }
   return best;
 }
+// Keep a window of size `room` inside the stretch from a to z; a smaller stretch starts at its beginning.
+export const within = (v, a, z, room) => Math.max(a, Math.min(v, z - room));
 // Steps down a page that is shown at full width: each step repeats a line or so of the one before.
 export function stepsOf(height, room, repeat) {
   if (height <= room + 1) return [0];

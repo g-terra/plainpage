@@ -1,7 +1,12 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { hidden, ownedNotes } from '../app/chips.js'; import { newer } from '../app/update.js';
+import { hidden, ownedNotes, unnumbered } from '../app/chips.js'; import { newer } from '../app/update.js';
 const cut = (t, ref) => { const s = t.indexOf(ref), h = hidden(t, { s, e: s + ref.length }); return h && t.slice(0, h.s) + t.slice(h.e); };
 test('a hidden reference leaves no stray space', () => { assert.equal(cut('It works (Lee, 2020). Yes', '(Lee, 2020)'), 'It works. Yes'); assert.equal(cut('It works [1] well', '[1]'), 'It works well'); assert.equal(cut('It works.12 Yes', '12'), 'It works. Yes'); });
 test('a reference the sentence needs is kept', () => { assert.equal(cut('as shown in [12].', '[12]'), null); assert.equal(cut('The plugin [12].', '[12]'), 'The plugin.'); });
 test('only footnotes with a paragraph can be folded', () => assert.deepEqual([...ownedNotes([{ id: 0, notes: [{ id: 1 }] }, { id: 1 }, { id: 2 }])], [1]));
 test('newer versions', () => { assert.ok(newer('v0.2.0', '0.1.1')); assert.ok(newer('v0.10.0', '0.9.9')); assert.ok(newer('v0.1.1', '0.0.0-dev')); assert.ok(!newer('v0.1.1', '0.1.1')); assert.ok(!newer('v0.1.0', '0.1.1')); assert.ok(!newer('', '0.1.1')); assert.ok(!newer('nightly', '0.1.1')); });
+test('a footnote opens without its number', () => {
+  const u = (text, e) => unnumbered({ text, marks: e ? [{ t: 'sup', s: 0, e }] : [] });
+  assert.equal(u('1Growth mindset', 1), 'Growth mindset'); assert.equal(u('833% analyzing', 1), '33% analyzing'); assert.equal(u('10Equivalent', 2), 'Equivalent');
+  assert.equal(u('12 “ChatGPT” 2023'), '“ChatGPT” 2023'); assert.equal(u('* See above'), 'See above'); assert.equal(u('2023 was early'), '2023 was early'); assert.equal(u('3.5 points'), '3.5 points'); assert.equal(u('33% of all'), '33% of all');
+});
