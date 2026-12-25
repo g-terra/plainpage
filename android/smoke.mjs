@@ -19,7 +19,10 @@ if (job === 'main') {
   const q = await run("const r=document.querySelectorAll('#flow p')[0].getBoundingClientRect(); return [r.left,r.top,devicePixelRatio,screen.height,innerHeight]"), d = q[2], top = origin(); console.log('geometry', q, 'top', top);
   const px = (x, y) => `${Math.round(x * d)} ${Math.round(y * d + top)}`;
   sh(`adb shell input stylus swipe ${px(q[0] + 10, q[1] + 18)} ${px(q[0] + 260, q[1] + 20)} 700`); await wait(700);
-  const hl = await run("return [...document.querySelectorAll('#flow .hl.key')].map(n=>n.textContent).join('')"); console.log('pen highlighted:', hl); shot('3-pen-highlight'); assert.ok(hl.length > 8);
+  const hl = await run("return [...document.querySelectorAll('#flow .hl.key')].map(n=>n.textContent).join('')"); console.log('pen highlighted:', hl); shot('3-pen-highlight'); assert.equal(hl, 'printed article assumes');
+  // A very quick stroke on the next line must reach where the pen lifts
+  sh(`adb shell input stylus swipe ${px(q[0] + 30, q[1] + 56)} ${px(q[0] + 330, q[1] + 57)} 60`); await wait(700);
+  const quick = await run("return [...document.querySelectorAll('#flow .hl.key')].map(n=>n.textContent).join('')"); console.log('quick stroke:', quick); shot('3b-quick'); assert.ok(quick.length - hl.length > 20);
   // Write in the notebook
   await tap('Menu'); await tap('Notebook'); await wait(600);
   const c = await run("const r=document.querySelector('#nbpage canvas').getBoundingClientRect(); return [r.left,r.top,r.width]");

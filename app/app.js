@@ -4,7 +4,7 @@ import { convert } from './convert.js';
 import * as store from './store.js';
 import { searchDoc, around, status } from './search.js';
 import { createNotebook } from './notebook.js';
-import { pressureOf, segment, finish, drawStroke } from './ink.js';
+import { pressureOf, segment, finish, drawStroke, lift } from './ink.js';
 import { addMark, touching, remap } from './marks.js';
 import { readShare, partsOf, isDone, partProgress, dayKey, addDone, lastWeek } from './goals.js';
 
@@ -489,7 +489,7 @@ function noteSheet(id, fresh) {
   const pt = e => [(e.clientX - box.left) / box.width, (e.clientY - box.top) / box.width, pressureOf(e)];
   pad.onpointerdown = e => { if (cur) return; pad.setPointerCapture(e.pointerId); box = pad.getBoundingClientRect(); cur = [pt(e)]; ink.push(cur); };
   pad.onpointermove = e => { if (!cur) return; const g = pad.getContext('2d'), more = e.getCoalescedEvents?.() || []; for (const q of more.length ? more : [e]) { cur.push(pt(q)); segment(g, cur, cur.length - 1, base()); } };
-  pad.onpointerup = pad.onpointercancel = () => { if (cur) finish(pad.getContext('2d'), cur, base()); cur = null; };
+  pad.onpointerup = pad.onpointercancel = e => { if (cur && e.type === 'pointerup' && lift(cur, pt(e), 0.002)) segment(pad.getContext('2d'), cur, cur.length - 1, base()); if (cur) finish(pad.getContext('2d'), cur, base()); cur = null; };
 }
 function drawInk(cv, ink) {
   const w = cv.clientWidth || 560, h = cv.clientHeight || 220, d = devicePixelRatio; cv.width = w * d; cv.height = h * d;
@@ -592,7 +592,8 @@ pg.addEventListener('pointermove', e => {
   g.beginPath(); g.moveTo(x, y); g.lineTo(e.clientX, e.clientY); g.stroke(); pts.push([e.clientX, e.clientY]);
 });
 const endStroke = e => {
-  if (!stroke || e.pointerId !== stroke.id) return; const { pts, cv, rub, target } = stroke, dragged = cv.isConnected; stroke = null; lastPen = Date.now(); cv.remove();
+  if (!stroke || e.pointerId !== stroke.id) return; const { pts, cv, rub, target } = stroke; if (e.type === 'pointerup') pts.push([e.clientX, e.clientY]);
+  const dragged = cv.isConnected || Math.hypot(pts.at(-1)[0] - pts[0][0], pts.at(-1)[1] - pts[0][1]) >= 10; stroke = null; lastPen = Date.now(); cv.remove();
   if (e.type === 'pointercancel') return;
   if (!dragged) { if (penTouch) target.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: pts[0][0], clientY: pts[0][1] })); return; }
   penDragged = Date.now(); const ranges = strokeRanges(pts); if (!ranges.length) return;

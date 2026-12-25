@@ -13,4 +13,9 @@ export function finish(g, s, base) {
   if (s.length === 1) { g.beginPath(); g.arc(z[0], z[1], w * 0.6, 0, 7); g.fill(); return; }
   const m = mid(s[s.length - 2], z); g.lineWidth = w; g.beginPath(); g.moveTo(m[0], m[1]); g.lineTo(z[0], z[1]); g.stroke();
 }
+// The pen may lift well past the last reported movement. Add that point, keeping the last real pressure (a lifted pen reports none).
+export function lift(line, p, least) {
+  const z = line[line.length - 1]; if (Math.hypot(p[0] - z[0], p[1] - z[1]) < least) return false;
+  line.push([p[0], p[1], z[2]]); return true;
+}
 export function drawStroke(g, s, base) { if (!s.length) return; for (let i = 1; i < s.length; i++) segment(g, s, i, base); finish(g, s, base); }

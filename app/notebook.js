@@ -1,6 +1,6 @@
 // Handwriting pages beside the text. Strokes are kept in plain page units (CSS pixels at 100%), so turning
 // the tablet never distorts them; a page too big for the space is shown smaller, never cut off.
-import { pressureOf, segment, finish, drawStroke } from './ink.js';
+import { pressureOf, segment, finish, drawStroke, lift } from './ink.js';
 const LINE = 2.6;
 export function fitScale(strokes, w, h) {
   let mx = 0, my = 0; for (const s of strokes) for (const [x, y] of s) { if (x > mx) mx = x; if (y > my) my = y; }
@@ -39,7 +39,7 @@ export function createNotebook(root, { changed, close, move, section }) {
     const more = e.getCoalescedEvents?.() || [];
     for (const q of more.length ? more : [e]) { const p = at(q), l = cur.line.at(-1); if (Math.hypot(p[0] - l[0], p[1] - l[1]) < 0.6) { l[2] = Math.max(l[2], p[2]); continue; } cur.line.push(p); segment(g, cur.line, cur.line.length - 1, LINE); }
   };
-  cv.onpointerup = cv.onpointercancel = e => { if (!cur || cur.id !== e.pointerId) return; if (cur.line) finish(g, cur.line, LINE); cur = null; label(); changed(book); };
+  cv.onpointerup = cv.onpointercancel = e => { if (!cur || cur.id !== e.pointerId) return; if (cur.line) { if (e.type === 'pointerup' && lift(cur.line, at(e), 0.6)) segment(g, cur.line, cur.line.length - 1, LINE); finish(g, cur.line, LINE); } cur = null; label(); changed(book); };
   cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
   const go = k => { n = k; undo = []; draw(); };
   root.addEventListener('click', e => {
