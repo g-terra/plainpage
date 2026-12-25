@@ -9,7 +9,7 @@ function lost(pages, d) {
   const b = tally(d.blocks.filter(b => !b.made).map(b => b.text + (b.inside || '')).join('') + d.stats.removed.map(r => r.text).join(''));
   const out = {}; for (const [c, n] of a) if ((b.get(c) || 0) !== n) out[c] = (b.get(c) || 0) - n; return out;
 }
-const sample = await pagesOf('samples/sample.pdf'), d = convert(sample);
+const sample = await pagesOf('app/sample.pdf'), d = convert(sample);
 const find = t => d.blocks.find(b => b.text.includes(t));
 
 test('sample: nothing is lost or duplicated', () => assert.deepEqual(lost(sample, d), {}));
