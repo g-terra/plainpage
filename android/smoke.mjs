@@ -69,14 +69,14 @@ if (job === 'main') {
   const saved = await run("const s=await import('/store.js'); const d=(await s.allDocs())[0]; return {marks:d.marks.length,ink:d.notebook[0].ink.length}"); console.log('saved', saved); assert.ok(saved.marks > 0 && saved.ink > 0);
   // My reading: the name is asked for once, a page that was read is counted, and everything can be deleted
   await run("document.querySelector('#helloName').value='Ana'; document.querySelector('#hello').requestSubmit()"); assert.equal(await run("return document.querySelector('#hello').hidden"), true);
-  await press('Open'); await until("document.querySelector('#flow p')", 'the article again'); await wait(900);
+  await tap('Open'); await until("document.querySelector('#flow p')", 'the article again'); await wait(900);
   // Two minutes for each page, without waiting for them
   await run("const real=Date.now.bind(Date); window.ahead=0; Date.now=()=>real()+window.ahead; if(document.querySelector('#next').disabled) document.querySelector('#prev').click()"); await wait(600);
   await run("window.ahead+=120000; document.querySelector('#next').click()"); await wait(900);
-  await run("document.querySelector('#libBtn').click()"); await wait(1200); await press('My reading'); await wait(900); shot('6a-my-reading');
+  await run("document.querySelector('#libBtn').click()"); await wait(1200); await tap('My reading'); await wait(900); shot('6a-my-reading');
   const my = await run("return {title:document.querySelector('#stats h1').textContent, sums:[...document.querySelectorAll('.sums li')].map(n=>n.textContent), days:document.querySelectorAll('.cal button').length, log:localStorage.getItem('plainpage-log')}"); console.log('my reading', my);
   assert.equal(my.title, 'Ana’s reading'); assert.equal(my.sums[0], '1day read'); assert.ok(my.days > 80);
-  await press('Delete all progress'); await wait(500); await run("[...document.querySelectorAll('#sheet button')].find(b=>b.textContent==='Delete').click()"); await wait(900);
+  await tap('Delete all progress'); await wait(500); await run("[...document.querySelectorAll('#sheet button')].find(b=>b.textContent==='Delete').click()"); await wait(900);
   const gone = await run("const s=await import('/store.js'); const d=(await s.allDocs())[0]; return {log:localStorage.getItem('plainpage-log'),pct:d.pos.pct,marks:d.marks.length}"); console.log('deleted', gone); assert.equal(gone.log, '{}'); assert.equal(gone.pct, 0); assert.equal(gone.marks, saved.marks);
   sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#library').hidden"), false);
   // Move the library out and in

@@ -10,6 +10,7 @@ adb shell dumpsys package $P > shots/package.txt; grep -q versionName shots/pack
 # Internet is for the update check only, and nothing else may be asked for
 [ "$(sed -n '/requested permissions:/,/install permissions:/p' shots/package.txt | grep -oE 'android\.permission\.[A-Z_]+' | sort -u)" = android.permission.INTERNET ]
 adb shell settings put secure immersive_mode_confirmations confirmed   # Android's own one-time tip
+adb shell settings put global heads_up_notifications_enabled 0   # messages that slide over the app would catch the taps
 # On a fresh virtual tablet, Google Play services updates and restarts itself, and Android then closes every app using its
 # fonts ("depends on provider ... FontsProvider in dying proc"). Off, so that any exit seen here is Plainpage's own.
 adb shell pm disable-user --user 0 com.google.android.gms
