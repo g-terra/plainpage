@@ -31,6 +31,9 @@ function countLoose(lines) {
   return best.length >= 8 && best.length > best.at(-1)[1] * 0.75 ? best : [];
 }
 
+// "[AFW95] Noga Alon, …": entries named by letters of their authors, as in mathematics.
+export const KEYED = /^[^\p{L}\d[]{0,3}\[((?!pubmed|google|cross ?ref|doi\b|links?\b)\p{Lu}[\p{L}+&∗*’'´-]{0,11}\d{0,4}[a-z]?)\s?\]\s?(?=\S)/iu;
+
 export function markRefs(pages, body) {
   const lines = pages.flatMap(p => p.ordered), heads = lines.filter(l => isRefHead(l.text)).filter((l, _, hs) => !((/^\s*\p{Ll}/u.test(l.text) || /^\s*literature\W*$/i.test(l.text)) && hs.some(o => /^[\s\dIVX.]*\p{Lu}/u.test(o.text) && !/literature\W*$/i.test(o.text)))), zones = [];
   const best = (from, k) => STYLES.map(re => countUp(from, re, k)).sort((a, b) => b.length - a.length)[0];
@@ -41,11 +44,11 @@ export function markRefs(pages, body) {
     if (run.length < 8) { const more = countLoose(from); if (more.length > run.length * 2) run = more; }
     if (run.length >= 3 || (run.length && from.length < 12)) { zones.push({ h, run }); last = run.at(-1)[1]; } else zones.push({ h, run: null });
   }
-  if (!zones.some(z => z.run) && !heads.length) for (let i = lines.length - 1; i > lines.length * 0.3; i--) if (/^(?:\[1\]|\(1\)|1\.)\s/.test(lines[i].text)) {
+  if (!zones.some(z => z.run) && !heads.length) for (let i = lines.length - 1; i > lines.length * 0.3; i--) if (/^(?:\[1\]|\(1\)|1\.)\s/.test(lines[i].text) || /^1\s?\p{Lu}/u.test(lines[i].text) && lines[i].marks.some(m => m.t === 'sup' && m.s === 0)) { // physics journals print a small raised number and no heading
     const run = best(lines.slice(i), 1); if (run.length >= 8 && dated(run)) { zones.push({ h: null, run }); break; }
   }
   for (const { h, run } of zones) {
-    if (run) markNumbered(lines, run, pages, body); else markPlain(lines, h, pages, body);
+    if (run) markNumbered(lines, run, pages, body); else markPlain(lines, h, pages, body, lines.slice(lines.indexOf(h) + 1, lines.indexOf(h) + 80).filter(l => KEYED.test(l.text)).length > 4);
     if (h && lines[lines.indexOf(h) + 1]?.ref) h.refHead = true; else if (!h) run[0][0].refStart = true;
   }
 }
@@ -67,12 +70,25 @@ function markNumbered(lines, run, pages, body) {
   }
 }
 
+// "A Technical details" and pages of text can follow the list. A heading ends it when what comes next does not read like entries:
+// nearly every entry has a year, and hardly any starts like a sentence.
+const NEXT = /^(?:append(?:ix|ices)\b|supplement|(?:[A-Z]|[IVX]{1,4}|\d{1,2})(?:\.\d{1,2})*[.:)]?\s+\p{Lu}[\p{L}-]+)/iu;
+function endsList(lines, i, first) {
+  const l = lines[i], t = l.text.trim(); if (l.cap || t.length > 110 || !/\p{L}{3}/u.test(t) || YEAR.test(t) || SOURCE.test(t) || /[,;]$/.test(t)) return false;
+  const loud = l.size > first.size * 1.06 || l.bold && !first.bold, named = /^append(?:ix|ices)\b/i.test(t) || loud && NEXT.test(t); if (!loud && !named) return false;
+  const rest = lines.slice(i + 1, i + 31).filter(n => n.text.length > 12); if (rest.length < 5) return named;
+  const dated = rest.filter(n => YEAR.test(n.text)).length, some = rest.filter(n => NAMED.test(n.text)).length;
+  return dated < rest.length * (named ? 0.2 : 0.1) && some < 4;
+}
+
 // Lists without numbers come in three shapes: the first line sticks out, the first line is set in, or neither.
-function markPlain(lines, h, pages, body) {
-  let i = lines.indexOf(h) + 1; const first = lines[i]; if (!first) return;
-  const zone = [], like = l => Math.abs(l.size - first.size) < first.size * 0.08;
+function markPlain(lines, h, pages, body, keyed = false) {
+  let i = lines.indexOf(h) + 1; if (lines[i + 1] && !/\p{L}{2}/u.test(lines[i].text)) i++; /* a raised mark that stands alone */ const first = lines[i]; if (!first) return;
+  const zone = [], size = keyed ? lines.slice(i, i + 15).map(l => l.size).sort((a, b) => a - b)[7] || first.size : first.size; // names in small capitals make a line look small
+  const like = l => Math.abs(l.size - size) < size * 0.08 || keyed && KEYED.test(l.text);
   for (let odd = 0; i < lines.length && odd < 40; i++) {
     const l = lines[i], q = zone.at(-1);
+    if (zone.length > 2 && endsList(lines, i, { size, bold: first.bold })) break;
     if (!like(l)) { odd++; continue; }
     const col = pages[l.page - 1].cols[l.col], head = (l.bold || /^[\p{Lu}\s]{6,}$/u.test(l.text)) && l.text.length < 90 && !YEAR.test(l.text) && !SOURCE.test(l.text) && (!q || apart(q, l) || l.y - q.y > l.size * 1.5);
     if (head && zone.length) { const rest = lines.slice(i + 1, i + 30).filter(like); if (rest.filter(n => NAMED.test(n.text)).length < 5) break; continue; }
@@ -90,8 +106,8 @@ function markPlain(lines, h, pages, body) {
   const setIn = sure.length > 2 && sure.filter(inn).length > sure.length * 0.67 && share < 0.7, hang = !setIn && share > 0.12;
   let q = null;
   for (const l of zone) {
-    let open = !q || (setIn ? inn(l) : hang ? !inn(l) : false);
-    if (q && !open && !setIn && !hang) open = ends(q) && (/^\p{Lu}[\p{L}'’-]+/u.test(l.text) && ((!apart(q, l) && l.y - q.y > pitch * 1.25) || q.x2 < right(q) - body * 2 || NAMED.test(l.text) && /^\p{Lu}[\p{L}'’-]+,?\s+\p{Lu}/u.test(l.text) && !/\p{Lu}\.?,?$/u.test(q.text)));
+    let open = !q || (keyed ? KEYED.test(l.text) : setIn ? inn(l) : hang ? !inn(l) : false);
+    if (q && !open && !keyed && !setIn && !hang) open = ends(q) && (/^\p{Lu}[\p{L}'’-]+/u.test(l.text) && ((!apart(q, l) && l.y - q.y > pitch * 1.25) || q.x2 < right(q) - body * 2 || NAMED.test(l.text) && /^\p{Lu}[\p{L}'’-]+,?\s+\p{Lu}/u.test(l.text) && !/\p{Lu}\.?,?$/u.test(q.text)));
     // The last lines of an entry can stand at the edge of the next column when nothing is set in there.
     if (open && q && hang && apart(q, l) && !/[.\d)\]]$/.test(q.text) && !NAMED.test(l.text)) open = false;
     if (q && SOURCE.test(l.text)) open = false;

@@ -3,7 +3,7 @@
 
 import { blocksOf } from './regions.js';
 import { areNames, readNames, readFront, readFoot, readSide } from './front.js';
-import { isRefHead, markRefs, numberColumns } from './refs.js';
+import { isRefHead, KEYED, markRefs, numberColumns } from './refs.js';
 import { judge } from './lines.js';
 
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
@@ -351,6 +351,9 @@ function markCaptions(p, body, prev) {
     if (SKETCH.test(l.text) && partsOf(p, ['picture'], 0.4).some(q => q.y2 - q.y > body * 5 && l.x < q.x2 && l.x2 > q.x - p.width * 0.2 && (Math.abs(q.y - l.y) < body * 6 || Math.abs(l.y - l.size - q.y2) < body * 3))) { l.cap = true; continue; }
     if (!m) continue;
     const bold = l.marks.some(k => k.t === 'b' && k.s === 0 && k.e >= m[0].length), rest = l.text.slice(m[0].length).trim();
+    // "Figure 4.7(c) shows" and "Fig. 4.3.7 and Fig. 4.3.8 represent" are sentences: the full stop belongs to the number.
+    const part = rest.match(/^((?:\.\d+)*)[a-z]?(?:\s?\([a-z](?:\s?[-–,&]\s?[a-z])*\))*(?=\s|$)/)?.[0] || '', said = rest.slice(part.length).trim();
+    if (part && !bold && l.size > body * 0.95 && (SAYS.test(said) || /^\.\d/.test(part) && /^(?:\p{Ll}{2,}|[,;)])/u.test(said))) continue;
     const plain = CAPTION_TEXT.test(l.text) && (l.size < body * 0.97 || l.bold || /^\S+\s*\S+?\s*[.:|–—]/.test(l.text));
     // Right over, under or beside something that the layout pass saw, such a line is a label too.
     const by = /^(?:\p{Lu}|\(|[.:|–—]|- |$)/u.test(rest) && partsOf(p, ['table', 'picture'], 0.4).some(q => { const x = Math.min(l.x2, q.x2) - Math.max(l.x, q.x); return x > 15 ? (Math.abs(l.y - l.size - q.y2) < body * 2.2 || (q.y - l.y > -body * 0.5 && q.y - l.y < body * 7.6)) : x < 5 && Math.max(q.x - l.x2, l.x - q.x2) < 40 && l.y > q.y - body && l.y < q.y2 + body; });
@@ -1409,7 +1412,7 @@ export function convert(rawPages, model = null) {
   flat.forEach((b, i) => { b.id = i; });
   for (const b of flat) if (b.notes) b.notes = b.notes.map(({ note, ...n }) => ({ ...n, id: note.id })).sort((a, z) => a.s - z.s);
 
-  const refs = flat.filter(b => b.type === 'ref').map(b => ({ id: b.id, key: b.no ? String(b.no) : b.text.match(/^\[(\w{1,6})\]/)?.[1] || null, text: b.text }));
+  const refs = flat.filter(b => b.type === 'ref').map(b => ({ id: b.id, key: b.no ? String(b.no) : (b.text.match(/^\[(\w{1,6})\]/) || b.text.match(KEYED))?.[1] || null, text: b.text }));
   linkCitations(flat, refs);
   return { title, blocks: flat, sections: makeSections(flat, title), refs, stats: { pages: pages.length, twoColumn: pages.filter(p => p.gutter).length, removed: furniture, pictures: flat.filter(b => b.crop).length } };
 }
@@ -1513,6 +1516,7 @@ function linkCitations(blocks, refs) {
   // With a small letter, "the equation (3)" names one only where the article has an equation (3).
   const sums = new Set(blocks.filter(b => b.type === 'math').flatMap(b => b.text.match(/\(\d{1,2}\)/g) || []));
   const equation = (b, m) => { const e = m[0][0] === '(' && b.text.slice(Math.max(0, m.index - 60), m.index).match(EQUATION); return e && (e[1][0] === 'E' || sums.has(m[0])); };
+  const lettered = refs.filter(r => r.key && !/^\d+$/.test(r.key)).length > 4;
   for (const b of text) {
     const cites = useRaised ? raised(b) : [], parts = useRound ? listed(b) : null;
     for (const m of (useRound ? [...b.text.matchAll(ROUND)] : [...b.text.matchAll(BRACKET)])) {
@@ -1520,6 +1524,11 @@ function linkCitations(blocks, refs) {
       const ids = [];
       for (const part of m[1].split(/[,;]/)) { const [a, z] = part.split(/[‒–−-]/).map(Number); for (let n = a; n <= (z || a) && n - a < 40; n++) if (byKey.has(String(n))) ids.push(byKey.get(String(n))); }
       if (ids.length) cites.push({ s: m.index, e: m.index + m[0].length, ids });
+    }
+    // "[KLM89, AFW95]" names entries by their letters, "[GLLS, Theorem 1.3]" also a place in one.
+    if (lettered) for (const m of b.text.matchAll(/\[([^[\]]{1,160})\]/g)) {
+      const parts = m[1].split(/[,;]/).map(t => t.trim()), ids = parts.map(t => byKey.get(t)).filter(i => i !== undefined);
+      if (byKey.has(parts[0]) && !/^\d+$/.test(parts[0]) && !cites.some(c => c.s < m.index + m[0].length && c.e > m.index)) cites.push({ s: m.index, e: m.index + m[0].length, ids });
     }
     // "[5]–[10]" is one citation, of all the numbers between.
     if (!useRound) for (let i = 1; i < cites.length; i++) {

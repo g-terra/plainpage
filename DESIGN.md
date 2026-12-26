@@ -89,6 +89,10 @@ version number, at most once a day or when the reader taps "Check for updates". 
 60. "literature" or "reference" in small letters is no heading of a list when the real one is there.
 61. "[5]–[10]" is one citation. "[12, Section 10.6]" is one too. A long range such as "channels (1-24)" does not count as citing.
 62. An equation whose signs the PDF does not name (▯) is shown as a picture, because its text cannot be read.
+63. A list of references without numbers ends at a heading when hardly any of the next lines has a year or reads like an entry. What follows, such as an appendix, is text.
+64. "Figure 4.7(c) shows" and "Fig. 4.3.7 and Fig. 4.3.8" at the start of a line are sentences: the full stop belongs to the number.
+65. Entries can be named by letters, "[AFW95]". Each label opens an entry, and "[AFW95, KLM89]" or "[AFW95, Theorem 1.3]" folds.
+66. Physics journals can print the list with small raised numbers and no heading. It is found like a list "[1]" without a heading.
 
 ## Layout pass
 A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article
