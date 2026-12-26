@@ -21,3 +21,12 @@ test('a line that is no running text goes to the notes and the paragraph around 
 test('no letter is lost when the model takes lines out', () => { const all = c => c.blocks.filter(b => !b.made).map(b => b.text).join('').replace(/[\s-]/g, '').length; assert.equal(all(convert([sheet(rows)], stub)), all(convert([sheet(rows)]))); });
 test('without the marks of the layout pass the rules decide alone', () => { const { marks, ...bare } = sheet(rows); assert.deepEqual(convert([bare], stub), convert([bare])); });
 test('the rows of the layout pass keep all kinds, from 0.3 on', () => assert.deepEqual(marksFrom([2, 0.914, 1.04, 2, 3, 4, 8, 0.2, 0, 0, 5, 5, 22, 0.3, 0, 0, 9, 9, 1, 1, 1, 1, 1, 1], 3), [[2, 0.91, 1, 2, 3, 4], [22, 0.3, 0, 0, 9, 9]]));
+test('a line most like an equation is never taken out', () => {
+  const math = { ...stub, trees: stub.trees.map((t, k) => k === 4 ? flat : k === 10 ? tree(9, 0) : t) }, c = convert([sheet(rows)], math); assert.ok(!c.blocks.some(b => b.type === 'note'));
+});
+const cells = 'The nurse asks how the day at home went before', wide = [[100, long], [113, long], [126, long + '.'], [160, 'Table 1. What each person does during the visit']], after = [[300, long], [313, long], [326, long + '.'], [339, long], [352, long + '.']];
+const table = part => { const p = sheet([...wide, ...after]); for (let y = 180; y < 280; y += 12) for (const x of [72, 330]) p.items.push({ str: cells.slice(0, 40), x, y, w: 200, size: 10 }); return { ...p, parts: part ? [{ kind: 'table', score: 0.9, x: 70, y: 170, x2: 535, y2: 282 }] : [] }; };
+for (const part of [true, false]) test(`a table with sentences in its cells keeps its rows, ${part ? 'with' : 'without'} a mark of the layout pass`, () => {
+  const loose = c => c.blocks.filter(b => ['para', 'item'].includes(b.type)).map(b => b.text).join(' ').split('nurse').length, page = table(part);
+  assert.equal(loose(convert([page], stub)), loose(convert([page]))); assert.ok(convert([page], stub).blocks.some(b => b.type === 'table' && b.crop.y2 - b.crop.y > 90));
+});

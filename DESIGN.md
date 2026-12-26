@@ -77,6 +77,12 @@ version number, at most once a day or when the reader taps "Check for updates". 
 50. A picture without a caption is shown where it stands, after the paragraph around it.
 51. "Equation (3)" names an equation, not a reference. The 2 in "cm2" is a power, not a note. The numbered steps of an algorithm are code.
 52. Digits that older Adobe fonts keep in a private range are read as digits.
+53. Where the layout pass and the rules found the same table, the pass may add the first or last rows, and may end the table
+    where only running text follows. It never takes a caption, a reference or a line of a paragraph into the table.
+54. The parts of a table that runs over several pages stand together, in order, and the first part has the caption. A page
+    with nothing but rows, after a page of the same table, is a part of it.
+55. A caption is never a running foot, also when it names a web address. The volume and page of the journal on page one are.
+56. "CONTACT" and "*Correspondence" are notes, not addresses, also when an address stands right under them.
 
 ## Layout pass
 A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article
