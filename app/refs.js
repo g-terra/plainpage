@@ -4,7 +4,9 @@
 const HEAD = /^(?:\d{1,2}\.?|[ivx]+\.)?(?:references?(?:andnotes?|cited|list)?|notesandreferences|bibliography|workscited|literature(?:cited)?|refer[êe]ncias(?:bibliogr[áa]ficas)?)[.:]?$/i;
 export const isRefHead = t => HEAD.test(t.replace(/\s/g, '')); // also "R E F E R E N C E S", printed with wide letters
 const YEAR = /(?:19|20)\d{2}/, NAMED = /^\p{Lu}[\p{L}'’-]+,?\s.*\b(?:19|20)\d{2}/u;
-const STYLES = [/^\[(\d{1,3})\]\s*\S/, /^\((\d{1,3})\)\s*\S/, /^(\d{1,3})\.(?!\d)\s*\S/, /^(\d{1,3})\)\s*\S/, /^(\d{1,3})\s+[\p{L}“"‘'(]/u, /^(\d{1,3})(?=\p{L})/u];
+// Links that some journals print under each entry.
+const SOURCE = /^(?:(?:publisher |free )?full text|pubmed(?: abstract)?|reference source|google scholar|cross ?ref)\b/i;
+const STYLES = [/^\[(\d{1,3})\]\s*\S/, /^\((\d{1,3})\)\s*\S/, /^(\d{1,3}) ?\.(?!\d)\s*\S/, /^(\d{1,3})\.0{1,2}\s+\S/, /^(\d{1,3})\)\s*\S/, /^(\d{1,3})\s+[\p{L}“"‘'(]/u, /^(\d{1,3})(?=\p{L})/u];
 
 // The longest run of lines numbered from `from` on. A number may be missing here and there, when a line was misread.
 function countUp(lines, re, from) {
@@ -16,6 +18,18 @@ function countUp(lines, re, from) {
   }
   return at;
 }
+// Lists made by hand are not even: "1 .", "2" and "3." in one list, a number gone here and there, or the first one missing.
+const LOOSE = /^[[(]?(\d{1,3})(?:\s?[.)\]]\s*|\s+)(?=[\p{L}“"‘'])/u;
+function countLoose(lines) {
+  let best = [];
+  for (let s = 0; s < Math.min(lines.length, 40); s++) {
+    const first = +lines[s].text.match(LOOSE)?.[1]; if (!(first >= 1 && first <= 4)) continue;
+    const at = [[lines[s], first]]; let n = first, far = 0;
+    for (const l of lines.slice(s + 1)) { const k = +l.text.match(LOOSE)?.[1]; if (k > n && k <= n + 3) { at.push([l, k]); n = k; far = 0; } else if (++far > 40) break; }
+    if (at.length > best.length) best = at;
+  }
+  return best.length >= 8 && best.length > best.at(-1)[1] * 0.75 ? best : [];
+}
 
 export function markRefs(pages, body) {
   const lines = pages.flatMap(p => p.ordered), heads = lines.filter(l => isRefHead(l.text)), zones = [];
@@ -23,7 +37,8 @@ export function markRefs(pages, body) {
   const dated = run => { const a = lines.indexOf(run[0][0]), z = lines.indexOf(run.at(-1)[0]); return lines.slice(a, z + 6).filter(l => YEAR.test(l.text)).length >= run.length * 0.5; };
   let last = 0;
   for (const h of heads) {
-    const from = lines.slice(lines.indexOf(h) + 1), run = [best(from, 1), ...(last ? [best(from, last + 1)] : [])].sort((a, b) => b.length - a.length)[0];
+    const from = lines.slice(lines.indexOf(h) + 1); let run = [best(from, 1), ...(last ? [best(from, last + 1)] : [])].sort((a, b) => b.length - a.length)[0];
+    if (run.length < 8) { const more = countLoose(from); if (more.length > run.length * 2) run = more; }
     if (run.length >= 3 || (run.length && from.length < 12)) { zones.push({ h, run }); last = run.at(-1)[1]; } else zones.push({ h, run: null });
   }
   if (!zones.some(z => z.run) && !heads.length) for (let i = lines.length - 1; i > lines.length * 0.3; i--) if (/^(?:\[1\]|\(1\)|1\.)\s/.test(lines[i].text)) {
@@ -59,7 +74,7 @@ function markPlain(lines, h, pages, body) {
   for (let odd = 0; i < lines.length && odd < 40; i++) {
     const l = lines[i], q = zone.at(-1);
     if (!like(l)) { odd++; continue; }
-    const col = pages[l.page - 1].cols[l.col], head = (l.bold || /^[\p{Lu}\s]{6,}$/u.test(l.text)) && l.text.length < 90 && !YEAR.test(l.text) && (!q || apart(q, l) || l.y - q.y > l.size * 1.5);
+    const col = pages[l.page - 1].cols[l.col], head = (l.bold || /^[\p{Lu}\s]{6,}$/u.test(l.text)) && l.text.length < 90 && !YEAR.test(l.text) && !SOURCE.test(l.text) && (!q || apart(q, l) || l.y - q.y > l.size * 1.5);
     if (head && zone.length) { const rest = lines.slice(i + 1, i + 30).filter(like); if (rest.filter(n => NAMED.test(n.text)).length < 5) break; continue; }
     if (odd > 3 && zone.length && !NAMED.test(l.text) && !lines.slice(i, i + 8).some(n => like(n) && NAMED.test(n.text))) break;
     zone.push(l); odd = 0;
@@ -79,6 +94,7 @@ function markPlain(lines, h, pages, body) {
     if (q && !open && !setIn && !hang) open = ends(q) && (/^\p{Lu}[\p{L}'’-]+/u.test(l.text) && ((!apart(q, l) && l.y - q.y > pitch * 1.25) || q.x2 < right(q) - body * 2 || NAMED.test(l.text) && /^\p{Lu}[\p{L}'’-]+,?\s+\p{Lu}/u.test(l.text) && !/\p{Lu}\.?,?$/u.test(q.text)));
     // The last lines of an entry can stand at the edge of the next column when nothing is set in there.
     if (open && q && hang && apart(q, l) && !/[.\d)\]]$/.test(q.text) && !NAMED.test(l.text)) open = false;
+    if (q && SOURCE.test(l.text)) open = false;
     l.ref = open ? 'open' : 'more'; q = l;
   }
 }
