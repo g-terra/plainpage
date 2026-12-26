@@ -102,11 +102,16 @@ const ABOUT = /\b(correspond(?:ence|ing author)|e-?mail:?|received|accepted(?: f
 // The first page can have a narrow column beside the text with such things in it. Read across, it would cut into every line.
 function takeAside(p, body) {
   const all = chunksOf(p.items), prose = all.filter(c => c.w > p.width * 0.3 && c.bits.length > 3 && c.bits.filter(b => b.x2 - b.x > c.w * 0.75).length > c.bits.length * 0.6);
+  const labels = all.filter(c => /^(?:fig(?:ure)?s?\.?|table)\s*\d/i.test(c.text) && !ABOUT.test(c.text));
   return all.filter(c => {
+    if (labels.some(q => q === c || c.y > q.y && c.y - q.y2 < c.size * 2.5 && c.x < q.x2 && c.x2 > q.x && c.size < body * 0.95)) return false; // a caption and what stands under it
     if (c.size > body * 1.25 || ((c.bits.length < 2 || c.text.length < 25) && !ABOUT.test(c.text))) return false;
     const beside = prose.filter(m => m !== c && (m.x > c.x2 + 5 || m.x2 < c.x - 5) && c.w < m.w * 0.7), tall = c.y2 - c.y;
     if (beside.reduce((s, m) => s + Math.max(0, Math.min(m.y2, c.y2) - Math.max(m.y, c.y)), 0) < tall * 0.6) return false;
     const inner = all.some(o => o !== c && o.bits.length > 1 && Math.min(o.y2, c.y2) - Math.max(o.y, c.y) > 0 && (beside[0].x > c.x ? o.x2 < c.x : o.x > c.x2) && !ABOUT.test(o.text));
+    // Cells of a table: other short pieces in the same print stand on the same lines, on this side of the text.
+    const near = all.filter(o => o !== c && !beside.includes(o) && Math.abs(o.size - c.size) < 0.3 && (beside[0].x > c.x) === (beside[0].x > o.x)), rows = c.bits.filter(b => near.some(o => o.bits.some(q => Math.abs(q.y - b.y) < 1.5)));
+    if (rows.length > 1 && rows.length > c.bits.length * 0.5) return false;
     return !inner && (c.size < body * 0.93 || ABOUT.test(c.text) || c.x < p.width * 0.12 && c.x2 < p.width * 0.36 || c.x > p.width * 0.66);
   }).flatMap(c => c.bits.flatMap(b => b.items));
 }
@@ -561,7 +566,7 @@ export function convert(rawPages) {
       const isTab = TABCAP.test(l.text), hUp = roomUp[1] - roomUp[0], hDown = roomDown[1] - roomDown[0];
       let pick = isTab ? (hDown > body * 2 ? roomDown : roomUp) : (hUp > body * 3 ? roomUp : roomDown);
       // Is there anything on that side at all? If not, or if this journal always uses the other side, look there.
-      const holdsAny = r => same.some(n => n.y > r[0] && n.y < r[1] + 1) || (p.art || []).some(a => a.y > r[0] - 2 && a.y2 < r[1] + 2 && a.x < col.right && a.x2 > col.left && a.x2 - a.x + a.y2 - a.y > 20), v = sides[isTab ? 'table' : 'picture'], other = pick === roomUp ? roomDown : roomUp;
+      const holdsAny = r => same.some(n => !(n.marks[0]?.t === 'sup' && n.marks[0].s === 0 && n.cells < 2 && /\p{L}{3}/u.test(n.text)) && n.y > r[0] && n.y < r[1] + 1) || (p.art || []).some(a => a.y > r[0] - 2 && a.y2 < r[1] + 2 && a.x < col.right && a.x2 > col.left && a.x2 - a.x + a.y2 - a.y > 20), v = sides[isTab ? 'table' : 'picture'], other = pick === roomUp ? roomDown : roomUp;
       const voted = v.up >= 2 && v.up > v.down * 2 ? roomUp : v.down >= 2 && v.down > v.up * 2 ? roomDown : null;
       if (other[1] - other[0] > body * 3 && (voted === other || !holdsAny(pick)) && (holdsAny(other) && (!isTab || same.filter(n => n.y > other[0] && n.y < other[1] + 1 && n.cells > 1).length > 1))) pick = other;
       // A table straight above a figure ends at the white space between them.
@@ -860,6 +865,8 @@ function placeNotes(flat, notes) {
 }
 
 // Only fold a citation when it can be matched to the reference list; otherwise leave the text alone.
+// The numbers in a raised list that have no link of their own.
+const keyed = (b, m, on) => [...b.text.slice(m.s, m.e).matchAll(/\d+/g)].filter(d => !on.some(q => q.s <= m.s + d.index && q.e > m.s + d.index)).map(d => d[0]);
 function linkCitations(blocks, refs) {
   if (!refs.length) return;
   const byKey = new Map(refs.filter(r => r.key).map(r => [r.key.replace(/^0+(?=\d)/, ''), r.id]).reverse());
@@ -869,7 +876,7 @@ function linkCitations(blocks, refs) {
   const linked = usesLinks(blocks);
   const spots = b => b.marks.filter(m => m.t === 'sup' && !(b.type === 'note' && m.s === 0)).flatMap(m => {
     if (!linked) return [m];
-    const on = b.marks.filter(q => q.t === 'link' && q.s >= m.s && q.e <= m.e); if (on.length && /^\s*\d{1,3}(\s*[,–-]\s*\d{1,3})*\s*$/.test(b.text.slice(m.s, m.e))) return [{ s: m.s, e: m.e, link: true }]; if (on.length) return [{ s: on[0].s, e: on.at(-1).e, link: true }]; return b.noteKeys?.length && b.text.slice(m.s, m.e).split(/\D+/).some(k => b.noteKeys.includes(k)) ? [] : [m];
+    const on = b.marks.filter(q => q.t === 'link' && q.s >= m.s && q.e <= m.e); if (on.length && !(b.noteKeys || []).some(k => keyed(b, m, on).includes(k)) && /^\s*\d{1,3}(\s*[,–-]\s*\d{1,3})*\s*$/.test(b.text.slice(m.s, m.e))) return [{ s: m.s, e: m.e, link: true }]; if (on.length) return [{ s: on[0].s, e: on.at(-1).e, link: true }]; return b.noteKeys?.length && b.text.slice(m.s, m.e).split(/\D+/).some(k => b.noteKeys.includes(k)) ? [] : [m];
   });
   // Small numbers after the authors' names, and before their addresses, are not citations.
   const isNames = b => b.page === 1 && spots(b).length > 0 && (b.text.split(/\s+/).length < spots(b).length * 8 || (b.text.match(PLACES) || []).length >= spots(b).length * 0.5);

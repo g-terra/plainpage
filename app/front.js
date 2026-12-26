@@ -19,6 +19,8 @@ function stack(lines, near = 1.75, like = 0.12) {
 }
 // In a list of names nearly every word has a capital.
 const names = t => { const w = t.match(/\p{L}{2,}/gu) || []; return w.length > 3 && w.filter(q => /^\p{Lu}/u.test(q)).length > w.length * 0.75; };
+// In a sentence most words have none.
+const plain = t => { const w = t.match(/\p{L}{2,}/gu) || []; return w.length > 14 && w.filter(q => /^\p{Ll}/u.test(q)).length > w.length * 0.8; };
 const words = s => s.reduce((n, l) => n + count(l.text), 0), textOf = s => s.map(l => l.text).join(' ');
 
 export function readFront(p, lines, body, ABOUT) {
@@ -39,7 +41,7 @@ export function readFront(p, lines, body, ABOUT) {
   for (const s of stack(rest.filter(l => l.w < p.width * 0.3 && l.size < title[0].size * 0.72))) if (s.some(l => beside.includes(l)) && s.every(l => l.x > x2 - 2 || l.x2 < x + 2)) beside.push(...s.filter(l => !beside.includes(l)));
   // Names and addresses go on until the abstract, or until the text begins.
   const below = rest.filter(l => l.y > y2 && !beside.includes(l)), long = below.filter(l => l.w > p.width * 0.36 && l.text.length > 45);
-  const stop = Math.min(p.height * 0.75, ...below.filter(l => STOP.test(l.text)).map(l => l.y - l.size), ...stack(long).filter(s => s.length >= 5 && !names(textOf(s)) && !/\b(universit|department|institut|hospital|faculty|school of|college)/i.test(textOf(s.slice(0, 3)))).map(s => s[0].y - s[0].size));
+  const stop = Math.min(p.height * 0.75, ...below.filter(l => STOP.test(l.text)).map(l => l.y - l.size), ...stack(long).filter(s => (s.length >= 5 || s.length > 1 && s[0].size > body * 0.97 && plain(textOf(s))) && !names(textOf(s)) && !/\b(universit|department|institut|hospital|faculty|school of|college)/i.test(textOf(s.slice(0, 3)))).map(s => s[0].y - s[0].size));
   const zone = below.filter(l => l.y < stop - 1), who = [], side = [...beside];
   for (const s of stack(zone, 1.9)) {
     const at = s.findIndex((l, i) => i && DATES.test(l.text)); if (at > 0) side.push(...s.splice(at));
