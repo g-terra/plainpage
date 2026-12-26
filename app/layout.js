@@ -1,7 +1,7 @@
 // The layout pass: a small model looks at a picture of each page and says where the tables, pictures and equations stand.
 // It never reads or writes words. Its marks go to convert.js as `parts`, to support the rules, and are saved with the article.
 // Everything runs on the device. Without it (an old browser, too little memory, too slow) the rules work alone, as before.
-export const MODEL = 'pp-doclayout-s-1', SIDE = 480;
+export const MODEL = 'pp-doclayout-s-2', SIDE = 480;
 // What the 23 numbers of the model mean, as far as the rules use them.
 const KINDS = { 1: 'picture', 6: 'caption', 7: 'formula', 8: 'table', 9: 'caption', 12: 'note', 17: 'caption', 18: 'picture', 22: 'side' };
 const LEAST = 0.4, FIRST = 60000, EACH = 15000; // how sure it must be, and how many milliseconds a page may take
@@ -16,7 +16,13 @@ export function partsFrom(rows, count, width, height) {
   return out;
 }
 
-// One worker for one PDF or a whole folder. `see` gives the marks of a page, or null once the pass has failed.
+// All 23 kinds, also the ones the rules do not use and the less sure ones: the line model (lines.js) learned from these rows.
+export function marksFrom(rows, count) {
+  const to = (v, n) => Math.round(v * n) / n;
+  return Array.from({ length: count }, (_, i) => rows.slice(i * 6, i * 6 + 6)).filter(r => r[1] >= 0.3).map(([k, score, ...at]) => [Math.round(k), to(score, 100), ...at.map(v => to(v, 10))]);
+}
+
+// One worker for one PDF or a whole folder. `see` gives what it saw on a page, as `parts` for the rules and `marks` for the line model, or null once the pass has failed.
 export function layoutPass(url = new URL('./layout-worker.js', import.meta.url)) {
   let worker = null, waiting = null, failed = '', first = true;
   const stop = why => { failed ||= why; worker?.terminate(); worker = null; waiting?.(null); waiting = null; };
@@ -41,7 +47,7 @@ export function layoutPass(url = new URL('./layout-worker.js', import.meta.url))
         const g = small.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(big, 0, 0, SIDE, SIDE);
         const { buffer } = g.getImageData(0, 0, SIDE, SIDE).data; big.width = small.width = 0;
         const r = await ask({ pixels: buffer, width: vp.width, height: vp.height }, [buffer]);
-        return r && partsFrom(r.rows, r.count, vp.width, vp.height);
+        return r && { parts: partsFrom(r.rows, r.count, vp.width, vp.height), marks: marksFrom(r.rows, r.count) };
       } catch (e) { stop(`${e?.name}: ${e?.message}`); return null; }
     },
     close() { stop('closed'); },

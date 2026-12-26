@@ -4,6 +4,7 @@
 import { blocksOf } from './regions.js';
 import { areNames, readNames, readFront, readFoot, readSide } from './front.js';
 import { isRefHead, markRefs, numberColumns } from './refs.js';
+import { judge } from './lines.js';
 
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 const KNOWN = /^(abstract|resumo|introduction|background|related work|methods?|materials and methods|results|discussion|conclusions?|limitations|acknowledge?ments?|references|bibliography|appendix.*|notes|summary|contents)\.?$/i;
@@ -489,8 +490,8 @@ function hasCover(pages) {
   const top = Math.max(...high.map(i => i.size)), title = only(high.filter(i => i.size > top - 0.6).map(i => i.str).join(''));
   return title.length > 24 && title.length < 400 && first.includes(title.slice(0, 40));
 }
-function withCover([cover, ...rest]) {
-  const doc = convert(rest), front = convert([cover]), up = r => ({ ...r, page: r.page + 1 }), name = only(doc.title || '');
+function withCover([cover, ...rest], model) {
+  const doc = convert(rest, model), front = convert([cover], model), up = r => ({ ...r, page: r.page + 1 }), name = only(doc.title || '');
   for (const b of doc.blocks) { b.page++; b.boxes = (b.boxes || []).map(up); if (b.crop) b.crop = up(b.crop); }
   const again = b => (['title', 'heading'].includes(b.type) && name.includes(only(b.text).slice(0, 40)) && only(b.text).length > 12) || (b.type === 'para' && only(b.text) === name), all = front.blocks.filter(b => !again(b)), small = b => b.type === 'note' || (b.made && b.text === 'Footnotes'), own = all.filter(b => !small(b)), at = doc.blocks[0]?.type === 'title' ? 1 : 0;
   // Some list signs are stored as the letter d.
@@ -519,9 +520,10 @@ function closeLetters(p) {
   return out ? { ...p, items: out } : p;
 }
 
-export function convert(rawPages) {
+// `model` is the line model (lines.js). Without it, or without the marks of the layout pass, the rules decide alone.
+export function convert(rawPages, model = null) {
   rawPages = rawPages.map(closeLetters);
-  if (hasCover(rawPages)) return withCover(rawPages);
+  if (hasCover(rawPages)) return withCover(rawPages, model);
   const body = bodySize(rawPages), chars = rawPages.reduce((s, p) => s + p.items.reduce((a, i) => a + i.str.length, 0), 0);
   rawPages = rawPages.map((p, n) => takeCaps(flattenFractions(thinArt(n ? p : takeLabels(takeSideHead(p))), body), body));
   const inBlocks = (p, again) => { const { of, count } = blocksOf(p, again);
@@ -639,6 +641,7 @@ export function convert(rawPages) {
     p = { ...p, no: n + 1, gutter, strips }; return { ...p, lines: makeLines(p, gutter, body, n + 1) };
   });
   if (chars < rawPages.length * 40) return { scanned: true, title: '', blocks: [], sections: [], refs: [] };
+  const printed = model && pages.every(p => p.marks) ? pages.flatMap(p => p.lines) : null; // every line, for the line model
   const furniture = dropFurniture(pages, body); for (const i of codes) furniture.push({ page: 1, text: i.str.trim() }); counted?.forEach((q, n) => q.length && furniture.push({ page: n + 1, text: q.map(i => i.str.trim()).join(' ') }));
 
   const vocab = new Set(), whole = new Set();
@@ -713,13 +716,23 @@ export function convert(rawPages) {
 
   margins.forEach((items, n) => {
     if (!items.length) return;
-    let q = null; for (const l of makeLines({ ...rawPages[n], items }, null, body, n + 1).sort((a, b) => a.y - b.y || a.x - b.x)) {
+    let q = null; const lines = makeLines({ ...rawPages[n], items }, null, body, n + 1).sort((a, b) => a.y - b.y || a.x - b.x); printed?.push(...lines.map(l => Object.assign(l, { margin: true })));
+    for (const l of lines) {
       if (q && l.y - q.y < q.size * 1.9 && Math.abs(l.size - q.size) < 0.6) append(l); else { if (cur) notes.push(cur); cur = null; start('note', l, { side: true }); } q = l;
     }
     notes.push(cur); cur = null;
   });
 
+  // What the line model is sure of. `out` is no running text, wherever the rules would show it. `keep` is running text, also where they would fold it away.
+  if (printed) {
+    if (top0) printed.push(...top0.title, ...top0.who.flat(), ...top0.foot.flat());
+    judge(model, printed, pages, body); for (const l of printed) { l.out = 1 - l.sure > model.takeOut; l.keep = l.sure > model.bringBack; }
+  }
   markRefs(all, body);
+  if (printed) for (const p of all) for (let i = 0; i < p.ordered.length; i++) { // an entry of the list that is no reference
+    if (p.ordered[i].ref !== 'open') continue; let z = i + 1; while (p.ordered[z]?.ref === 'more') z++;
+    const entry = p.ordered.slice(i, z); if (entry.every(l => l.keep)) entry.forEach(l => { l.ref = null; l.refStart = false; });
+  }
   let headSizes = new Set();
   // A front-page title is the largest text in the top half of page one.
   // The name of the journal can be larger, but it is short and stands above.
@@ -1133,7 +1146,14 @@ export function convert(rawPages) {
   let waiting = null, ahead = null, lastRef = null;
   for (const p of all) {
     const used = new Set(p.ordered.filter(l => l.ref || l.refHead)), L = p.ordered, { colOf, isProse, isHead } = helpers(p);
-    const { regions, lost } = regionsOf(p, used);
+    const before = new Set(used), { regions, lost } = regionsOf(p, used);
+    // Text that a picture or a table took in. When it stands at the edge, the picture ends there.
+    if (printed) for (const r of regions) if (r.kind !== 'math' && r.crop?.page === p.no) {
+      const inside = p.ordered.filter(l => used.has(l) && !before.has(l) && !l.cap && !r.cap.includes(l) && holds(r.crop, l)), text = inside.filter(l => l.keep), rest = inside.filter(l => !l.keep); if (!text.length || text.includes(r.at)) continue;
+      text.forEach(l => used.delete(l)); const top = text.filter(l => !rest.some(o => o.y < l.y + 1)), foot = text.filter(l => !rest.some(o => o.y > l.y - 1));
+      const y = Math.max(r.crop.y, ...top.map(l => l.low + 1)), y2 = Math.min(r.crop.y2, ...foot.map(l => l.high - 1)); if (rest.length && y2 - y > body * 3) { r.crop.y = y; r.crop.y2 = y2; }
+      r.inside = r.inside.split('\n').filter(t => !text.some(l => l.text === t)).join('\n');
+    }
     if (waiting?.lines) { lost.splice(0, lost.length, ...lost.filter(q => q.at.y < p.height * 0.2)); delete waiting.lines; }
     if (waiting && lost.length) { const { at, cap } = lost[0]; cap.forEach(n => used.add(n)); const had = regions.findIndex(r => r.at === at); if (had >= 0) regions.splice(had, 1); regions.push({ at, cap, kind: 'figure', ...waiting }); }
     // The caption at the foot of one page, its picture alone on the next.
@@ -1190,6 +1210,13 @@ export function convert(rawPages) {
 
       if (titleLines.includes(l)) { if (cur?.type === 'title') append(l); else start('title', l); prev = l; continue; }
 
+      // No running text, says the line model: it goes to the notes, so nothing is lost. The paragraph around it stays open.
+      if (l.out) {
+        if (l.like === 'furniture') { furniture.push({ page: l.page, text: l.text }); continue; }
+        const held = cur, last = notes.at(-1), goesOn = last?.aside === l.like && last.last.page === l.page && last.last.col === l.col && Math.abs(last.last.size - l.size) < 0.6 && l.y > last.last.y - 1 && l.y - last.last.y < l.size * 2;
+        cur = goesOn ? last : null; if (goesOn) append(l); else { start('note', l, { side: true, aside: l.like }); notes.push(cur); } cur = held; continue;
+      }
+
       // Footnotes: small text low in a column that opens with a marker.
       const small = l.size < body * 0.92;
       const isRaised = n => n.marks.some(m => m.t === 'sup' && m.s === 0 && m.e < 4), raised = isRaised(l);
@@ -1200,7 +1227,7 @@ export function convert(rawPages) {
         while (L[i + 1] && L[i + 1].col === l.col && Math.abs(L[i + 1].size - l.size) < 0.3) append(L[++i]);
         places.push(cur); cur = held; continue;
       }
-      if (small && !midst && !l.mono && (raised || l.y > p.height * 0.6) && (/^(\d{1,2}|[*†‡§¶])\s*\S/.test(l.text)) && !L.slice(i + 1).some(n => n.col === l.col && n.y > l.y && isProse(n) && n.size > body * 0.96)) {
+      if (small && !l.keep && !midst && !l.mono && (raised || l.y > p.height * 0.6) && (/^(\d{1,2}|[*†‡§¶])\s*\S/.test(l.text)) && !L.slice(i + 1).some(n => n.col === l.col && n.y > l.y && isProse(n) && n.size > body * 0.96)) {
         const held = cur; cur = null; start('note', l); used.add(l);
         for (let j = i + 1; j < L.length && L[j].col === l.col && L[j].size < body * 0.92; j++) {
           if (used.has(L[j])) continue;
@@ -1345,7 +1372,7 @@ function placeNotes(flat, notes) {
   const keysOf = b => b.marks.filter(m => m.t === 'sup').flatMap(m => [...b.text.slice(m.s, m.e).matchAll(/\d+/g)].filter(d => !POWER.test(b.text.slice(0, m.s)) && (!linked || !b.marks.some(q => q.t === 'link' && q.s <= m.s + d.index && q.e > m.s + d.index))).map(d => d[0]));
   const points = (b, k) => (b.type === 'para' || b.type === 'item') && (/\d/.test(k) ? keysOf(b).includes(k) : b.text.includes(k));
   for (const n of notes) {
-    delete n.last; delete n.first; if (n.side) { delete n.side; loose.push(n); continue; } const k = mark(n);
+    delete n.last; delete n.first; delete n.aside; if (n.side) { delete n.side; loose.push(n); continue; } const k = mark(n);
     let own = k && flat.findLast(b => b.boxes.some(x => x.page === n.page) && points(b, k));
     if (!own && k && notes.filter(o => mark(o) === k).length === 1) own = flat.findLast(b => b.page <= n.page && points(b, k));
     if (!own) { loose.push(n); continue; }

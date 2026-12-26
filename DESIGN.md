@@ -92,6 +92,18 @@ is added. It marks where tables, pictures, equations, captions and notes seem to
   the same computer. On 20 articles the converted text came out nearly the same. It needs WebAssembly SIMD (Chrome 91 or newer).
 - The tablet check (`python3 tools/check-server.py`, port 5181) shows whether it runs on a tablet, and how fast.
 
+## Line pass
+A second small model (`app/lines.js`, `app/layout/lines-1.bin`, under 1 MB) says for every printed line how sure it is that the line
+is running text. It is made of decision trees, not of a language model: it looks at place, size, print, a few signs in the words, the
+marks of the layout pass, and the three lines before and after.
+
+- It is asked only where a wrong choice shows. A line it is very sure is no text goes to the notes, so nothing is lost and the paragraph
+  around it stays whole. Text it is sure of stays in the text where the rules would fold it into a note, a reference or a picture.
+- Captions that the rules found, titles, authors and what stands in the margin are left to the rules.
+- It learned from open articles (CC BY and CC0) with the publisher's own file as the answer, and from documents of DocLayNet.
+- It needs the marks of the layout pass. Without them, or without the file, the rules work alone, as before.
+- A change to `measure()` in `lines.js` needs a newly trained file. The test checks that both fit.
+
 ## Reading
 - One section at a time, in pages, not scrolling (scrolling smears on e-ink).
 - Spacing comes first, font second: research supports spacing more than special fonts.

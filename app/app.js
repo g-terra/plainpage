@@ -2,6 +2,7 @@ import * as pdfjs from './pdf4/pdf.min.mjs';
 import { extractPage } from './extract.js';
 import { convert } from './convert.js';
 import { layoutPass, MODEL } from './layout.js';
+import { lineModel } from './lines.js';
 import * as store from './store.js';
 import { searchDoc, around } from './search.js';
 import { createNotebook } from './notebook.js';
@@ -105,12 +106,12 @@ async function build(bytes, name, seen) {
   const doc = await openPdf(bytes), out = [], old = seen?.model === MODEL && seen.pages.length === doc.numPages ? seen : null; stage = 'reading the text';
   for (let i = 1; i <= doc.numPages; i++) {
     if (i === 1 || i % 5 === 0 || i === doc.numPages) say(`Reading page ${i} of ${doc.numPages}…`);
-    const p = await doc.getPage(i), page = await extractPage(p), parts = old ? old.pages[i - 1] : page.items.length ? await (looking ||= layoutPass()).see(p, page.turn) : [];
-    out.push(parts ? { ...page, parts } : page); p.cleanup();
+    const p = await doc.getPage(i), page = await extractPage(p), seen = old ? old.pages[i - 1] : page.items.length ? await (looking ||= layoutPass()).see(p, page.turn) : { parts: [], marks: [] };
+    out.push(seen ? { ...page, ...seen } : page); p.cleanup();
   }
   if (looking?.failed) console.warn('layout pass:', looking.failed);
-  stage = 'rebuilding the text'; const data = convert(out); doc.loadingTask.destroy();
-  if (out.every(p => p.parts)) data.layout = { model: MODEL, pages: out.map(p => p.parts) };
+  stage = 'rebuilding the text'; const data = convert(out, await lineModel()); doc.loadingTask.destroy();
+  if (out.every(p => p.parts)) data.layout = { model: MODEL, pages: out.map(({ parts, marks }) => ({ parts, marks })) };
   if (data.title === 'Untitled') data.title = name.replace(/\.pdf$/i, '');
   return data;
 }
