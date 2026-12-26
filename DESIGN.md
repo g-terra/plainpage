@@ -54,6 +54,9 @@ version number, at most once a day or when the reader taps "Check for updates". 
 27. The notes in small print under a table belong to its picture. A figure whose caption stands on the next page keeps it.
 28. Where a journal prints captions over or under its tables is learned from the pages of the article.
 29. Pages with thousands of small drawn pieces are thinned first, so a chart of very many dots cannot stop the conversion.
+30. Where the abstract is a box wider than its column, both columns of that page are brought to the usual width before reading.
+31. A table in a drawn frame over its caption is taken by its frame, also the part that stands on the page before.
+32. A small fraction inside a sentence stays there: raised part, bar, lowered part.
 
 ## Layout pass
 A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article

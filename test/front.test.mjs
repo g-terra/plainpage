@@ -48,3 +48,27 @@ test('a chart of very many dots does not stop the conversion', () => {
   const dots = Array.from({ length: 200000 }, (_, i) => ({ x: 80 + i % 400, x2: 81 + i % 400, y: 100 + (i * 7) % 200, y2: 101 + (i * 7) % 200 }));
   const c = convert([sheet([[330, 72, 'Fig. 1. All of the dots.', 8], ...run(360, 30)], { art: dots })]); assert.equal(kinds(c, 'figure').length, 1);
 });
+test('an abstract in a box wider than its column does not mix with the column beside it', () => {
+  const box = Array.from({ length: 16 }, (_, i) => [120 + i * 13, 50, 'box words that go over the middle of the page and end now it', 10, B]);
+  const side = Array.from({ length: 20 }, (_, i) => [120 + i * 11, 385, 'side words that fill this narrow', 10]);
+  const left = Array.from({ length: 24 }, (_, i) => [360 + i * 12, 50, 'lower ' + S.slice(6)]), right = Array.from({ length: 24 }, (_, i) => [352 + i * 12, 310, 'after ' + S.slice(6)]);
+  const c = convert([sheet([[60, 50, 'How tutors teach in small groups in winter', 16], [84, 50, 'Ann Baker and Carl Dean', 11], ...box, ...side, ...left, ...right]), sheet(two(60, 50)), sheet(two(60, 50))]), t = c.blocks.map(b => b.text).join('\n');
+  assert.ok(t.lastIndexOf('box words') < t.indexOf('lower that')); assert.ok(t.lastIndexOf('lower that') < t.indexOf('side words')); assert.ok(t.lastIndexOf('side words') < t.indexOf('after that'));
+});
+test('the licence under the abstract and a note of the publisher go to the notes', () => {
+  const c = convert([sheet([[60, 72, 'How tutors teach in small groups', 16], [84, 72, 'Ann Baker and Carl Dean', 11], [110, 72, 'Abstract', 11, B], ...run(126, 30), ...Array.from({ length: 12 }, (_, i) => [600 + i * 9, 72, (i ? '' : '© The Author(s) 2025. Open Access ') + 'This article is licensed under terms that let you share it as you like and so on', 7])]), sheet(run(60, 40))]);
+  assert.ok(!paras(c).some(t => /licensed/.test(t))); assert.ok(kinds(c, 'note').some(t => /licensed/.test(t)));
+});
+test('a framed table over its caption is taken whole, with the part on the page before', () => {
+  const rows = (y, n, from) => Array.from({ length: n }, (_, i) => [[y + i * 16, 80, 'Group ' + (from + i), 8], [y + i * 16, 300, '1' + i, 8]]).flat();
+  const c = convert([sheet(run(60, 40)), sheet([...run(60, 30), ...rows(500, 14, 0)], { art: [{ x: 70, x2: 530, y: 485, y2: 760 }] }), sheet([...rows(70, 9, 14), [250, 80, 'TABLE 1: The people who took part', 10, B], ...run(300, 25)], { art: [{ x: 70, x2: 530, y: 58, y2: 230 }] })]), t = c.blocks.filter(b => b.type === 'table');
+  assert.equal(t.length, 2); assert.match(t[0].inside, /Group 0[\s\S]*Group 13/); assert.match(t[1].inside, /Group 14[\s\S]*Group 22/);
+});
+test('a small fraction inside a sentence stays in the sentence', () => {
+  const c = convert([sheet([...run(60, 20), [350, 72, 'the ratio of these two is given by'], [346, 258, 'B', 6], [354, 256, 'B+R', 6], [350, 272, 'where both of them are counted'], ...run(363, 20)], { art: [{ x: 255, x2: 266, y: 347.6, y2: 347.8 }] })]);
+  assert.ok(paras(c).some(t => /given by B⁄B\+R ?where both/.test(t)), paras(c).join('\n'));
+});
+test('a picture on the page before belongs to a caption that opens the next page', () => {
+  const c = convert([sheet(run(60, 40)), sheet(run(520, 18), { art: [{ x: 72, x2: 520, y: 60, y2: 490, image: true }] }), sheet([[60, 72, 'Fig. 1. What the tutors did in the first of the three weeks.', 8], ...run(110, 40)])]), f = c.blocks.filter(b => b.type === 'figure');
+  assert.equal(f.length, 1); assert.equal(f[0].crop.page, 2); assert.match(f[0].text, /^Fig\. 1/);
+});

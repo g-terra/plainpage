@@ -75,12 +75,12 @@ export function readSide(p, lines, ABOUT, taken = []) {
 export function readFoot(p, lines, body, ABOUT, PLACE) {
   const out = [];
   for (const s of stack(lines.filter(l => l.size < body * 0.945 && l.y > p.height * 0.25), 1.7, 0.08)) {
-    const t = textOf(s), start = s[0].text.replace(/^[\s*†‡§¶#✉▯\d,a-e]{0,4}(?=\s|\p{Lu}|$)/u, ''), n = words(s), top = s[0].y;
+    const t = textOf(s), legal = /^\W*(?:©|copyright|open access|this (?:is an )?open|publisher)/i.test(t), start = s[0].text.replace(/^[\s*†‡§¶#✉▯\d,a-e]{0,4}(?=\s|\p{Lu}|$)/u, ''), n = words(s), top = s[0].y;
     if (n < 3 || /^(?:fig|tab|scheme|chart|abstract|keywords?|references?)/i.test(t) || /^\s*\[?\(?1[\].)]/.test(t) && n > 60 || STOP.test(t)) continue;
     const place = (t.match(new RegExp(PLACE, 'gi')) || []).length, marked = raisedAt(s[0]) || /^[*†‡§¶#✉]/.test(s[0].text), about = ABOUT.test(t);
-    if (!(place && (n / place < 30 || marked) || about && (n < 90 || DATES.test(start)) || marked && top > p.height * 0.6 && n < 60)) continue;
-    if (n > 220 || s.filter(l => l.cells > 2).length > s.length * 0.4) continue;
-    out.push({ lines: s, place: place > 0 && n / place < 25 && !/\bcorrespond/i.test(t.slice(0, 60)) && !DATES.test(start) });
+    if (!(place && (n / place < 30 || marked) || about && (n < 90 || legal || DATES.test(start)) || marked && top > p.height * 0.6 && n < 60)) continue;
+    if (n > (legal ? 400 : 220) || s.filter(l => l.cells > 2).length > s.length * 0.4) continue;
+    out.push({ lines: s, place: place > 0 && !legal && n / place < 25 && !/\bcorrespond/i.test(t.slice(0, 60)) && !DATES.test(start) });
   }
   // One address may name no university, like the others beside it.
   for (const o of out) if (!o.place && raisedAt(o.lines[0]) && /^\s*\d/.test(o.lines[0].text) && !ABOUT.test(textOf(o.lines)) && out.some(q => q.place && raisedAt(q.lines[0]) && Math.abs(q.lines[0].size - o.lines[0].size) < 0.3 && Math.abs(q.lines[0].x - o.lines[0].x) < 3)) o.place = true;
