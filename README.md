@@ -21,7 +21,8 @@ of the newest version, and marks the Settings button when there is one. Your art
 articles and notes between the browser version and the app.
 
 GitHub builds the app and tries it on a virtual tablet with every change (`android/`, `.github/workflows/`).
-A tag such as `v0.2.0` publishes a signed version.
+A tag such as `v0.2.0` publishes a signed version. A tag such as `v0.4.2-test1` publishes a test version, which
+installed apps are not told about.
 
 ## Run it in a browser
 
