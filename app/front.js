@@ -50,11 +50,12 @@ export function readFront(p, lines, body, ABOUT) {
 }
 
 // A narrow column of the publisher's own beside the abstract or the text.
-export function readSide(p, lines, ABOUT) {
-  const long = stack(lines.filter(l => l.w > p.width * 0.36 && l.text.length > 45), 2.2).filter(s => s.length > 3).map(s => ({ size: s[0].size, x: Math.min(...s.map(l => l.x)), x2: Math.max(...s.map(l => l.x2)), y: s[0].y - s[0].size, y2: s.at(-1).y + s[0].size }));
+export function readSide(p, lines, ABOUT, taken = []) {
+  const long = stack(lines.filter(l => l.w > p.width * 0.3 && l.text.length > 40), 2.2).filter(s => s.length > 3).map(s => ({ size: s[0].size, x: Math.min(...s.map(l => l.x)), x2: Math.max(...s.map(l => l.x2)), y: s[0].y - s[0].size, y2: s.at(-1).y + s[0].size }));
   const out = [], seen = (l, q) => (p.parts || []).some(r => r.kind === 'picture' && l.x > r.x - 3 && l.x2 < r.x2 + 3 && l.y > r.y && l.y < r.y2 + 3);
   for (const s of stack(lines.filter(l => l.w < p.width * 0.3 && !seen(l)), 1.9)) {
-    if (!ABOUT.test(textOf(s)) || /^(?:fig|tab)/i.test(s[0].text)) continue;
+    const goes = taken.some(o => Math.abs(o.x - s[0].x) < 2 && Math.abs(o.size - s[0].size) < 0.3 && s[0].y > o.y && s[0].y - o.y < o.size * 1.9); // the end of a piece already taken
+    if (!(goes || ABOUT.test(textOf(s))) || /^(?:fig|tab)/i.test(s[0].text)) continue;
     if (long.some(b => s[0].size < b.size * 0.97 && s.filter(l => l.y > b.y - 2 && l.y < b.y2 + 2).length > s.length / 2 && s.every(l => l.x2 < b.x - 2 || l.x > b.x2 + 2))) out.push(...s);
   }
   return out;
