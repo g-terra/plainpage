@@ -160,6 +160,8 @@ function makeLines(page, gutter, body, pageNo, split) {
     const row = fits.find(near) || fits.find(r => Math.abs(r.y - it.y) < 1.5);
     if (row) row.items.push(it); else rows.push({ y: it.y, size: it.size, items: [it] });
   }
+  // A caption beside a table or picture is no part of its rows.
+  const zones = partsOf(page, ['picture', 'table']), zone = i => zones.findIndex(q => i.x + i.w / 2 > q.x && i.x + i.w / 2 < q.x2 && i.y > q.y && i.y - i.size < q.y2);
   const lines = [], strips = page.strips;
   for (const row of rows) {
     row.items.sort((a, b) => a.x - b.x);
@@ -172,6 +174,7 @@ function makeLines(page, gutter, body, pageNo, split) {
       if (p) {
         const end = p.x + p.w, gap = it.x - end;
         if (split && gap > row.size * (Math.abs(p.size - it.size) > Math.max(p.size, it.size) * 0.1 && it.str.trim().length > 3 ? 0.9 : 2.5)) flush();
+        else if (zones.length && gap > row.size * 0.9 && zone(p) !== zone(it)) flush();
         else if (at.some(g => end <= g + 4 && it.x >= g - 4) && gap > row.size * (strips ? 0.3 : 0.6) && (gap > row.size || gap > word * 1.3)) flush();
       }
       cur.push(it);
@@ -256,7 +259,9 @@ function dropFurniture(pages, body) {
   const count = new Map();
   for (const p of pages) for (const k of new Set(p.lines.filter(l => edge(l, p)).map(l => norm(l.text)))) count.set(k, (count.get(k) || 0) + 1);
   const removed = [];
-  for (const p of pages) p.lines = p.lines.filter(l => {
+  for (const p of pages) p.lines = p.lines.filter((l, _, ls) => {
+    // The second line of a caption at the top of a page can be the same on two pages.
+    if (count.get(norm(l.text)) < 4 && l.text.length > 30 && ls.some(o => LABEL.test(o.text) && o.y < l.y && l.y - o.y < o.size * 3.5 && Math.abs(o.x - l.x) < 2 && Math.abs(o.size - l.size) < 0.3)) return true;
     if (/^\s*\(?continued(?: on (?:the )?next page)?\)?\s*$/i.test(l.text) && l.w < p.width * 0.4 && (l.y > p.height * 0.8 || l.y < p.height * 0.15)) { removed.push({ page: p.no, text: l.text }); return false; }
     // Printed contents pages (dotted leaders) are replaced by the reader's own contents list.
     if (/(\.\s?){6,}\s*[\divxl]*$/i.test(l.text)) { removed.push({ page: p.no, text: l.text, toc: true }); return false; }
@@ -463,14 +468,17 @@ export function convert(rawPages) {
     let wide = !!l.full;
     for (const n of p.lines.filter(n => n.y > l.y + 1).sort((a, b) => a.y - b.y || a.x - b.x)) {
       const q = cap[cap.length - 1], bare = cap.length === 1 && l.text.replace(LABEL, '').trim() === '';
-      if (n.y - q.y > Math.max(q.size, bare ? n.size : 0) * 1.85) break;
+      if (n.x > Math.max(...cap.map(c => c.x2)) + n.size * 0.9 && !n.full && n.col === l.col && (n.y - q.y < q.size * 0.95 || p.lines.some(o => o.y > n.y - 0.5 && o.y < q.y + q.size * 1.85 && Math.abs(o.x - l.x) < 2 && Math.abs(o.size - l.size) < 0.4 && o.y > q.y + 1))) continue; // stands beside the caption
+      // The legend can go on in smaller print after a little white: "OPG: orthopantomogram".
+      const legend = !bare && n.size <= l.size + 0.2 && (n.size < body * 0.9 || n.size < l.size * 0.8) && Math.abs(n.x - l.x) < 2 && n.y - q.y < l.size * 2.6 && n.cells < 3 && !n.cap && (FIGCAP.test(l.text) || /^\p{Lu}[\p{L}\d-]{1,12}:/u.test(n.text) || cap.at(-1).legend);
+      if (n.y - q.y > Math.max(q.size, bare ? n.size : 0) * 1.85 && !legend) break;
       const joins = n.col === l.col || (wide && n.col === 1) || (n.full && l.col === 1 && !beside(l));
       if (!joins) { if (wide) break; continue; }
       const like = bare ? n.size >= l.size * 0.8 && n.size < Math.max(body * 1.05, l.size + 0.5) : Math.abs(n.size - q.size) <= 0.7;
-      if (n.cap || n.cells > 2 || !like || (q.w < Math.max(...cap.map(c => c.w)) * 0.75 && /\.$/.test(q.text) && cap.length > 1)) break;
+      if (n.cap || n.cells > 2 || !(like || legend) || (!(FIGCAP.test(l.text) && l.size < body * 0.93) && !legend && q.w < Math.max(...cap.map(c => c.w)) * 0.75 && /\.$/.test(q.text) && cap.length > 1)) break;
       // A line drawn under a title ends it: what follows is the table.
-      if ((p.art || []).some(a => a.y2 - a.y < 2 && a.x2 - a.x > 40 && a.x < q.x2 && a.x2 > q.x && a.y > q.y + q.size * 0.3 && a.y2 < n.y - n.size * 0.5)) break;
-      if (n.full) wide = true; cap.push(n);
+      if (!legend && (p.art || []).some(a => a.y2 - a.y < 2 && a.x2 - a.x > 40 && a.x < q.x2 && a.x2 > q.x && a.y > q.y + q.size * 0.3 && a.y2 < n.y - n.size * 0.5)) break;
+      if (n.full) wide = true; n.legend = legend; cap.push(n);
     }
     // Small print under a wide picture can itself be set in two columns: the caption goes on at the top of the right one.
     if (g && !wide && l.col === 1 && l.size < body * 0.95 && !/[.!?]$/.test(cap.at(-1).text)) {
