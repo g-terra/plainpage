@@ -36,6 +36,7 @@ export function readFront(p, lines, body, ABOUT) {
   const y = title[0].y - title[0].size, y2 = title.at(-1).y, x = Math.min(...title.map(l => l.x)), x2 = Math.max(...title.map(l => l.x2)), rest = lines.filter(l => !title.includes(l));
   // Whatever small print stands beside the title is the publisher's.
   const beside = rest.filter(l => l.y > y && l.y - l.size < y2 && l.size < title[0].size * 0.72 && (l.x > x2 || l.x2 < x + 2) && l.w < p.width * 0.35);
+  for (const s of stack(rest.filter(l => l.w < p.width * 0.3 && l.size < title[0].size * 0.72))) if (s.some(l => beside.includes(l)) && s.every(l => l.x > x2 - 2 || l.x2 < x + 2)) beside.push(...s.filter(l => !beside.includes(l)));
   // Names and addresses go on until the abstract, or until the text begins.
   const below = rest.filter(l => l.y > y2 && !beside.includes(l)), long = below.filter(l => l.w > p.width * 0.36 && l.text.length > 45);
   const stop = Math.min(p.height * 0.75, ...below.filter(l => STOP.test(l.text)).map(l => l.y - l.size), ...stack(long).filter(s => s.length >= 5 && !names(textOf(s)) && !/\b(universit|department|institut|hospital|faculty|school of|college)/i.test(textOf(s.slice(0, 3)))).map(s => s[0].y - s[0].size));
@@ -46,6 +47,17 @@ export function readFront(p, lines, body, ABOUT) {
     if (ABOUT.test(t) && !raisedAt(s[0]) && !/\b(universit|department|institut|hospital|faculty|school of|college)/i.test(t)) side.push(...s); else who.push(s);
   }
   return { title, who, side, y, stop };
+}
+
+// A narrow column of the publisher's own beside the abstract or the text.
+export function readSide(p, lines, ABOUT) {
+  const long = stack(lines.filter(l => l.w > p.width * 0.36 && l.text.length > 45), 2.2).filter(s => s.length > 3).map(s => ({ size: s[0].size, x: Math.min(...s.map(l => l.x)), x2: Math.max(...s.map(l => l.x2)), y: s[0].y - s[0].size, y2: s.at(-1).y + s[0].size }));
+  const out = [], seen = (l, q) => (p.parts || []).some(r => r.kind === 'picture' && l.x > r.x - 3 && l.x2 < r.x2 + 3 && l.y > r.y && l.y < r.y2 + 3);
+  for (const s of stack(lines.filter(l => l.w < p.width * 0.3 && !seen(l)), 1.9)) {
+    if (!ABOUT.test(textOf(s)) || /^(?:fig|tab)/i.test(s[0].text)) continue;
+    if (long.some(b => s[0].size < b.size * 0.97 && s.filter(l => l.y > b.y - 2 && l.y < b.y2 + 2).length > s.length / 2 && s.every(l => l.x2 < b.x - 2 || l.x > b.x2 + 2))) out.push(...s);
+  }
+  return out;
 }
 
 // Addresses and notes in small print at the foot of the first page, or down one side of it. Each is taken as a piece, before
