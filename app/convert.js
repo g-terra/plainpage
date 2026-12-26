@@ -606,7 +606,8 @@ export function convert(rawPages) {
       const col = wide ? { left: Math.min(...p.lines.map(n => n.x)), right: Math.max(...p.lines.map(n => n.x2)) } : { ...colOf(l) };
       const rowNext = n => { const o = same.filter(o => o.y > n.y + 1 && o.y - n.y < n.size * 2.2); return o.length > 0 && o[0].cells > 2; }; // the head of a table column is no heading
       // A wide row of a table can look like a line of text. It stands by itself, or it has cells.
-      const tab = TABCAP.test(l.text), rowLike = n => tab && (n.cells > 1 || !same.some(o => o !== n && isProse(o) && Math.abs(o.y - n.y) < n.size * 1.7) && same.some(o => o.cells > 1 && Math.abs(o.y - n.y) < n.size * 5.5));
+      const tab = TABCAP.test(l.text), cells = (n, d) => same.some(o => o.cells > 1 && (o.y - n.y) * d > 1 && (o.y - n.y) * d < n.size * 5.5) || (d > 0 ? l.y > n.y && l.y - n.y < n.size * 4 : cap.at(-1).y < n.y && n.y - cap.at(-1).y < n.size * 4);
+      const rowLike = n => tab && !same.some(o => o !== n && isProse(o) && o.cells < 2 && Math.abs(o.y - n.y) < n.size * 2.2) && cells(n, 1) && cells(n, -1);
       const lastCap = cap[cap.length - 1], stop = n => (isProse(n) && !rowLike(n)) || (n.full && !wide) || (n.cells === 1 && n.size > body * 0.95 && isHead(n, null) && !rowNext(n)) || used.has(n) || n.cap;
       let above = same.filter(n => n.y < l.y - 1).reverse().find(stop); const below = same.find(n => n.y > lastCap.y + 1 && stop(n));
       // The short last line of a paragraph belongs to the paragraph, not to the picture under it.
@@ -632,7 +633,9 @@ export function convert(rawPages) {
       }
       // The layout pass saw it somewhere else than this side of the caption.
       const claim = claims.get(l), q = claim?.q, mine = { x: col.left, x2: col.right, y: pick[0], y2: pick[1] };
-      if (q && (claim.side === 'beside' || shared(mine, q) < area(q) * 0.75)) {
+      // It must not reach over the running text.
+      const over = q && q.score < 0.7 && isTab && q.kind === 'picture' ? p.lines.filter(n => isProse(n) && n.cells < 2 && !cap.includes(n) && holds(q, n) && (n.y < pick[0] || n.y > pick[1] + 1) && Math.abs(n.size - body) < body * 0.05).length : 0;
+      if (q && over < 5 && (claim.side === 'beside' || shared(mine, q) < area(q) * 0.75)) {
         const inside = p.lines.filter(n => !used.has(n) && !cap.includes(n) && !n.cap && holds(q, n, body * 2)), rows = p.lines.filter(n => inside.includes(n) || (!used.has(n) && !cap.includes(n) && !n.cap && n.x >= q.x - body && n.x2 <= q.x2 + body && n.y > q.y && n.y - n.size < q.y2));
         rows.forEach(n => used.add(n)); cap.forEach(n => used.add(n));
         regions.push({ at: l, inside: rows.map(n => n.text).join('\n'), kind: isTab ? 'table' : 'figure', cap, crop: { page: p.no, x: Math.max(0, Math.min(q.x, ...rows.map(n => n.x)) - 3), x2: Math.min(p.width, Math.max(q.x2, ...rows.map(n => n.x2)) + 3),
@@ -656,9 +659,10 @@ export function convert(rawPages) {
     support(p, used, regions, { isProse, colOf });
     // The notes in small print under a table are part of it.
     for (const r of regions) if (r.kind === 'table' && r.crop?.page === p.no) {
-      const under = p.lines.filter(n => !used.has(n) && !n.cap && !n.ref && !n.refHead && n.size < body * 0.93 && n.y - n.size > r.crop.y2 - body && n.x > r.crop.x - 4 && n.x2 < r.crop.x2 + body * 2).sort((a, b) => a.y - b.y), run = [];
+      const under = p.lines.filter(n => !used.has(n) && !n.cap && !n.ref && !n.refHead && n.size < body * 0.97 && n.y - n.size > r.crop.y2 - body && n.x > r.crop.x - 4 && n.x2 < r.crop.x2 + body * 2).sort((a, b) => a.y - b.y), run = [];
       for (const n of under) { const q = run.at(-1); if (n.y - (q ? q.y : r.crop.y2) > (q ? q.size * 1.8 : body * 2.6) || q && n.size > q.size * 1.3) break; run.push(n); }
-      const foot = Math.max(...run.map(n => n.y)); if (!run.length || run.length > 14 || p.lines.some(n => !run.includes(n) && !used.has(n) && n.y < foot + 1 && n.y - n.size > r.crop.y2 - body && n.x < r.crop.x2 && n.x2 > r.crop.x)) continue;
+      const noted = run.length && (/^(?:\*|†|abbreviations?|notes?\b|source|data (?:are|is)|values? (?:are|is))/i.test(run[0].text) || run[0].marks.some(m => m.t === 'sup' && m.s === 0));
+      const foot = Math.max(...run.map(n => n.y)); if (!run.length || run[0].size > body * 0.93 && !noted || run.length > 14 || p.lines.some(n => !run.includes(n) && !used.has(n) && n.y < foot + 1 && n.y - n.size > r.crop.y2 - body && n.x < r.crop.x2 && n.x2 > r.crop.x)) continue;
       run.forEach(n => used.add(n)); r.crop.y2 = Math.max(r.crop.y2, ...run.map(n => n.low)) + 2; r.inside = [r.inside, ...run.map(n => n.text)].join('\n');
     }
     return { regions, lost };
