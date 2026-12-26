@@ -82,6 +82,8 @@ export function readFoot(p, lines, body, ABOUT, PLACE) {
     if (n > 220 || s.filter(l => l.cells > 2).length > s.length * 0.4) continue;
     out.push({ lines: s, place: place > 0 && n / place < 25 && !/\bcorrespond/i.test(t.slice(0, 60)) && !DATES.test(start) });
   }
+  // One address may name no university, like the others beside it.
+  for (const o of out) if (!o.place && raisedAt(o.lines[0]) && /^\s*\d/.test(o.lines[0].text) && !ABOUT.test(textOf(o.lines)) && out.some(q => q.place && raisedAt(q.lines[0]) && Math.abs(q.lines[0].size - o.lines[0].size) < 0.3 && Math.abs(q.lines[0].x - o.lines[0].x) < 3)) o.place = true;
   return out;
 }
 
