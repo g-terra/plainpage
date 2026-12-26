@@ -726,7 +726,7 @@ export function convert(rawPages, model = null) {
   // What the line model is sure of. `out` is no running text, wherever the rules would show it. `keep` is running text, also where they would fold it away.
   if (printed) {
     if (top0) printed.push(...top0.title, ...top0.who.flat(), ...top0.foot.flat());
-    judge(model, printed, pages, body); for (const l of printed) { l.out = 1 - l.sure > model.takeOut; l.keep = l.sure > model.bringBack; }
+    judge(model, printed, pages, body); for (const l of printed) { l.out = 1 - l.sure > model.takeOut && l.like !== 'math'; l.keep = l.sure > model.bringBack; }
   }
   markRefs(all, body);
   if (printed) for (const p of all) for (let i = 0; i < p.ordered.length; i++) { // an entry of the list that is no reference
@@ -1149,7 +1149,7 @@ export function convert(rawPages, model = null) {
     const before = new Set(used), { regions, lost } = regionsOf(p, used);
     // Text that a picture or a table took in. When it stands at the edge, the picture ends there.
     if (printed) for (const r of regions) if (r.kind !== 'math' && r.crop?.page === p.no) {
-      const inside = p.ordered.filter(l => used.has(l) && !before.has(l) && !l.cap && !r.cap.includes(l) && holds(r.crop, l)), text = inside.filter(l => l.keep), rest = inside.filter(l => !l.keep); if (!text.length || text.includes(r.at)) continue;
+      const table = r.kind === 'table' && (p.parts || []).filter(q => q.kind === 'table' && q.score >= 0.4 && Math.min(q.y2, r.crop.y2) - Math.max(q.y, r.crop.y) > 9 && Math.min(q.x2, r.crop.x2) - Math.max(q.x, r.crop.x) > 9), marked = l => table && table.some(q => l.y - l.size * 0.3 > q.y && l.y - l.size * 0.3 < q.y2 && l.x < q.x2 && l.x2 > q.x), inside = p.ordered.filter(l => used.has(l) && !before.has(l) && !l.cap && !r.cap.includes(l) && holds(r.crop, l)), text = inside.filter(l => l.keep && !marked(l)), rest = inside.filter(l => !text.includes(l)); if (!text.length || text.includes(r.at) || (table && !table.length && text.length > inside.length * 0.4)) continue;
       text.forEach(l => used.delete(l)); const top = text.filter(l => !rest.some(o => o.y < l.y + 1)), foot = text.filter(l => !rest.some(o => o.y > l.y - 1));
       const y = Math.max(r.crop.y, ...top.map(l => l.low + 1)), y2 = Math.min(r.crop.y2, ...foot.map(l => l.high - 1)); if (rest.length && y2 - y > body * 3) { r.crop.y = y; r.crop.y2 = y2; }
       r.inside = r.inside.split('\n').filter(t => !text.some(l => l.text === t)).join('\n');
