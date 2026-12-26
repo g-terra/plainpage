@@ -123,3 +123,44 @@ test('letters that the PDF draws as one come back from the name of the glyph', (
   mendLigatures(items, glyphs); assert.equal(items[0].str, 'This finding');
   const whole = [{ str: 'This finding' }]; mendLigatures(whole, glyphs); assert.equal(whole[0].str, 'This finding');
 });
+const fill = (n, y = 60) => run(y, n);
+const pic = (x, y, x2, y2, o = {}) => ({ x, y, x2, y2, image: true, ...o }), seen = (kind, x, y, x2, y2, score = 0.8) => ({ kind, x, y, x2, y2, score });
+test('small print in long tables does not pass for the size of the text', () => {
+  const rows = Array.from({ length: 80 }, (_, i) => [60 + i * 9, 72, L + ' ' + L, 6]), parts = [seen('table', 60, 40, 590, 800)];
+  const c = convert([sheet(fill(50)), sheet(rows, { parts }), sheet(rows, { parts }), sheet([...fill(20), [345, 72, 'What was found', 12, B], ...fill(20, 362)])]);
+  assert.ok(kinds(c, 'heading').includes('What was found')); assert.ok(paras(c).some(t => /^words that fill/.test(t)));
+});
+test('a table whose head stands on a coloured bar is not cut through the head', () => {
+  const rows = Array.from({ length: 12 }, (_, i) => [[330 + i * 14, 72, 'Group ' + i, 8], [330 + i * 14, 300, '1' + i, 8], [330 + i * 14, 450, '2' + i, 8]]).flat(), line = y => ({ x: 68, x2: 540, y, y2: y + 0.5 });
+  const c = convert([sheet(fill(50)), sheet([...fill(16), [290, 72, 'TABLE 1 The people who took part', 8, B], [312, 300, 'Before', 8], [312, 450, 'After', 8], ...rows, ...fill(15, 530)], { art: [line(309), line(320), line(500)] })]), t = c.blocks.find(b => b.type === 'table');
+  assert.ok(t.crop.y < 304 && t.crop.y > 290, String(t.crop.y)); assert.match(t.inside, /Before/);
+});
+test('a picture with two panels is taken whole when the layout pass saw only one', () => {
+  const c = convert([sheet(fill(50)), sheet([[320, 72, 'Fig. 1. Both of the panels of this picture are needed to read it.', 8], ...fill(30, 350)], { art: [pic(72, 60, 290, 300), pic(300, 60, 520, 300)], parts: [seen('picture', 72, 60, 290, 300, 0.7)] })]), f = c.blocks.filter(b => b.type === 'figure');
+  assert.equal(f.length, 1); assert.ok(f[0].crop.x < 73 && f[0].crop.x2 > 519);
+});
+test('two captions side by side each get the picture under them', () => {
+  const c = convert([sheet(two(60, 50)), sheet([[70, 50, 'Figure 1. The first of the two', 8], [70, 310, 'Figure 2. The other of the two', 8], [80, 310, 'pictures, with a longer title.', 8], ...two(320, 35)], { art: [pic(50, 90, 285, 290), pic(310, 90, 545, 290)] })]), f = c.blocks.filter(b => b.type === 'figure');
+  assert.equal(f.length, 2); assert.ok(f.find(b => /^Figure 1/.test(b.text)).crop.x2 < 300); assert.ok(f.find(b => /^Figure 2/.test(b.text)).crop.x > 295);
+});
+test('a figure that is only named at the start of a line takes no text away', () => {
+  const c = convert([sheet(fill(50)), sheet([...fill(10).slice(0, 9), [177, 72, 'and all of these can be found in the first part of our own thesis (see'], [190, 72, 'Figure 1.3) that was made for the course, and in the tables of that thesis too'], ...fill(30, 203)])]);
+  assert.equal(kinds(c, 'figure').length, 0); assert.ok(paras(c).some(t => /thesis \(see Figure 1\.3\) that was made/.test(t)));
+});
+test('a picture without a caption is shown and does not cut the sentence', () => {
+  const c = convert([sheet(fill(50)), sheet([...fill(20).slice(0, 19), [307, 72, L], ...fill(20, 540)], { art: [pic(100, 330, 480, 515)], parts: [seen('picture', 100, 330, 480, 515)] }), sheet(fill(50))]), f = c.blocks.filter(b => b.type === 'figure'), at = c.blocks.indexOf(f[0]);
+  assert.equal(f.length, 1); assert.equal(f[0].crop.page, 2); assert.match(c.blocks[at - 1].text, /ok words[^.]*\.$/);
+});
+test('the numbers of equations are no references', () => {
+  const refs = Array.from({ length: 6 }, (_, i) => [420 + i * 13, 72, `${i + 1}. Author ${i + 1}. A title of a study. Journal. 2020`]), said = [1, 2, 3, 4, 5, 6].map((n, i) => [60 + i * 13, 72, `One of the things that we know about groups was shown before (${n}).`]);
+  const c = convert([sheet([...said, [138, 72, 'The size of the group is given in Equation (2), and its age in Eqs. (3) and (4).'], ...fill(10, 160), [400, 72, 'References', 11, B], ...refs])]), cut = c.blocks.flatMap(b => (b.cites || []).map(m => b.text.slice(m.s - 14, m.e)));
+  assert.equal(cut.length, 6, cut.join('\n')); assert.ok(!cut.some(t => /Eq|and/.test(t)));
+});
+test('the steps of an algorithm stay together as lines of code', () => {
+  const steps = ['1: Input: all of the groups', '2: for each group do', '3: count the people', '4: end for', '5: return the count'].map((t, i) => [600 + i * 11, 72, t, 8]), c = convert([sheet([...fill(38), ...steps]), sheet(fill(50))]);
+  assert.match(c.blocks.find(b => b.type === 'code').text, /1: Input[\s\S]*5: return/); assert.ok(!kinds(c, 'note').some(t => /for each/.test(t)));
+});
+test('a link stored letter by letter is closed again', () => {
+  let x = 200; const letters = [...'https://a.org/b'].map(ch => { const i = { str: ' ' + ch, x, y: 60, w: 5, size: 10, bold: false, italic: false, mono: false, math: false }; x += 5; return i; }), p = sheet([[60, 72, 'The data are here'], ...fill(30, 73)]); p.items.push(...letters);
+  assert.match(convert([p, sheet(fill(50))]).blocks.map(b => b.text).join(' '), /https:\/\/a\.org\/b/);
+});

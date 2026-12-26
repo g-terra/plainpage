@@ -70,6 +70,13 @@ version number, at most once a day or when the reader taps "Check for updates". 
 43. A line "Graphical abstract" is the caption of the picture near it.
 44. A list of abbreviations under a table belongs to the table's notes, not to the text.
 45. Letters drawn as one (Th, fi, ffi) come back from the glyph's name in the PDF when the PDF's own text lost them. Nothing is guessed.
+46. The size of the text is measured outside tables and pictures. Small print in long tables does not count.
+47. No edge of a picture runs through a line of text. A label comes in whole. A sentence, a caption or a running title stays out.
+48. A picture with several panels is taken whole, also when the layout pass saw only one of them. Captions on a page share out the pictures together, so that each gets its own.
+49. A caption needs a picture or table. A line that only starts with "Figure 1.3)", or that has nothing but sentences next to it, stays text.
+50. A picture without a caption is shown where it stands, after the paragraph around it.
+51. "Equation (3)" names an equation, not a reference. The 2 in "cm2" is a power, not a note. The numbered steps of an algorithm are code.
+52. Digits that older Adobe fonts keep in a private range are read as digits.
 
 ## Layout pass
 A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article

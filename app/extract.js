@@ -61,7 +61,9 @@ export async function extractPage(page) {
   };
   const items = [];
   // Some PDFs store symbols with no readable code. Show a visible box, never drop them silently.
-  const readable = s => s.replace(/[\uE000-\uF8FF\u0000-\u0008\u000B-\u001F\uFFFD]/g, '▯');
+  // Adobe's older fonts keep some digits in a private range, always in the same places.
+  const digits = s => s.replace(/[\uF638-\uF641\uF643-\uF64C\uF730-\uF739]/g, c => { const n = c.charCodeAt(0); return n >= 0xF730 ? n - 0xF730 : n >= 0xF643 ? n - 0xF643 : n - 0xF638; }).replace(/\uF6DC/g, '1');
+  const readable = s => digits(s).replace(/[\uE000-\uF8FF\u0000-\u0008\u000B-\u001F\uFFFD]/g, '▯');
   // This italic font of maths has no digits. It keeps the Greek capitals in their places, but the PDF still calls them digits.
   const greek = (s, font) => /RMTMI$/.test(font) ? s.replace(/\d/g, d => 'ΓΔΘΛΞΠΣΥΦΨ'[d]) : s;
   for (const it of content.items) {
