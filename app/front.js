@@ -84,13 +84,15 @@ export function readFoot(p, lines, body, ABOUT, PLACE) {
   // A licence in the foot of the page can be as large as the text.
   const DAYS = /^(?:(?:received|revised|accepted|published):?\s*|\p{Lu}\p{L}+ \d{1,2}, \d{4}\s*)+$/iu;
   const large = stack(lines.filter(l => l.size >= body * 0.945 && l.size < body * 1.06 && l.y > p.height * 0.86), 1.7, 0.08).filter(s => DAYS.test(textOf(s)) || /^\W*(?:©|copyright|\p{L}{1,3}is (?:article|work|is an open))/iu.test(textOf(s)) && /licen[sc]e|open[- ]access|rights reserved/i.test(textOf(s)));
-  for (const s of [...stack(lines.filter(l => l.size < body * 0.945 && l.y > p.height * 0.25), 1.7, 0.08), ...large]) {
+  // "*Correspondence: …" and right under it "1 Department of …": two pieces.
+  const parted = s => { const i = ABOUT.test(s[0].text) ? s.findIndex((l, i) => i && raisedAt(l) && /^\s*1\s?\p{Lu}/u.test(l.text)) : -1; return i > 0 ? [s.slice(0, i), s.slice(i)] : [s]; };
+  for (const s of [...stack(lines.filter(l => l.size < body * 0.945 && l.y > p.height * 0.25), 1.7, 0.08).flatMap(parted), ...large]) {
     const t = textOf(s), legal = LEGAL.test(t), start = s[0].text.replace(/^[\s*†‡§¶#✉▯\d,a-e]{0,4}(?=\s|\p{Lu}|$)/u, ''), n = words(s), top = s[0].y;
     if (n < 3 && !/^corresponding authors?:?$/i.test(t) || /^(?:fig|tab|scheme|chart|abstract|keywords?|references?)/i.test(t) || /^\s*\[?\(?1[\].)]/.test(t) && n > 60 || STOP.test(t)) continue;
     const place = (t.match(new RegExp(PLACE, 'gi')) || []).length, marked = raisedAt(s[0]) || /^[*†‡§¶#✉]/.test(s[0].text), about = ABOUT.test(t) || DAYS.test(t);
     if (!(place && (n / place < 30 || marked) || about && (n < 90 || legal || DATES.test(start)) || marked && top > p.height * 0.6 && n < 60)) continue;
     if (n > (legal ? 400 : 220) || s.filter(l => l.cells > 2).length > s.length * 0.4) continue;
-    out.push({ lines: s, place: place > 0 && !legal && n / place < 25 && !/\bcorrespond|\bto cite\b|\bcite this\b|\bet al\b/i.test(t.slice(0, 90)) && !DATES.test(start) });
+    out.push({ lines: s, place: place > 0 && !legal && n / place < 25 && !/^\W*CONTACT\b/.test(t) && !/\bcorrespond|\bto cite\b|\bcite this\b|\bet al\b/i.test(t.slice(0, 90)) && !DATES.test(start) });
   }
   // One address may name no university, like the others beside it.
   for (const o of out) if (!o.place && raisedAt(o.lines[0]) && /^\s*\d/.test(o.lines[0].text) && !ABOUT.test(textOf(o.lines)) && out.some(q => q.place && raisedAt(q.lines[0]) && Math.abs(q.lines[0].size - o.lines[0].size) < 0.3 && Math.abs(q.lines[0].x - o.lines[0].x) < 3)) o.place = true;
