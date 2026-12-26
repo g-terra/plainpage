@@ -164,3 +164,31 @@ test('a link stored letter by letter is closed again', () => {
   let x = 200; const letters = [...'https://a.org/b'].map(ch => { const i = { str: ' ' + ch, x, y: 60, w: 5, size: 10, bold: false, italic: false, mono: false, math: false }; x += 5; return i; }), p = sheet([[60, 72, 'The data are here'], ...fill(30, 73)]); p.items.push(...letters);
   assert.match(convert([p, sheet(fill(50))]).blocks.map(b => b.text).join(' '), /https:\/\/a\.org\/b/);
 });
+const cells = (y, n, name = 'Group ', step = 14) => Array.from({ length: n }, (_, i) => [[y + i * step, 72, name + i, 8], [y + i * step, 300, '1' + i, 8], [y + i * step, 450, '2' + i, 8]]).flat(), tables = c => c.blocks.filter(b => b.type === 'table');
+test('the head of a table that shares its height with a caption at its side goes into the table', () => {
+  const rows = cells(94, 8).map(r => [r[0], r[1] === 72 ? 200 : r[1] === 300 ? 350 : 470, r[2], r[3]]), side = ['Table 1. The people', 'who took part in it', 'in the two years.'].map((t, i) => [62 + i * 11, 50, t, 8]);
+  const c = convert([sheet(fill(50)), sheet([...side, [64, 200, 'Name', 8, B], [64, 350, 'Before', 8, B], [64, 470, 'After', 8, B], ...rows, ...fill(35, 240)], { parts: [seen('table', 196, 54, 524, 198)], art: [{ x: 196, x2: 524, y: 78, y2: 78.5 }, { x: 196, x2: 524, y: 198, y2: 198.5 }] }), sheet(fill(50))]), t = tables(c)[0];
+  assert.match(t.inside, /Before/); assert.ok(t.crop.y < 58, String(t.crop.y)); assert.doesNotMatch(t.inside, /words that fill/);
+});
+test('the last line of a table that the layout pass saw goes into it, the text under it does not', () => {
+  const page = sheet([...fill(10), [215, 72, 'Table 1. The people who took part', 8, B], ...cells(235, 6), [336, 72, 'Of the people in Rome', 10], [348, 72, 'most came twice', 10], ...fill(25, 385)], { parts: [seen('table', 68, 222, 524, 352, 0.45)], art: [224, 312].map(y => ({ x: 70, x2: 520, y, y2: y + 0.5 })) });
+  const t = tables(convert([page, sheet(fill(50))]))[0]; assert.match(t.inside, /came twice/); assert.ok(t.crop.y2 > 348 && t.crop.y2 < 376, String(t.crop.y2)); assert.doesNotMatch(t.inside, /words that fill/);
+});
+test('a table that goes on over the page stays in one place, with its caption on the first part', () => {
+  const box = (y, y2) => ({ x: 68, x2: 524, y, y2 }), last = [[60, 72, 'Table 2 continued from previous page', 8], ...cells(80, 8, 'Late '), [205, 72, 'Table 2. The people who took part', 8, B], ...fill(30, 240)];
+  const c = convert([sheet(fill(50)), sheet([...fill(20), ...cells(340, 28, 'Early '), [738, 72, 'Table 2 continues on next page', 8]], { art: [box(326, 745)] }), sheet(last, { art: [box(48, 192)] }), sheet(fill(50))]), t = tables(c);
+  assert.equal(t.length, 2, JSON.stringify(t.map(b => b.crop))); assert.match(t[0].text, /^Table 2\. The people/); assert.match(t[0].inside, /Early 0/); assert.match(t[1].inside, /Late 0/); assert.equal(c.blocks.indexOf(t[1]) - c.blocks.indexOf(t[0]), 1);
+});
+test('a page with nothing but the rows of a table is not read as text', () => {
+  const rows = n => cells(80, 45, `Part ${n} `, 15), c = convert([sheet(fill(50)), sheet([[60, 72, 'Table 1. The people who took part', 8, B], ...rows(1)]), sheet(rows(2)), sheet(rows(3)), sheet(fill(50))]);
+  assert.ok(!c.blocks.some(b => !b.crop && /Part [23]/.test(b.text))); assert.deepEqual(tables(c).map(b => b.crop.page), [2, 3, 4]);
+});
+test('a caption with a web address at the foot of a page is no running foot', () => {
+  const c = convert([sheet(fill(50)), sheet([...fill(20), [762, 72, 'Figure 1. The map of the towns (made with mapchart.net).', 8]], { art: [pic(72, 340, 520, 780)] }), sheet(fill(50))]);
+  assert.match(kinds(c, 'figure')[0], /^Figure 1\. The map/);
+});
+test('the volume of the journal goes away, and the contact stands in the notes', () => {
+  const c = convert([sheet([[50, 72, 'The Lancet Regional Health - Americas 2025;46: 101109', 7], [80, 72, 'How tutors teach in small groups', 16], [104, 72, 'Ann Baker and Carl Dean', 11], [120, 72, 'Department of Letters, University of Rome, Italy', 8], [150, 72, 'Abstract', 11, B], ...run(166, 40),
+    [740, 72, 'CONTACT Ann Baker ann@uni.example Department of Letters, University of Rome, Italy', 7]]), sheet(fill(50))]);
+  assert.ok(!c.blocks.some(b => /101109/.test(b.text))); assert.ok(c.stats.removed.some(r => /101109/.test(r.text))); assert.ok(kinds(c, 'note').some(t => /^CONTACT/.test(t))); assert.ok(!paras(c).some(t => /CONTACT/.test(t)));
+});
