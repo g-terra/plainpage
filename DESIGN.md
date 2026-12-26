@@ -40,6 +40,24 @@ version number, at most once a day or when the reader taps "Check for updates". 
 16. A page whose text mostly runs up or down holds a table printed sideways. It is read turned, and its picture is shown turned.
 17. Text and pictures that the author cropped away (outside a form's edge or a clipping path) are not on the page, so they are not read.
 18. Lists of references may set in the first line or the later ones, and may go on after a publisher's note.
+19. References are found without a heading when `[1] [2] ...` counts up, and when entries are numbered "1 Name" without a full stop.
+    "(12, 13)" is a citation only when nearly all such brackets name references, in order. `[1-40]` can be part of a name.
+20. Notes set in the margin of the first pages are footnotes, not part of the sentences beside them.
+21. An article where few pages look two-column is read as one column.
+
+## Layout pass
+A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article
+is added. It marks where tables, pictures, equations, captions and notes seem to be. The rules decide; the marks only support them.
+
+- The marks never supply words. All words come from the PDF.
+- A mark can be wrong. It counts only when the page agrees: a table or picture without a caption also needs drawn lines and
+  several loose pieces of text, and no mark may take in prose or a list of references.
+- Marks join table cells and picture labels to their picture, find tables that go on without a caption, and join the pieces of an equation.
+- Marks are saved with the article (`data.layout`), so a later change to the rules does not need the pass again.
+- If the model cannot run or takes too long, the rules work alone, as before.
+- Why the small one: in a browser with one thread, PP-DocLayoutV4 (37 MB) took about 5.5 s a page and this one (5 MB) 0.1 to 0.2 s, on
+  the same computer. On 20 articles the converted text came out nearly the same. It needs WebAssembly SIMD (Chrome 91 or newer).
+- The tablet check (`python3 tools/check-server.py`, port 5181) shows whether it runs on a tablet, and how fast.
 
 ## Reading
 - One section at a time, in pages, not scrolling (scrolling smears on e-ink).

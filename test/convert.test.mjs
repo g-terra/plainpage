@@ -176,3 +176,72 @@ test('a reference list goes on after a publisher\'s note in the middle of it', (
   const c = convert([sheet([...Array.from({ length: 28 }, (_, i) => [80 + i * 13, 72, i === 5 ? 'norms change over time (Adams, 2010; Dixon, 2010) ' + long.slice(0, 30) : long]), [480, 72, 'References', 12, B], ref(500, 'Adams'), ref(512, 'Baker'), [540, 72, 'Publisher\'s note', 12, B], [560, 72, long], [573, 72, 'and nothing more.'], ref(610, 'Clark'), ref(622, 'Dixon')])]);
   assert.deepEqual(c.refs.map(r => r.text.slice(0, 5)), ['Adams', 'Baker', 'Clark', 'Dixon']); assert.equal(c.blocks.find(b => b.cites).cites[0].ids.length, 2); assert.match(c.blocks.at(-1).text, /nothing more/);
 });
+
+// Faults found in ten more articles.
+const refsOf = (style, n = 8, y = 480) => [[y, 72, 'References', 12, B], ...Array.from({ length: n }, (_, i) => [y + 20 + i * 12, 72, style(i + 1) + 'Author ' + 'ABCDEFGHIJKLMN'[i] + '. A title of a study. Journal, 2020.', 8])];
+const folds = c => c.blocks.filter(b => b.cites && b.type === 'para').flatMap(b => b.cites.map(x => b.text.slice(x.s, x.e)));
+const prose = (at, n = 26) => Array.from({ length: n }, (_, i) => [80 + i * 13, 72, at[i] || long]);
+test('raised numbers fold when the list numbers its entries without a full stop', () => {
+  const c = convert([sheet([...prose({ 3: [long.slice(0, 40), ['1', 1], ' and more words'], 5: [long.slice(0, 40), ['2–4', 1], ' and more words'], 7: [long.slice(0, 40), ['6 7', 1], ' and more words'] }), ...refsOf(n => n + ' ')])]);
+  assert.equal(c.refs.length, 8); assert.deepEqual(folds(c), ['1', '2–4', '6 7']); assert.equal(c.blocks.find(b => b.cites).cites[2].ids.length, 2);
+});
+test('a list of references that no heading announces is found', () => {
+  const c = convert([sheet([...prose({ 3: 'as was shown before [1,2] ' + long.slice(26) }), ...refsOf(n => `[${n}] `, 9).slice(1)])]);
+  assert.equal(c.refs.length, 9); assert.deepEqual(folds(c), ['[1,2]']); assert.ok(c.sections.some(s => s.title === 'References'));
+});
+test('a short numbered list in brackets is not taken for references', () => {
+  const c = convert([sheet([...prose({}), ...Array.from({ length: 9 }, (_, i) => [500 + i * 13, 72, `[${i + 1}] put the thing in its place`])])]); assert.equal(c.refs.length, 0);
+});
+test('numbers in round brackets fold only when they are the way the article cites', () => {
+  const cite = { 2: 'it was shown (1, 2) ' + long.slice(20), 4: 'and again (3–5) ' + long.slice(16), 6: 'and then (6) ' + long.slice(13), 8: 'and last (7, 8) ' + long.slice(16) };
+  assert.deepEqual(folds(convert([sheet([...prose(cite), ...refsOf(n => n + '. ')])])), ['(1, 2)', '(3–5)', '(6)', '(7, 8)']);
+  assert.deepEqual(folds(convert([sheet([...prose({ 2: 'we asked (1) who and (2) why ' + long.slice(29) }), ...refsOf(n => n + '. ')])])), []);
+});
+test('"Amyloid [1-40]" is a name, not forty citations', () => {
+  const say = [1, 2, 3, 4].map(n => [2 + n * 2, `as shown [${n}] ` + long.slice(13)]), later = [...Array(9)].map((_, i) => [12 + i, `as shown [${i + 5}] ` + long.slice(13)]);
+  const c = convert([sheet([...prose({ ...Object.fromEntries(say), 11: 'the peptide amyloid [1-12] was ' + long.slice(31), ...Object.fromEntries(later) }), ...refsOf(n => `[${n}] `, 13)])]);
+  assert.equal(folds(c).length, 13); assert.ok(!folds(c).includes('[1-12]')); assert.match(bodyOf(c), /amyloid \[1-12\] was/);
+});
+test('the numbers after the authors\' names are not citations', () => {
+  const c = convert([sheet([[60, 72, 'A study of tutors', 18], [90, 72, ['Ann Lee', ['1', 1], ', Bo Ray', ['2', 1], ' and Cy Fox', ['3', 1]]], ...prose({ 3: [long.slice(0, 40), ['1', 1], ' and more words'], 5: [long.slice(0, 40), ['4', 1], ' and more words'], 7: [long.slice(0, 40), ['5', 1], ' and more words'] }).map(r => [r[0] + 40, ...r.slice(1)]), ...refsOf(n => n + '. ', 8, 520)])]);
+  assert.equal(c.blocks.find(b => /Ann Lee/.test(b.text)).cites, undefined); assert.deepEqual(folds(c), ['1', '4', '5']);
+});
+test('"(BIC; Raftery, 1996)" keeps its first word', () => {
+  const c = convert([sheet([...prose({ 3: 'we used this one (BIC; Raftery, 1996) ' + long.slice(38) }), [480, 72, 'References', 12, B], [500, 72, 'Raftery, A. (1996). A title. Journal 1, 1–2.', 8], [512, 72, 'Smith, B. (2001). A title. Journal 1, 1–2.', 8]])]);
+  assert.deepEqual(folds(c), ['Raftery, 1996']);
+});
+test('two columns of references whose numbers hang in the margin stay apart', () => {
+  const ref = (n, x, y) => [[y, x, `[${n}]`, 8], [y, x + 30, 'Some A, Other B. A title that runs on here', 8], [y + 10, x + 30, 'and ends. Journal, 2020.', 8]], list = x => n0 => Array.from({ length: 20 }, (_, i) => ref(n0 + i, x, 100 + i * 24)).flat();
+  const c = convert([plain, plain, sheet([[80, 50, 'References', 12, B], ...list(50)(1), ...list(306)(21)])]);
+  assert.equal(c.refs.length, 40); assert.ok(c.refs.every((r, i) => r.key === String(i + 1) && !/\[\d+\].*\[/.test(r.text)));
+});
+test('notes in the left margin of the first page do not cut into the sentences beside them', () => {
+  const side = ['Citation: Lee, A. A title', 'of a study. Journal 2024.', 'Received: 1 May 2024', 'Accepted: 2 June 2024', 'Copyright: the authors.', 'Licensee: a publisher.'].map((t, i) => [101 + i * 13, 20, t, 7]);
+  const text = 'words that fill this line from its start to the right hand edge', c = convert([sheet([...Array.from({ length: 40 }, (_, i) => [100 + i * 13, 170, text]), ...side])]);
+  assert.doesNotMatch(bodyOf(c), /Citation|Received/); assert.match(c.blocks.filter(b => b.type === 'note').map(b => b.text).join(' '), /Citation: Lee, A\. A title of a study.*Accepted/);
+});
+test('the name of the journal is not the title', () => {
+  assert.equal(convert([sheet([[60, 72, 'HELIYON', 24], [110, 72, 'What tutors do all day long', 16], ...prose({}).map(r => [r[0] + 80, ...r.slice(1)])])]).title, 'What tutors do all day long');
+});
+test('a caption set in two columns is read to its end', () => {
+  const c = convert([{ ...sheet([[340, 50, 'Fig. 1 The trial as it went. AB first thing,', 8], [350, 50, 'CD second thing, EF', 8], [340, 310, 'third thing, GH fourth thing', 8], [350, 310, 'and the last of them', 8], ...two(400, 25)]), art: [{ x: 60, x2: 540, y: 60, y2: 320, image: true }] }, plain]);
+  assert.match(c.blocks.find(b => b.type === 'figure').text, /EF third thing, GH fourth thing and the last of them$/); assert.doesNotMatch(bodyOf(c), /third thing/);
+});
+
+// The layout pass: marks that say where things are. They may help, never lose text, and may be wrong.
+const cells = (y, n, x = [72, 220, 400]) => Array.from({ length: n }, (_, i) => x.map((at, k) => [y + i * 12, at, `cell ${i}${'abc'[k]}`, 8])).flat(), rules = [{ x: 70, x2: 480, y: 88, y2: 88 }, { x: 70, x2: 480, y: 226, y2: 226 }];
+const table = { kind: 'table', score: 0.8, x: 70, y: 86, x2: 480, y2: 228 }, below = Array.from({ length: 30 }, (_, i) => [260 + i * 13, 72, long]);
+test('a table that goes on without a caption becomes a picture, and nothing is lost', () => {
+  const page = { ...sheet([...cells(100, 10), ...below]), art: rules }, marked = [{ ...page, parts: [table] }], c = convert(marked);
+  assert.deepEqual(kinds(convert([page])), []); assert.deepEqual(kinds(c), ['table']); assert.doesNotMatch(bodyOf(c), /cell/); assert.deepEqual(lost(marked, c), {});
+});
+test('a wrong mark over prose, or over a list with no drawn lines, changes nothing', () => {
+  const text = [sheet([...cells(100, 10), ...below])], drawn = [{ ...sheet(below), art: rules }];
+  assert.deepEqual(convert([{ ...text[0], parts: [table] }]).blocks, convert(text).blocks);
+  assert.deepEqual(convert([{ ...drawn[0], parts: [{ ...table, y: 240, y2: 660 }] }]).blocks, convert(drawn).blocks);
+});
+test('the pieces of a fraction become one picture with its number', () => {
+  const eq = [[300, 200, 'a + b', 10], [310, 150, 'x =', 10], [310, 440, '(1)', 10], [320, 205, 'c d', 10]], page = sheet([...prose({}, 15), ...eq, ...prose({}, 20).map(r => [r[0] + 270, ...r.slice(1)])]);
+  const marked = [{ ...page, parts: [{ kind: 'formula', score: 0.8, x: 145, y: 290, x2: 245, y2: 324 }] }], c = convert(marked), m = c.blocks.filter(b => b.type === 'math');
+  assert.equal(m.length, 1); assert.match(m[0].text, /\(1\)/); assert.ok(m[0].crop.y <= 290 && m[0].crop.y2 >= 323); assert.deepEqual(lost(marked, c), {});
+});

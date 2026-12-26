@@ -43,3 +43,5 @@ wrong: choose "Both" or "Original PDF" in the menu to check. The library lives i
 
 [PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0, `app/pdf4/`), and the typefaces Atkinson Hyperlegible, Lexend and
 OpenDyslexic (licences in `app/fonts/`).
+[ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT) and the layout model
+[PP-DocLayout-S](https://huggingface.co/PaddlePaddle/PP-DocLayout-S) (Apache 2.0), both in `app/layout/`.
