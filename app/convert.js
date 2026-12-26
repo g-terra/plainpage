@@ -1,7 +1,7 @@
 // Rebuild reading order, paragraphs, headings and pictures from positioned text.
 // Pure function: pages -> { title, blocks, sections, refs }. No DOM, so it can be tested in Node.
 
-import { readFront, readFoot, readSide } from './front.js';
+import { areNames, readNames, readFront, readFoot, readSide } from './front.js';
 import { isRefHead, markRefs, numberColumns } from './refs.js';
 
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
@@ -18,7 +18,7 @@ const BOX = /^(?:highlights|key ?points|glossary|key ?messages?|graphical abstra
 const ROMAN = /^[ivxl]+$/i;
 // Publisher badges and site names printed around the title.
 const BADGE = /^((?:a1{6,}\s*)+|(?:doi:?\s*)?10\.\d{4,5}\/\S+|open( access)?|check for updates|(www\.)[\w.-]+(\/\S*)?)$/i;
-const PLACE = /\b(universi\w+|department|departamento|school|faculty|institut\w*|laborator\w+|college|hospital|cent(?:re|er)|academy)\b/i, PLACES = new RegExp(PLACE, 'gi');
+const PLACE = /(?<![A-Za-z])(universi\w+|department|departamento|school|faculty|institut\w*|laborator\w+|college|hospital|cent(?:re|er)|academy)\b/i, PLACES = new RegExp(PLACE, 'gi');
 
 // Headings printed with wide letters: "R E F E R E N C E S".
 const unspaced = t => (t.match(/(^|\s)\S(?=\s|$)/g) || []).length > t.split(/\s+/).length * 0.6 ? t.replace(/\s/g, '') : t;
@@ -55,6 +55,14 @@ function lineNumbers(pages) {
 
 // The first letter of an article can be as tall as two or three lines, and a square before a heading taller than the heading.
 // Both would pull the lines beside them together. The letter goes back in front of its word, the sign down to its line.
+// "Abstract" can stand in the white to the left of the abstract itself. It is read before it.
+function takeSideHead(p) {
+  const head = p.items.find(i => /^\s*abstract:?\s*$/i.test(i.str) && i.x + i.w < p.width * 0.4); if (!head) return p;
+  const beside = p.items.filter(o => o.str.trim().length > 20 && o.x > head.x + head.w + 2 && o.y > head.y - head.size * 0.8 && o.y < head.y + head.size * 4 && o.x - head.x - head.w < head.size * 4);
+  const under = p.items.some(o => o.str.trim() && o.y > head.y + 2 && o.y < head.y + head.size * 3 && o.x < head.x + head.w), n = beside.sort((a, b) => a.y - b.y)[0];
+  if (under || beside.length < 3 || p.items.some(o => o !== head && o.str.trim() && o.y < n.y - 2 && o.y > n.y - n.size * 1.6)) return p;
+  return { ...p, items: p.items.map(i => i === head ? { ...i, y: n.y - n.size * 1.5 } : i) };
+}
 function takeCaps(p, body) {
   const big = p.items.filter(i => i.size > body * 1.9 && i.str.trim().length === 1); if (!big.length || big.length > 6) return p;
   let items = p.items;
@@ -113,7 +121,7 @@ function takeAside(p, body) {
     const near = all.filter(o => o !== c && !beside.includes(o) && Math.abs(o.size - c.size) < 0.3 && (beside[0].x > c.x) === (beside[0].x > o.x)), rows = c.bits.filter(b => near.some(o => o.bits.some(q => Math.abs(q.y - b.y) < 1.5)));
     if (rows.length > 1 && rows.length > c.bits.length * 0.5) return false;
     return !inner && (c.size < body * 0.93 || ABOUT.test(c.text) || c.x < p.width * 0.12 && c.x2 < p.width * 0.36 || c.x > p.width * 0.66);
-  }).flatMap(c => c.bits.flatMap(b => b.items));
+  }).flatMap(c => c.bits.flatMap(b => b.items)).flatMap((i, _, took) => [i, ...p.items.filter(o => !took.includes(o) && o.size < i.size * 0.85 && /^\s*[\d*†‡§¶#,]{1,5}\s*$/.test(o.str) && o.y < i.y && o.y > i.y - i.size && (Math.abs(o.x + o.w - i.x) < i.size * 0.6 || Math.abs(i.x + i.w - o.x) < i.size * 0.3))]).filter((i, n, all) => all.indexOf(i) === n);
 }
 
 // Find a vertical white strip near the middle that most rows respect.
@@ -190,7 +198,7 @@ function makeLines(page, gutter, body, pageNo, split) {
       const p = cur[cur.length - 1];
       if (p) {
         const end = p.x + p.w, gap = it.x - end;
-        if (split && gap > row.size * (Math.abs(p.size - it.size) > Math.max(p.size, it.size) * 0.1 && /\p{L}{2}/u.test(it.str) && /\p{L}{2}/u.test(p.str) ? 0.9 : 2.5)) flush();
+        if (split && gap > row.size * (Math.min(p.size, it.size) < Math.max(p.size, it.size) * 0.6 && /\p{L}{2}/u.test(it.str) && /\p{L}{2}/u.test(p.str) ? 0.2 : Math.abs(p.size - it.size) > Math.max(p.size, it.size) * 0.1 && /\p{L}{2}/u.test(it.str) && /\p{L}{2}/u.test(p.str) ? 0.9 : 2.5)) flush();
         else if (zones.length && gap > row.size * 0.9 && zone(p) !== zone(it)) flush();
         else if (at.some(g => end <= g + 4 && it.x >= g - 4) && gap > row.size * (strips ? 0.3 : 0.6) && (gap > row.size || gap > word * 1.3)) flush();
       }
@@ -330,7 +338,7 @@ function orderLines(p) {
 
 export function convert(rawPages) {
   const body = bodySize(rawPages), chars = rawPages.reduce((s, p) => s + p.items.reduce((a, i) => a + i.str.length, 0), 0);
-  rawPages = rawPages.map(p => takeCaps(p, body));
+  rawPages = rawPages.map((p, n) => takeCaps(n ? p : takeSideHead(p), body));
   const counted = lineNumbers(rawPages); if (counted) rawPages = rawPages.map((p, n) => ({ ...p, items: p.items.filter(i => !counted[n].includes(i)) }));
   // "ARTICLE INFO" and "ABSTRACT" side by side are the heads of two boxes.
   const info = rawPages[0]?.items.find(i => /^A\s*R\s*T\s*I\s*C\s*L\s*E\s*(?:I\s*N\s*F\s*O.*)?$/.test(i.str.trim())), heads = info ? rawPages[0].items.filter(i => Math.abs(i.y - info.y) < 2 && i.x < rawPages[0].width * 0.3) : [];
@@ -338,6 +346,7 @@ export function convert(rawPages) {
   const margins = []; rawPages.forEach((p, n) => margins.push(takeMargin(p, n + 1, body, n === 1 && margins[0].length ? 2 : 5)));
   if (heads.length) margins[0] = [...margins[0], ...heads];
   if (rawPages[0]) margins[0] = [...margins[0], ...takeAside({ ...rawPages[0], items: rawPages[0].items.filter(i => !margins[0].includes(i)) }, body)];
+  const beside = rawPages[0] ? readNames(rawPages[0], makeLines({ ...rawPages[0], items: margins[0] }, null, body, 1, true), ABOUT, PLACE) : { homes: [] };
   rawPages = rawPages.map((p, n) => margins[n].length ? { ...p, items: p.items.filter(i => !margins[n].includes(i)) } : p);
   // A page can look like one column because a wide table or picture fills it. Look again if other pages have two.
   // In a long article where hardly any page has two, the ones that seem to are wide tables.
@@ -363,6 +372,10 @@ export function convert(rawPages) {
   const found = first.filter(Boolean), usual = found.length >= Math.max(2, rawPages.length * 0.25) ? median(found) : null;
   // Title, authors and addresses are read by themselves.
   const p0 = rawPages[0], top0 = p0 && readFront(p0, makeLines(p0, null, body, 1, true), body, ABOUT);
+  if (top0) {
+    const listed = top0.who.some(s => areNames(s) && !PLACE.test(s.map(l => l.text).join(' '))), more = [...(beside.who && !listed ? [beside.who] : []), ...(top0.who.some(s => PLACE.test(s.map(l => l.text).join(' '))) ? [] : beside.homes)];
+    const theirs = new Set(more.flat().flatMap(l => l.items)); margins[0] = margins[0].filter(i => !theirs.has(i)); top0.who.push(...more);
+  }
   // Raised numbers after a name can stand apart from it, behind a little picture. Put them back in their line.
   if (top0) for (const s of [...top0.who, ...(top0.side.length ? [top0.side] : [])]) for (const m of [...s]) {
     if (/\p{L}{2}/u.test(m.text) || m.text.length > 9) continue;
