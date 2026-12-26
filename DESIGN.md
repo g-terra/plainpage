@@ -93,6 +93,10 @@ version number, at most once a day or when the reader taps "Check for updates". 
 64. "Figure 4.7(c) shows" and "Fig. 4.3.7 and Fig. 4.3.8" at the start of a line are sentences: the full stop belongs to the number.
 65. Entries can be named by letters, "[AFW95]". Each label opens an entry, and "[AFW95, KLM89]" or "[AFW95, Theorem 1.3]" folds.
 66. Physics journals can print the list with small raised numbers and no heading. It is found like a list "[1]" without a heading.
+67. The line model does not take entries out of a list of more than nine with numbers or labels, when most of them have a year.
+68. Contents, lists of figures and lists of tables in a book are left out whole, also entries of many lines: at least three lines of a page end at the same edge with dots and a page number. The Contents menu replaces them.
+69. "BIBLIOGRAPHY" at the top of each page of a long list is a running title. The first one stays as the heading.
+70. A footnote can go on at the foot of the next page without a number, or after "Footnote 2 (continued)". A numbered footnote is read whole, even when the line model is sure of only some of its lines.
 
 ## Layout pass
 A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article

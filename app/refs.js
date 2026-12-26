@@ -6,7 +6,7 @@ export const isRefHead = t => HEAD.test(t.replace(/\s/g, '')); // also "R E F E 
 const YEAR = /(?:19|20)\d{2}/, NAMED = /^\p{Lu}[\p{L}'’-]+,?\s.*\b(?:19|20)\d{2}/u;
 // Links that some journals print under each entry.
 const SOURCE = /^(?:(?:publisher |free )?full text|pubmed(?: abstract)?|reference source|google scholar|cross ?ref)\b/i;
-const STYLES = [/^\[(\d{1,3})\]\s*\S/, /^\((\d{1,3})\)\s*\S/, /^(\d{1,3}) ?\.(?!\d)\s*\S/, /^(\d{1,3})\.0{1,2}\s+\S/, /^(\d{1,3})\)\s*\S/, /^(\d{1,3})\s+[\p{L}“"‘'(]/u, /^(\d{1,3})(?=\p{L})/u];
+const STYLES = [/^\[(\d{1,4})\]\s*\S/, /^\((\d{1,4})\)\s*\S/, /^(\d{1,3}) ?\.(?!\d)\s*\S/, /^(\d{1,3})\.0{1,2}\s+\S/, /^(\d{1,3})\)\s*\S/, /^(\d{1,3})\s+[\p{L}“"‘'(]/u, /^(\d{1,3})(?=\p{L})/u];
 
 // The longest run of lines numbered from `from` on. A number may be missing here and there, when a line was misread.
 function countUp(lines, re, from) {

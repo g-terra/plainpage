@@ -229,6 +229,29 @@ test('a list with small raised numbers and no heading is found', () => {
   const c = convert([sheet([...prose({}), ...Array.from({ length: 9 }, (_, i) => [500 + i * 12, 72, [[String(i + 1), 1], `A. ${'ABCDEFGHI'[i]}lm and B. Other, Phys. Rev. B 62, 4927 (2000).`], 8])])]);
   assert.equal(c.refs.length, 9); assert.doesNotMatch(bodyOf(c), /Phys\. Rev/);
 });
+test('a printed list of figures goes, with entries of many lines, and the text after it stays', () => {
+  const dots = (t, n, w) => [t + ' ' + '. '.repeat(Math.round((w - t.length - 4) / 2)) + n, 72], row = (y, [t, x]) => [y, x, [[t, 0, { w: 400 }]], 10];
+  const list = [[80, 72, 'List of Figures', 14, B], row(110, dots('1.1 The width of the band', 12, 80)), [130, 72, '1.2 The height of the band, shown for each of the', 10], [143, 90, 'four panels: (a) before the change and (b) after it, with', 10], row(156, dots('the scale on the left', 14, 80)), row(176, dots('2.1 The last of them', 20, 80))];
+  const c = convert([plain, sheet(list), sheet([...prose({ 0: 'Here the first chapter starts with a sentence of its own' })])]), text = c.blocks.map(b => b.text).join(' ');
+  assert.doesNotMatch(text, /List of Figures|of the band|four panels|the scale/); assert.match(text, /Here the first chapter/); assert.equal(c.stats.removed.filter(r => r.toc).length, 6);
+});
+test('a line of dots between two parts of a page is no printed list', () => {
+  const rule = y => [y, 72, '. '.repeat(40), 9], c = convert([plain, sheet([...prose({}, 10), rule(215), [235, 72, 'Received in March and accepted in May', 9], rule(250), ...prose({}, 20).map(r => [r[0] + 200, ...r.slice(1)]), rule(560)])]);
+  assert.match(c.blocks.map(b => b.text).join(' '), /Received in March/);
+});
+test('a running title "BIBLIOGRAPHY" does not cut the list on each page', () => {
+  const page = (n, head, size, y) => sheet([[y, 72, head, size, B], ...Array.from({ length: 20 }, (_, i) => [y + 40 + i * 13, 72, `[${n + i}] Author A. A title of a study. Journal, 2020.`, 10])]);
+  const c = convert([plain, page(1, 'Bibliography', 17, 200), page(21, 'BIBLIOGRAPHY', 10, 100), page(41, 'BIBLIOGRAPHY', 10, 100), page(61, 'BIBLIOGRAPHY', 10, 100)]);
+  assert.equal(c.refs.length, 80); assert.equal(c.blocks.filter(b => /bibliography/i.test(b.text)).length, 1);
+});
+test('a list with more than 999 references is read to its end', () => {
+  const page = k => sheet([...(k ? [] : [[90, 72, 'References', 12, B]]), ...Array.from({ length: 50 }, (_, i) => [110 + i * 13, 72, `[${k * 50 + i + 1}] Author A. A title of a study. Journal, 2020.`, 10])]);
+  assert.equal(convert([plain, ...Array.from({ length: 21 }, (_, k) => page(k))]).refs.length, 1050);
+});
+test('a footnote that goes on over the next page is no running text', () => {
+  const c = convert([sheet([...prose({}, 40), [640, 72, [['1', 1], 'The note begins here and says that the rest of it is on'], 8]]), sheet([...prose({}, 40), [640, 72, 'the page after this one, where it goes on for a while in lines that are as wide as the text, and comes to its end', 8], [650, 72, 'with one more line of small print.', 8]])]);
+  assert.doesNotMatch(bodyOf(c), /comes to its end|small print/); assert.match(c.blocks.filter(b => b.type === 'note').map(b => b.text).join(' '), /with one more line/);
+});
 test('two columns of references whose numbers hang in the margin stay apart', () => {
   const ref = (n, x, y) => [[y, x, `[${n}]`, 8], [y, x + 30, 'Some A, Other B. A title that runs on here', 8], [y + 10, x + 30, 'and ends. Journal, 2020.', 8]], list = x => n0 => Array.from({ length: 20 }, (_, i) => ref(n0 + i, x, 100 + i * 24)).flat();
   const c = convert([plain, plain, sheet([[80, 50, 'References', 12, B], ...list(50)(1), ...list(306)(21)])]);

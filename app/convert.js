@@ -387,6 +387,30 @@ function markSteps(p) {
   }
 }
 
+// Contents, lists of figures and lists of tables in a book: entries of one or many lines that end at the same edge with a page number, most after a row of dots.
+const LEADER = /(\.\s?){6,}\s*[\divxl]*$/i, LISTING = /^(?:[\divxl]+\s+)?(?:(?:table of )?contents|lists? of [\p{L} ]{4,40}|(?:figures|tables))(?:\s+[\divxl]+)?$/iu, ENTRY = /^(?:(?:figure|fig\.|table|chapter|appendix)\s+)?(?:\d{1,2}|[A-Z])(?:[.-]\d{1,3})*[.:]?\s+\S/i;
+function printedLists(pages) {
+  const out = new Set(); let before = false;
+  for (const p of pages) {
+    const lines = [...p.lines].sort((a, b) => a.y - b.y || a.x - b.x), dots = lines.filter(l => LEADER.test(l.text) && /[\divxl]$/i.test(l.text)), edge = l => l.x + l.w, was = before; before = false;
+    const right = dots.map(edge).sort((a, b) => a - b)[dots.length >> 1], even = dots.filter(l => Math.abs(edge(l) - right) < 5); if (even.length < (was ? 1 : 3) || even.length < dots.length * 0.7) continue;
+    // Lines that end with a page number at that edge also end an entry: long titles leave no room for dots.
+    const left = Math.min(...even.map(l => l.x)), mine = lines.filter(l => l.x > left - l.size * 4 && edge(l) < right + 5), ends = i => Math.abs(edge(mine[i]) - right) < 5 && (LEADER.test(mine[i].text) || /\s(?:\d{1,4}|[ivxl]+)$/.test(mine[i].text));
+    let last = -1;
+    for (let i = 0; i < mine.length; i++) if (ends(i)) {
+      let a = i; while (a > last + 1 && i - a < 24 && !(last < 0 && !was && ENTRY.test(mine[a].text))) a--;
+      if (last < 0 && !was && !ENTRY.test(mine[a].text)) a = i;
+      if (i - a < 24) for (let k = a; k <= i; k++) out.add(mine[k]);
+      last = i;
+    }
+    // The last entry can end on the next page.
+    const tail = mine.slice(last + 1), next = pages[pages.indexOf(p) + 1]; before = true;
+    if (tail.length && tail.length < 24 && ENTRY.test(tail[0].text) && next?.lines.filter(l => LEADER.test(l.text) && /[\divxl]$/i.test(l.text)).length > 2) tail.forEach(l => out.add(l));
+    for (const l of lines) if (LISTING.test(l.text.trim())) out.add(l);
+  }
+  return out;
+}
+
 // Running headers/footers: text in the page margins that repeats, or a bare page number.
 function dropFurniture(pages, body) {
   const norm = t => t.toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
@@ -396,6 +420,9 @@ function dropFurniture(pages, body) {
   const removed = [];
   // Where the text begins on the later pages. What stands well above that, on a line of its own, is a running title.
   const tops = pages.slice(1).map(p => Math.min(...p.lines.filter(l => Math.abs(l.size - body) < body * 0.06 && l.text.length > 35 && (l.text.match(/ \p{Ll}/gu) || []).length > 3 && p.lines.some(o => o.y > l.y + 1 && o.y - l.y < body * 1.7 && Math.abs(o.x - l.x) < body * 2)).map(l => l.y))).filter(isFinite).sort((a, b) => a - b), high = tops.length > 2 ? tops[1] : tops[0] ?? 0;
+  const listed = printedLists(pages);
+  // "BIBLIOGRAPHY" over every page of a long list is a running title. The first heading stays.
+  const tops0 = pages.flatMap(p => { const l = [...p.lines].sort((x, y) => x.y - y.y)[0]; return l && isRefHead(l.text) ? [[p, l]] : []; }), again = new Set(tops0.length > 2 ? tops0.filter(([p, l]) => [1, 2].some(k => pages.find(o => o.no === p.no - k)?.lines.some(q => isRefHead(q.text)))).map(t => t[1]) : []);
   for (const p of pages) p.lines = p.lines.filter((l, _, ls) => {
     // The second line of a caption at the top of a page can be the same on two pages.
     if (count.get(norm(l.text)) < 4 && l.text.length > 30 && ls.some(o => LABEL.test(o.text) && o.y < l.y && l.y - o.y < o.size * 3.5 && Math.abs(o.x - l.x) < 2 && Math.abs(o.size - l.size) < 0.3)) return true;
@@ -403,8 +430,9 @@ function dropFurniture(pages, body) {
     if (p.no === 1 && l.y > p.height * 0.85 && /^published by \p{Lu}/iu.test(l.text) && l.text.length < 160) { removed.push({ page: 1, text: l.text }); return false; }
     if (/^\s*\(?(?:see|continued) (?:figure|fig\.|table)[\w\s.]* on (?:the )?(?:next|following|previous) page\.?\)?\s*$/i.test(l.text)) { removed.push({ page: p.no, text: l.text }); return false; }
     if (/^\s*\(?cont(?:inue|in)?[’']?d(?: on (?:the )?next page)?\)?[\s.…)]*$/i.test(l.text) && l.w < p.width * 0.4 && (l.y > p.height * 0.8 || l.y < p.height * 0.15)) { removed.push({ page: p.no, text: l.text }); return false; }
+    if (again.has(l)) { removed.push({ page: p.no, text: l.text }); return false; }
     // Printed contents pages (dotted leaders) are replaced by the reader's own contents list.
-    if (/(\.\s?){6,}\s*[\divxl]*$/i.test(l.text)) { removed.push({ page: p.no, text: l.text, toc: true }); return false; }
+    if (listed.has(l) || LEADER.test(l.text)) { removed.push({ page: p.no, text: l.text, toc: true }); return false; }
     if (p.no === 1 && (l.y < p.height * 0.4 || /^(?:a1{6}|(?:doi:? ?)?10\.\d|OPEN ACCESS$)/i.test(l.text)) && BADGE.test(l.text.trim())) { removed.push({ page: 1, text: l.text }); return false; }
     if (l.y > p.height * 0.88 && /(?:©|ª|copyright|\(c\)) ?(?:19|20)\d\d.*(?:published by|the author|elsevier|springer|wiley)|^this is an open access article under the cc by/i.test(l.text) && l.text.length < 220 && !p.lines.some(o => o.y > l.y + 2 && o.w > p.width * 0.3 && Math.abs(o.size - body) < body * 0.06 && !/open access|©|creativecommons/i.test(o.text))) { removed.push({ page: p.no, text: l.text }); return false; }
     // Addresses of the journal and the like under or over the text, in other type than the text.
@@ -742,9 +770,10 @@ export function convert(rawPages, model = null) {
     judge(model, printed, pages, body); for (const l of printed) { l.out = 1 - l.sure > model.takeOut && l.like !== 'math'; l.keep = l.sure > model.bringBack; }
   }
   markRefs(all, body);
-  if (printed) for (const p of all) for (let i = 0; i < p.ordered.length; i++) { // an entry of the list that is no reference
-    if (p.ordered[i].ref !== 'open') continue; let z = i + 1; while (p.ordered[z]?.ref === 'more') z++;
-    const entry = p.ordered.slice(i, z); if (entry.every(l => l.keep)) entry.forEach(l => { l.ref = null; l.refStart = false; });
+  if (printed) { // an entry of the list that is no reference. A long list with numbers or labels, and with years in most entries is surer than the model.
+    const entries = all.flatMap(p => p.ordered.flatMap((l, i) => { if (l.ref !== 'open') return []; let z = i + 1; while (p.ordered[z]?.ref === 'more') z++; return [p.ordered.slice(i, z)]; }));
+    const labelled = e => e[0].refNo || KEYED.test(e[0].text), numbered = entries.filter(labelled), firm = numbered.length > 9 && numbered.filter(e => e.some(l => /\b(?:19|20)\d\d\b/.test(l.text))).length > numbered.length * 0.7;
+    for (const entry of entries) if (entry.every(l => l.keep) && !(firm && labelled(entry))) entry.forEach(l => { l.ref = null; l.refStart = false; });
   }
   let headSizes = new Set();
   // A front-page title is the largest text in the top half of page one.
@@ -1257,16 +1286,22 @@ export function convert(rawPages, model = null) {
 
       if (titleLines.includes(l)) { if (cur?.type === 'title') append(l); else start('title', l); prev = l; continue; }
 
+      // Footnotes: small text low in a column that opens with a marker.
+      const small = l.size < body * 0.92;
+      const isRaised = n => n.marks.some(m => m.t === 'sup' && m.s === 0 && m.e < 4), raised = isRaised(l);
+      // Nothing in the size of the text follows in this column.
+      const lastly = () => !L.slice(i + 1).some(n => n.col === l.col && n.y > l.y && isProse(n) && n.size > body * 0.96);
+      // A footnote that the page before did not finish goes on at the foot of this one, where the small print starts.
+      const above = L.slice(0, i).findLast(n => n.col === l.col && n.y < l.y - 1), open = notes.findLast(n => !n.side), resumed = small && !raised && !l.marks.some(m => m.t === 'b' && m.s === 0) && l.y > p.height * 0.5 && p.no > 1 && (/^footnote \d+ \(continued\)/i.test(l.text) ||
+        above && above.size > body * 0.96 && l.y - above.y > body * 1.6 && open?.last.page === p.no - 1 && Math.abs(open.last.size - l.size) < 0.3 && !/[.!?]['”"’)\]]*$/.test(open.last.text) && (isProse(l) || (l.text.match(/\s\p{Ll}{2}/gu) || []).length > 5)) && lastly();
+
       // No running text, says the line model: it goes to the notes, so nothing is lost. The paragraph around it stays open.
-      if (l.out) {
+      if (l.out && !(small && raised && p.no > 1 && !l.keep && !l.mono && /^\d/.test(l.text) && lastly())) { // a footnote is read whole, below
         if (l.like === 'furniture') { furniture.push({ page: l.page, text: l.text }); continue; }
         const held = cur, last = notes.at(-1), goesOn = last?.aside === l.like && last.last.page === l.page && last.last.col === l.col && Math.abs(last.last.size - l.size) < 0.6 && l.y > last.last.y - 1 && l.y - last.last.y < l.size * 2;
         cur = goesOn ? last : null; if (goesOn) append(l); else { start('note', l, { side: true, aside: l.like }); notes.push(cur); } cur = held; continue;
       }
 
-      // Footnotes: small text low in a column that opens with a marker.
-      const small = l.size < body * 0.92;
-      const isRaised = n => n.marks.some(m => m.t === 'sup' && m.s === 0 && m.e < 4), raised = isRaised(l);
       const over = L.slice(Math.max(0, i - 3), i).findLast(n => n.col === l.col && n.y < l.y && !n.ref), midst = over && !raised && l.y - over.y < l.size * 1.7 && Math.abs(over.size - l.size) < 0.3 && !/[.!?:;]['”"’)\]]*[\d,–-]*$/.test(over.text) && !isRaised(over); // "4 °C overnight" at the start of a line
       const isPlace = n => p.no === 1 && n.y > p.height * 0.5 && n.size < body * 0.98 && isRaised(n) && PLACE.test(n.text);
       if (isPlace(l)) {
@@ -1274,7 +1309,7 @@ export function convert(rawPages, model = null) {
         while (L[i + 1] && L[i + 1].col === l.col && Math.abs(L[i + 1].size - l.size) < 0.3) append(L[++i]);
         places.push(cur); cur = held; continue;
       }
-      if (small && !l.keep && !midst && !l.mono && (raised || l.y > p.height * 0.6) && (/^(\d{1,2}|[*†‡§¶])\s*\S/.test(l.text)) && !L.slice(i + 1).some(n => n.col === l.col && n.y > l.y && isProse(n) && n.size > body * 0.96)) {
+      if (resumed || small && !l.keep && !midst && !l.mono && (raised || l.y > p.height * 0.6) && (/^(\d{1,2}|[*†‡§¶])\s*\S/.test(l.text)) && lastly()) {
         const held = cur; cur = null; start('note', l); used.add(l);
         for (let j = i + 1; j < L.length && L[j].col === l.col && L[j].size < body * 0.92; j++) {
           if (used.has(L[j])) continue;
