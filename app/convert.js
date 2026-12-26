@@ -55,6 +55,16 @@ function lineNumbers(pages) {
 
 // The first letter of an article can be as tall as two or three lines, and a square before a heading taller than the heading.
 // Both would pull the lines beside them together. The letter goes back in front of its word, the sign down to its line.
+// A chart can hold a hundred thousand dots and strokes. The small ones that lie together count as one drawing.
+function thinArt(p) {
+  if (!p.art || p.art.length < 3000) return p;
+  const cells = new Map(), side = 14;
+  for (const a of p.art) {
+    const w = a.x2 - a.x, h = a.y2 - a.y, small = !a.image && w < side && h < side, key = small ? `${Math.floor(a.x / side)},${Math.floor(a.y / side)}` : [a.image, a.x, a.x2, a.y, a.y2].map(v => typeof v === 'number' ? Math.round(v / 2) : v).join();
+    const c = cells.get(key); if (c) { c.x = Math.min(c.x, a.x); c.x2 = Math.max(c.x2, a.x2); c.y = Math.min(c.y, a.y); c.y2 = Math.max(c.y2, a.y2); } else cells.set(key, { ...a });
+  }
+  return { ...p, art: [...cells.values()] };
+}
 // "Abstract" can stand in the white to the left of the abstract itself. It is read before it.
 function takeSideHead(p) {
   const head = p.items.find(i => /^\s*abstract:?\s*$/i.test(i.str) && i.x + i.w < p.width * 0.4); if (!head) return p;
@@ -316,7 +326,15 @@ function orderLines(p) {
   }
   if (!p.gutter) { byY.forEach(l => (l.col = 0)); return byY; }
   const out = []; let L = [], R = [];
-  const flush = () => { out.push(...L, ...R); L = []; R = []; };
+  const flush = () => {
+    // The list of references can fill the foot of both columns, with the text over it. Then the text of the right column comes first.
+    const h = L.findIndex(l => isRefHead(l.text)), over = h > 0 ? R.filter(l => l.y < L[h].y - 2) : [], listed = q => q.filter(l => /^\s*[[(]?\d{1,3}[\]).]\s*\p{L}/u.test(l.text) || /\b(?:19|20)\d\d\s*[;:.)]/.test(l.text)).length;
+    const no = l => +l.text.match(/^\s*[[(]?(\d{1,3})(?=[\]).\s]|\p{L})/u)?.[1] || 0, end = h > 0 ? Math.max(0, ...L.slice(h + 1).map(no).filter(n => n <= L.length)) : 0, goes = q => q.some(l => no(l) === end + 1);
+    const apart = h > 0 && over.length > 5 && (median(over.map(l => l.size)) > median(L.slice(h + 1).map(l => l.size)) + 0.3 || end > 0 && goes(R.slice(over.length)));
+    if (apart && !(end && goes(over)) && L.length - h > 1 && !listed(over.slice(0, 8)) && listed(over) < over.length * 0.06) out.push(...L.slice(0, h), ...over, ...L.slice(h), ...R.slice(over.length));
+    else out.push(...L, ...R);
+    L = []; R = [];
+  };
   // A drawn line, or white space through both columns with other type below it, ends one pair of columns and begins the next.
   const cuts = []; let low = 0;
   for (let i = 1; i < byY.length; i++) {
@@ -339,7 +357,7 @@ function orderLines(p) {
 
 export function convert(rawPages) {
   const body = bodySize(rawPages), chars = rawPages.reduce((s, p) => s + p.items.reduce((a, i) => a + i.str.length, 0), 0);
-  rawPages = rawPages.map((p, n) => takeCaps(n ? p : takeSideHead(p), body));
+  rawPages = rawPages.map((p, n) => takeCaps(thinArt(n ? p : takeSideHead(p)), body));
   const counted = lineNumbers(rawPages); if (counted) rawPages = rawPages.map((p, n) => ({ ...p, items: p.items.filter(i => !counted[n].includes(i)) }));
   // "ARTICLE INFO" and "ABSTRACT" side by side are the heads of two boxes.
   const info = rawPages[0]?.items.find(i => /^A\s*R\s*T\s*I\s*C\s*L\s*E\s*(?:I\s*N\s*F\s*O.*)?$/.test(i.str.trim())), heads = info ? rawPages[0].items.filter(i => Math.abs(i.y - info.y) < 2 && i.x < rawPages[0].width * 0.3) : [];
@@ -585,9 +603,11 @@ export function convert(rawPages) {
       if (used.has(l) || !l.cap) continue;
       const { cap, wide } = captionOf(l, p, isProse);
       const same = p.lines.filter(n => wide || n.col === l.col || n.full).sort((a, b) => a.y - b.y).filter(n => !cap.includes(n));
-      const col = wide ? { left: Math.min(...p.lines.map(n => n.x)), right: Math.max(...p.lines.map(n => n.x2)) } : colOf(l);
+      const col = wide ? { left: Math.min(...p.lines.map(n => n.x)), right: Math.max(...p.lines.map(n => n.x2)) } : { ...colOf(l) };
       const rowNext = n => { const o = same.filter(o => o.y > n.y + 1 && o.y - n.y < n.size * 2.2); return o.length > 0 && o[0].cells > 2; }; // the head of a table column is no heading
-      const lastCap = cap[cap.length - 1], stop = n => isProse(n) || (n.full && !wide) || (n.cells === 1 && n.size > body * 0.95 && isHead(n, null) && !rowNext(n)) || used.has(n) || n.cap;
+      // A wide row of a table can look like a line of text. It stands by itself, or it has cells.
+      const tab = TABCAP.test(l.text), rowLike = n => tab && (n.cells > 1 || !same.some(o => o !== n && isProse(o) && Math.abs(o.y - n.y) < n.size * 1.7) && same.some(o => o.cells > 1 && Math.abs(o.y - n.y) < n.size * 5.5));
+      const lastCap = cap[cap.length - 1], stop = n => (isProse(n) && !rowLike(n)) || (n.full && !wide) || (n.cells === 1 && n.size > body * 0.95 && isHead(n, null) && !rowNext(n)) || used.has(n) || n.cap;
       let above = same.filter(n => n.y < l.y - 1).reverse().find(stop); const below = same.find(n => n.y > lastCap.y + 1 && stop(n));
       // The short last line of a paragraph belongs to the paragraph, not to the picture under it.
       for (let n = above; n && isProse(n);) { above = n; n = same.find(o => o.y > above.y + 1 && o.y < l.y - 1 && o.y - above.y < above.size * 1.6 && Math.abs(o.size - above.size) < 0.3 && o.cells === 1 && Math.abs(o.x - above.x) < body * 2.5); if (n && !isProse(n)) { above = n; break; } }
@@ -600,10 +620,15 @@ export function convert(rawPages) {
       const holdsAny = r => same.some(n => !(n.marks[0]?.t === 'sup' && n.marks[0].s === 0 && n.cells < 2 && /\p{L}{3}/u.test(n.text)) && n.y > r[0] && n.y < r[1] + 1) || (p.art || []).some(a => a.y > r[0] - 2 && a.y2 < r[1] + 2 && a.x < col.right && a.x2 > col.left && a.x2 - a.x + a.y2 - a.y > 20), v = sides[isTab ? 'table' : 'picture'], other = pick === roomUp ? roomDown : roomUp;
       const voted = v.up >= 2 && v.up > v.down * 2 ? roomUp : v.down >= 2 && v.down > v.up * 2 ? roomDown : null;
       if (other[1] - other[0] > body * 3 && (voted === other || !holdsAny(pick)) && (holdsAny(other) && (!isTab || same.filter(n => n.y > other[0] && n.y < other[1] + 1 && n.cells > 1).length > 1))) pick = other;
+      // Nothing but a grey bar on that side of a table: its rows are on the other one.
+      const rowsIn = r => same.filter(n => n.y > r[0] && n.y < r[1] + 1 && !n.cap), drawn = r => (p.art || []).some(a => a.image && a.y > r[0] - 4 && a.y2 < r[1] + 4 && a.y2 - a.y > body * 4);
+      if (isTab && !rowsIn(pick).length && !drawn(pick) && (rowsIn(pick === roomUp ? roomDown : roomUp).filter(n => n.cells > 1).length > 0 || drawn(pick === roomUp ? roomDown : roomUp))) pick = pick === roomUp ? roomDown : roomUp;
       // A table straight above a figure ends at the white space between them.
       if (isTab && pick === roomDown && below?.cap && FIGCAP.test(below.text)) {
         const ys = [lastCap.y, ...same.filter(n => n.y > pick[0] && n.y < pick[1]).map(n => n.y), pick[1]], k = ys.findIndex((y, i) => i > 1 && y - ys[i - 1] > body * 4);
         if (k > 0) pick[1] = ys[k - 1] + 6;
+        const frame = (p.art || []).filter(a => a.y > lastCap.y + body * 3 && a.y2 < below.y && a.y2 > below.y - below.size * 4 && a.x2 - a.x > (col.right - col.left) * 0.4 && a.y2 - a.y > body * 6 && same.filter(n => n.y > pick[0] && n.y < a.y).length > 2).sort((a, b) => a.y - b.y)[0];
+        if (frame) pick[1] = Math.min(pick[1], frame.y - 1);
       }
       // The layout pass saw it somewhere else than this side of the caption.
       const claim = claims.get(l), q = claim?.q, mine = { x: col.left, x2: col.right, y: pick[0], y2: pick[1] };
@@ -616,6 +641,11 @@ export function convert(rawPages) {
       }
       if (pick[1] - pick[0] < body * 1.5) { if (!isTab) lost.push({ at: l, cap }); continue; }
       const inside = same.filter(n => n.y > pick[0] && n.y < pick[1] + 1);
+      // The caption stands in one column, but what it describes runs through both.
+      if (p.gutter && !wide && l.col) {
+        const beyond = p.lines.filter(n => !same.includes(n) && !cap.includes(n) && !used.has(n) && n.y - n.size > pick[0] - 2 && n.y < pick[1] + 1), through = (p.art || []).filter(a => a.x < p.gutter - 12 && a.x2 > p.gutter + 12 && a.y > pick[0] - 4 && a.y2 < pick[1] + 4);
+        if (through.length && !beyond.some(n => isProse(n) || n.cap || n.ref || n.refHead)) { inside.push(...beyond); col.left = Math.min(col.left, ...through.map(a => a.x), ...beyond.map(n => n.x)); col.right = Math.max(col.right, ...through.map(a => a.x2), ...beyond.map(n => n.x2)); }
+      }
       inside.forEach(n => used.add(n)); cap.forEach(n => used.add(n));
       // Pictures may be wider than the text around them. Stay inside the column when there are two.
       const art = (p.art || []).filter(a => { const m = (a.y + a.y2) / 2; return m > pick[0] && m < pick[1] && (!p.gutter || wide || (l.col === 1 ? a.x2 < p.gutter + 6 : a.x > p.gutter - 6)); });
