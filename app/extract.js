@@ -1,5 +1,5 @@
 // Where pictures and drawings sit on the page. Operator numbers are fixed by pdf.js (OPS): save 10, restore 11, transform 12,
-// clip 29 30, text 31 to 44, form begin/end 74/75, images 83 85 86 88, constructPath 91.
+// clip 29 30, text 31 to 44, form begin/end 74/75, group begin/end 76/77, images 83 85 86 88, constructPath 91.
 const IMAGES = new Set([83, 85, 86, 88]);
 const times = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
 const overlap = (a, b) => ({ x: Math.max(a.x, b.x), x2: Math.min(a.x2, b.x2), y: Math.max(a.y, b.y), y2: Math.min(a.y2, b.y2) });
@@ -27,6 +27,7 @@ export function drawn(ops, vp) {
     const a = ops.argsArray[i];
     if (f === 10) push(); else if (f === 11) pop(); else if (f === 12) g.m = times(g.m, a);
     else if (f === 74) { push(); if (a?.[0]) g.m = times(g.m, a[0]); if (a?.[1]) g.clip = overlap(g.clip, rect(...a[1])); } else if (f === 75) pop();
+    else if (f === 76) { push(); if (a?.[0]?.bbox) { const m = g.m; if (a[0].matrix) g.m = times(m, a[0].matrix); g.clip = overlap(g.clip, rect(...a[0].bbox)); g.m = m; } } else if (f === 77) pop();
     else if (IMAGES.has(f)) add(rect(0, 0, 1, 1), true);
     else if (f === 91) { path = a?.[2]?.length === 4 ? rect(...a[2]) : null; if (path) add(path, false); }
     else if ((f === 29 || f === 30) && path) g.clip = overlap(g.clip, path);
@@ -44,11 +45,13 @@ export function drawn(ops, vp) {
 export async function extractPage(page) {
   let vp = page.getViewport({ scale: 1 }), turn = 0;
   const [content, ops, notes] = await Promise.all([page.getTextContent(), page.getOperatorList(), page.getAnnotations().catch(() => [])]);
+  mendLigatures(content.items, glyphsOf(ops, page));
   const way = it => { const [x, y] = times([...vp.transform.slice(0, 4), 0, 0], it.transform); return Math.abs(y) <= Math.abs(x) * 0.1 ? 'level' : Math.abs(x) <= Math.abs(y) * 0.1 ? (y < 0 ? 'up' : 'down') : 'slant'; };
   const n = { level: 0, up: 0, down: 0, slant: 0 }; for (const it of content.items) if (it.str?.trim() && it.transform) n[way(it)] += it.str.length;
   if (Math.max(n.up, n.down) > Math.max(150, n.level * 1.5)) { turn = n.up > n.down ? 90 : 270; vp = page.getViewport({ scale: 1, rotation: (vp.rotation + turn) % 360 }); }
   const { art, runs } = drawn(ops, vp), cut = runs.filter(r => !r.shown), seen = runs.filter(r => r.shown);
-  const covers = (r, x, y) => Math.abs(r.a[1] - y) < 0.6 && x >= Math.min(r.a[0], r.b[0]) - 0.6 && x < Math.max(r.a[0], r.b[0]) - 0.1;
+  // How far off the nearest of these pieces of text is, up or down. A hidden line can lie almost on a line that shows.
+  const off = (rs, x, y) => Math.min(Infinity, ...rs.filter(r => Math.abs(r.a[1] - y) < 0.6 && x >= Math.min(r.a[0], r.b[0]) - 0.6 && x < Math.max(r.a[0], r.b[0]) - 0.1).map(r => Math.abs(r.a[1] - y)));
   // Links that jump inside the document mark real citations.
   const jumps = notes.filter(a => a.subtype === 'Link' && a.dest && a.rect).map(a => { const [x1, y1] = vp.convertToViewportPoint(a.rect[0], a.rect[1]), [x2, y2] = vp.convertToViewportPoint(a.rect[2], a.rect[3]); return [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)]; });
   const names = {};
@@ -59,19 +62,76 @@ export async function extractPage(page) {
   const items = [];
   // Some PDFs store symbols with no readable code. Show a visible box, never drop them silently.
   const readable = s => s.replace(/[\uE000-\uF8FF\u0000-\u0008\u000B-\u001F\uFFFD]/g, '▯');
+  // This italic font of maths has no digits. It keeps the Greek capitals in their places, but the PDF still calls them digits.
+  const greek = (s, font) => /RMTMI$/.test(font) ? s.replace(/\d/g, d => 'ΓΔΘΛΞΠΣΥΦΨ'[d]) : s;
   for (const it of content.items) {
     if (!it.str || !it.str.trim() || way(it) !== 'level') continue;
     const [, , c, d, e, f] = it.transform;
     const [x, y] = vp.convertToViewportPoint(e, f);
-    if (cut.some(r => covers(r, x, y)) && !seen.some(r => covers(r, x, y))) continue; // cut away by its author: not on the page
+    if (cut.length && off(cut, x, y) < off(seen, x, y) - 0.01) continue; // cut away by its author: not on the page
     const font = fontName(it.fontName), mid = x + it.width / 2;
     items.push({
       link: jumps.some(r => mid >= r[0] && mid <= r[2] && y - 2 >= r[1] - 1 && y - 2 <= r[3] + 1),
-      str: readable(it.str), x, y, w: it.width, size: Math.hypot(c, d) || it.height,
+      str: greek(readable(it.str), font), x, y, w: it.width, size: Math.hypot(c, d) || it.height,
       bold: /bold|black|heavy|semib|demi|CMBX/i.test(font), italic: /ital|obli|CMTI/i.test(font),
       mono: /mono|courier|consol|CMTT|menlo/i.test(font) || content.styles[it.fontName]?.fontFamily === 'monospace',
-      math: /CMMI|CMSY|CMEX|MSAM|MSBM|math|MTExtra/i.test(font),
+      math: /MTMI|CMMI|CMSY|CMEX|MSAM|MSBM|math|MTExtra/i.test(font),
     });
   }
-  return { width: vp.width, height: vp.height, items, art, ...(turn && { turn }) };
+  const aside = turn ? null : sideways(page, vp, content.items, n, way, readable);
+  return { width: vp.width, height: vp.height, items, art, ...(turn && { turn }), ...(aside && { aside }) };
+}
+
+// A table printed sideways next to upright text: where it is, how to turn it, and its words line by line.
+function sideways(page, vp, all, n, way, readable) {
+  const dir = n.up > n.down ? 'up' : 'down'; if (n[dir] < 250) return null;
+  const turn = dir === 'up' ? 90 : 270, turned = page.getViewport({ scale: 1, rotation: (vp.rotation + turn) % 360 });
+  const put = (v, it) => v.convertToViewportPoint(it.transform[4], it.transform[5]), size = it => Math.hypot(it.transform[2], it.transform[3]);
+  let its = all.filter(it => it.str?.trim() && it.transform && way(it) === dir).map(it => { const [x, y] = put(turned, it); return { str: readable(it.str), x, y, w: it.width, size: size(it) }; }).sort((a, b) => a.y - b.y || a.x - b.x);
+  // A stamp in the margin stands apart from the rows of the table.
+  const groups = []; for (const i of its) { const g = groups.at(-1); if (g && i.y - g.at(-1).y < Math.max(i.size, 8) * 4) g.push(i); else groups.push([i]); }
+  const chars = g => g.reduce((s, i) => s + i.str.length, 0); its = groups.sort((a, b) => chars(b) - chars(a))[0];
+  const as = { x: Math.min(...its.map(i => i.x)) - 4, x2: Math.max(...its.map(i => i.x + i.w)) + 4, y: Math.min(...its.map(i => i.y - i.size)) - 3, y2: Math.max(...its.map(i => i.y + i.size * 0.3)) + 4 };
+  if (chars(its) < 250 || as.y2 - as.y < 50) return null;
+  const c = turn === 90 ? { x: as.y, x2: as.y2, y: vp.height - as.x2, y2: vp.height - as.x } : { x: vp.width - as.y2, x2: vp.width - as.y, y: as.x, y2: as.x2 };
+  // Upright words inside it: then it is a drawing with some turned labels.
+  if (all.filter(it => { if (!it.str?.trim() || way(it) !== 'level') return false; const [x, y] = put(vp, it); return x > c.x && x + it.width / 2 < c.x2 && y > c.y && y < c.y2; }).reduce((s, it) => s + it.str.length, 0) > chars(its) * 0.05) return null;
+  const rows = []; for (const i of its) { const r = rows.at(-1); if (r && Math.abs(r.y - i.y) < 2) r.items.push(i); else rows.push({ y: i.y, items: [i] }); }
+  return { ...c, turn, as, lines: rows.map(r => ({ y: r.y, size: r.items[0].size, text: r.items.sort((a, b) => a.x - b.x).reduce((t, i, k) => t + (k && i.x - r.items[k - 1].x - r.items[k - 1].w > i.size * 0.15 ? ' ' : '') + i.str, '').replace(/\s+/g, ' ').trim() })) };
+}
+
+// Letters drawn as one, such as "Th", "fi" and "ffi". Some fonts name such a glyph rightly and tell the reader's software only
+// its first letter, so "This finding" comes out as "Tis fnding". The name is part of the PDF: it gives the letters back.
+const JOINED = /^[A-Za-z](?:_[A-Za-z])+$/;
+function glyphsOf(ops, page) {
+  const out = [], fonts = {}; let font = null, any = false;
+  ops.fnArray.forEach((f, i) => {
+    const a = ops.argsArray[i];
+    if (f === 37) { const id = a[0]; if (!(id in fonts)) { let o = null; try { o = page.commonObjs.get(id); } catch { /* not loaded */ } fonts[id] = (o?.differences || []).some?.(n => JOINED.test(n || '')) ? o.differences : null; } font = fonts[id]; }
+    else if (f === 44 && Array.isArray(a[0])) for (const c of a[0]) if (c?.unicode) { const name = font?.[c.originalCharCode], want = name && JOINED.test(name) ? name.replace(/_/g, '') : null; any ||= !!want; out.push({ u: c.unicode.normalize('NFKC').replace(/\s/g, ''), want }); }
+  });
+  return any ? out.filter(g => g.u || g.want) : [];
+}
+// Walk along the glyphs and the text they became, and put the letters back where a joined glyph lost some.
+export function mendLigatures(items, glyphs) {
+  if (!glyphs.length) return;
+  const at = []; items.forEach((it, n) => { for (let k = 0; k < (it.str || '').length; k++) if (it.str[k].trim()) at.push([n, k]); });
+  const text = at.map(([n, k]) => items[n].str[k]).join(''), edits = [];
+  const ahead = (g, n = 5) => { let t = ''; for (let j = g; j < glyphs.length && t.length < n && !glyphs[j].want; j++) t += glyphs[j].u; return t.slice(0, n); };
+  let p = 0;
+  for (let g = 0; g < glyphs.length && p < text.length; g++) {
+    const { u, want } = glyphs[g];
+    if (want) {
+      if (text.startsWith(want, p)) { p += want.length; continue; }
+      const next = ahead(g + 1, 3), k = [u.length, 1, 2, 3, 0].find(k => next ? text.startsWith(next, p + k) : k === u.length && text.startsWith(u, p));
+      if (k !== undefined && at[p] && (k === 0 || at[p + k - 1]?.[0] === at[p][0])) edits.push({ n: at[p][0], s: at[p][1], e: k ? at[p + k - 1][1] + 1 : at[p][1], want });
+      p += k ?? u.length; continue;
+    }
+    if (text.startsWith(u, p)) { p += u.length; continue; }
+    // Out of step: find the next place where both say the same.
+    let found = null;
+    for (let sum = 1; sum < 40 && !found; sum++) for (let i = 0; i <= Math.min(sum, 20) && !found; i++) { const t = ahead(g + i, 6); if (t.length > 3 && text.startsWith(t, p + sum - i)) found = [i, sum - i]; }
+    if (!found) break; g += found[0] - 1; p += found[1];
+  }
+  for (const { n, s, e, want } of edits.reverse()) items[n].str = items[n].str.slice(0, s) + want + items[n].str.slice(e);
 }

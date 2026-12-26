@@ -54,13 +54,22 @@ version number, at most once a day or when the reader taps "Check for updates". 
 27. The notes in small print under a table belong to its picture. A figure whose caption stands on the next page keeps it.
 28. Where a journal prints captions over or under its tables is learned from the pages of the article.
 29. Pages with thousands of small drawn pieces are thinned first, so a chart of very many dots cannot stop the conversion.
-30. Where the abstract is a box wider than its column, both columns of that page are brought to the usual width before reading.
+30. The first page is read by the white around its blocks. Where narrow text beside the abstract opens in mid-sentence, the left column under the abstract comes before it.
 31. A table in a drawn frame over its caption is taken by its frame, also the part that stands on the page before.
 32. A small fraction inside a sentence stays there: raised part, bar, lowered part.
 33. Rules of equal width, with only cells between them, hold one table. It is taken from the first rule to the last.
 34. A mark of the model that cuts through the lines of the other column stops at the gap between the columns.
 35. A box "Highlights" or "Key points" inside a sentence waits for the next heading.
 36. Large words left of the title ("OPEN", "Data descriptor") are the journal's. Names in large type over the title are the authors'.
+37. A page in three columns is read one column after the other, from the top of the page or from the last wide line.
+38. A cover page (the title again on the next page) does not count as the first page. What it says stands after the title.
+39. A table printed sideways beside the text is turned and shown as a picture. The sentence next to it stays whole.
+40. A line with an equals sign and a number in brackets far to its right is an equation, and it is shown as a picture.
+41. A caption alone at the foot of a page belongs to the picture that fills the next page. "See legend on previous page" is dropped.
+42. A line that starts with "Figure 2." but goes on with a sentence from the column or page before is no caption.
+43. A line "Graphical abstract" is the caption of the picture near it.
+44. A list of abbreviations under a table belongs to the table's notes, not to the text.
+45. Letters drawn as one (Th, fi, ffi) come back from the glyph's name in the PDF when the PDF's own text lost them. Nothing is guessed.
 
 ## Layout pass
 A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article

@@ -77,9 +77,23 @@ function part(bits, page, depth = 0) {
   return [rows.slice(0, s.from).flatMap(r => r.bits), run.filter(b => b.x < s.x), run.filter(b => b.x >= s.x), rows.slice(s.to).flatMap(r => r.bits)].flatMap(q => part(q, page, depth + 1));
 }
 
+// An abstract at the left, narrow text at its right, and wider columns below. When the narrow text starts in the middle of a
+// sentence that the left column below leaves open, the article begins below and goes on at the top right.
+function goesOn(found) {
+  const say = q => q.map(b => b.items.map(i => i.str).join('')).join(' ').trim(), box = q => ({ x: Math.min(...q.map(b => b.x)), x2: Math.max(...q.map(b => b.x2)), y: Math.min(...q.map(b => b.y)), y2: Math.max(...q.map(b => b.y)) });
+  for (let k = 0; k + 3 < found.length; k++) {
+    const [A, B, C, D] = found.slice(k, k + 4).map(box); if (!(B.x > A.x2 && C.x < A.x + 20 && C.y > A.y2 && C.y > B.y2 - 30 && D.x > C.x2 - 2 && D.y > B.y2 && D.x < B.x - 20 && Math.abs(D.x2 - B.x2) < 25)) continue;
+    // Addresses and a licence in small print can stand under the left column. The sentence is over them.
+    const usual = median(found[k + 3].map(b => b.size)), lines = q => rowsOf([...q].sort((a, b) => a.y - b.y)).map(r => ({ size: Math.max(...r.bits.map(b => b.size)), text: say(r.bits.filter(b => Math.abs(b.size - usual) < 0.5).sort((a, b) => a.x - b.x)) }));
+    const left = lines(found[k + 2]), foot = left.findIndex(r => r.size < usual - 0.5), over = foot < 0 ? left : left.slice(0, foot);
+    const end = rowsOf([...found[k]].sort((a, b) => a.y - b.y)).at(-1), closed = /[.!?][\])\d,–-]*$/.test(say([...end.bits].sort((a, b) => a.x - b.x))); // an open abstract goes on at its right, in the same type
+    if ((closed || Math.abs(median(found[k].map(b => b.size)) - usual) > 0.4) && /^[\p{Ll}(\d]/u.test(lines(found[k + 1])[0].text) && over.length > 2 && !/[.!?:][\])\d,–-]*$/.test(over.at(-1).text)) { found.splice(k + 1, 2, found[k + 2], found[k + 1]); return; }
+  }
+}
+
 // The blocks of a page in the order of reading. Every piece of text is told the number of its block.
 // With numbers from an earlier look, each of those blocks is only parted further.
 export function blocksOf(p, again) {
-  const bits = bitsOf(p, again), found = again ? [...new Set(bits.map(b => b.items[0].block ?? 0))].sort((a, b) => a - b).flatMap(n => part(bits.filter(b => (b.items[0].block ?? 0) === n), p)) : part(bits, p), of = new Map(); found.forEach((q, n) => { for (const b of q) for (const i of b.items) of.set(i, n); });
+  const bits = bitsOf(p, again), found = again ? [...new Set(bits.map(b => b.items[0].block ?? 0))].sort((a, b) => a - b).flatMap(n => part(bits.filter(b => (b.items[0].block ?? 0) === n), p)) : part(bits, p), of = new Map(); goesOn(found); found.forEach((q, n) => { for (const b of q) for (const i of b.items) of.set(i, n); });
   return { of, count: found.length };
 }

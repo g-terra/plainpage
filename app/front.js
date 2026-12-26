@@ -3,17 +3,19 @@
 
 const JOURNAL = /\bjournal\b|^(plos|bmc|frontiers in|medicine®?$|nature\b.{0,20}$|scientific reports$)/i;
 const SORT = /^(?:(?:open access|original|research|review|brief|short|regular|full(?: length)?|invited|systematic|clinical|case|edge|technical|methods?|data|mini|rapid|meeting|perspectives?|resource|tools?|new|science|special|topical)\s*(?:and|&)?\s*)*(?:articles?|papers?|reports?|communications?|reviews?|studies|stud(?:y|ies) protocol|protocols?|letters?|editorials?|commentar(?:y|ies)|notes?|research|advances?|resources?|perspectives?)$/i;
-const STOP = /^(?:abstract|a\s?b\s?s\s?t\s?r\s?a\s?c\s?t|summary|resumo|introduction|1\.?\s+introduction|background|synopsis|highlights|key ?words?|key points|significance|objectives?|aims?|purpose|article info(?:rmation)?|importance)\b[\s.:—-]*/i;
+const STOP = /^(?:(?:graphical |visual )?abstract|in brief|a\s?b\s?s\s?t\s?r\s?a\s?c\s?t|summary|resumo|introduction|1\.?\s+introduction|background|synopsis|highlights|key ?words?|key points|significance|objectives?|aims?|purpose|article info(?:rmation)?|importance)\b[\s.:—-]*/i;
 const DATES = /^(?:received|accepted|published|revised|submitted|doi|https?:|©|copyright|\*?\s*correspond(?:ence|ing)|open access|how to cite|e-?mail)\b/i;
 const count = t => t.trim().split(/\s+/).length;
 const raisedAt = l => l.marks.some(m => m.t === 'sup' && m.s === 0);
 
 // Lines of one kind that go on below each other.
 function stack(lines, near = 1.75, like = 0.12) {
+  // Two long columns side by side, as the white between them tells, never share a line.
+  const at = l => l.items?.[0]?.block, tall = b => b !== undefined && lines.filter(l => at(l) === b).length > 7, apart = (a, b) => at(a) !== at(b) && tall(at(a)) && tall(at(b));
   const out = [];
   const rows = []; for (const l of [...lines].sort((a, b) => a.y - b.y)) { const r = rows.at(-1); if (r && l.y - r[0].y < 1) r.push(l); else rows.push([l]); }
   for (const l of rows.flatMap(r => r.sort((a, b) => a.x - b.x))) {
-    const s = out.findLast(s => s.some(o => Math.abs(o.y - l.y) < 2 && Math.abs(o.size - l.size) < o.size * like && l.x >= o.x2 - 2 && (l.x - o.x2 < o.size * 3 || l.x - o.x2 < o.size * 12 && lines.some(n => Math.abs(n.size - l.size) < 0.3 && Math.abs(n.y - l.y) > 2 && Math.abs(n.y - l.y) < l.size * 1.9 && n.x < o.x2 - 3 && n.x2 > l.x + 3))) || (q => Math.abs(q.size - l.size) < q.size * like && q.bold === l.bold && l.y - q.y < Math.max(q.size, l.size) * near && s.some(o => l.y - o.y < o.size * near * 1.1 && Math.min(o.x2, l.x2) - Math.max(o.x, l.x) > Math.min(o.w, l.w) * 0.3))(s.at(-1)));
+    const s = out.findLast(s => s.some(o => Math.abs(o.y - l.y) < 2 && !apart(o, l) && Math.abs(o.size - l.size) < o.size * like && l.x >= o.x2 - 2 && (l.x - o.x2 < o.size * 3 || l.x - o.x2 < o.size * 12 && lines.some(n => Math.abs(n.size - l.size) < 0.3 && Math.abs(n.y - l.y) > 2 && Math.abs(n.y - l.y) < l.size * 1.9 && n.x < o.x2 - 3 && n.x2 > l.x + 3))) || (q => Math.abs(q.size - l.size) < q.size * like && q.bold === l.bold && l.y - q.y < Math.max(q.size, l.size) * near && s.some(o => l.y - o.y < o.size * near * 1.1 && Math.min(o.x2, l.x2) - Math.max(o.x, l.x) > Math.min(o.w, l.w) * 0.3))(s.at(-1)));
     if (s) s.push(l); else out.push([l]);
   }
   return out;
@@ -78,17 +80,17 @@ export function readSide(p, lines, ABOUT, taken = []) {
 // the lines of the text next to it are read, and `where` says whether it is an address or a note.
 export function readFoot(p, lines, body, ABOUT, PLACE) {
   const out = [];
-  const LEGAL = /^\W*(?:©|copyright|open access|this (?:is an )?open|this (?:article|work) is|publisher)/i;
+  const LEGAL = /^\W*(?:©|copyright|open access|\p{L}{1,3}is (?:is an )?open|this (?:article|work) is|publisher)/iu;
   // A licence in the foot of the page can be as large as the text.
   const DAYS = /^(?:(?:received|revised|accepted|published):?\s*|\p{Lu}\p{L}+ \d{1,2}, \d{4}\s*)+$/iu;
-  const large = stack(lines.filter(l => l.size >= body * 0.945 && l.size < body * 1.06 && l.y > p.height * 0.86), 1.7, 0.08).filter(s => DAYS.test(textOf(s)) || /^\W*(?:©|copyright|this (?:article|work|is an open))/i.test(textOf(s)) && /licen[sc]e|open[- ]access|rights reserved/i.test(textOf(s)));
+  const large = stack(lines.filter(l => l.size >= body * 0.945 && l.size < body * 1.06 && l.y > p.height * 0.86), 1.7, 0.08).filter(s => DAYS.test(textOf(s)) || /^\W*(?:©|copyright|\p{L}{1,3}is (?:article|work|is an open))/iu.test(textOf(s)) && /licen[sc]e|open[- ]access|rights reserved/i.test(textOf(s)));
   for (const s of [...stack(lines.filter(l => l.size < body * 0.945 && l.y > p.height * 0.25), 1.7, 0.08), ...large]) {
     const t = textOf(s), legal = LEGAL.test(t), start = s[0].text.replace(/^[\s*†‡§¶#✉▯\d,a-e]{0,4}(?=\s|\p{Lu}|$)/u, ''), n = words(s), top = s[0].y;
     if (n < 3 && !/^corresponding authors?:?$/i.test(t) || /^(?:fig|tab|scheme|chart|abstract|keywords?|references?)/i.test(t) || /^\s*\[?\(?1[\].)]/.test(t) && n > 60 || STOP.test(t)) continue;
     const place = (t.match(new RegExp(PLACE, 'gi')) || []).length, marked = raisedAt(s[0]) || /^[*†‡§¶#✉]/.test(s[0].text), about = ABOUT.test(t) || DAYS.test(t);
     if (!(place && (n / place < 30 || marked) || about && (n < 90 || legal || DATES.test(start)) || marked && top > p.height * 0.6 && n < 60)) continue;
     if (n > (legal ? 400 : 220) || s.filter(l => l.cells > 2).length > s.length * 0.4) continue;
-    out.push({ lines: s, place: place > 0 && !legal && n / place < 25 && !/\bcorrespond/i.test(t.slice(0, 60)) && !DATES.test(start) });
+    out.push({ lines: s, place: place > 0 && !legal && n / place < 25 && !/\bcorrespond|\bto cite\b|\bcite this\b|\bet al\b/i.test(t.slice(0, 90)) && !DATES.test(start) });
   }
   // One address may name no university, like the others beside it.
   for (const o of out) if (!o.place && raisedAt(o.lines[0]) && /^\s*\d/.test(o.lines[0].text) && !ABOUT.test(textOf(o.lines)) && out.some(q => q.place && raisedAt(q.lines[0]) && Math.abs(q.lines[0].size - o.lines[0].size) < 0.3 && Math.abs(q.lines[0].x - o.lines[0].x) < 3)) o.place = true;
