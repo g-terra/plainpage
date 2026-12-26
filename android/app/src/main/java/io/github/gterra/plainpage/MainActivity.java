@@ -127,6 +127,7 @@ public class MainActivity extends Activity {
         if (p.endsWith(".css")) return "text/css";
         if (p.endsWith(".woff2")) return "font/woff2";
         if (p.endsWith(".pdf")) return "application/pdf";
+        if (p.endsWith(".wasm")) return "application/wasm";
         return "application/octet-stream";
     }
 

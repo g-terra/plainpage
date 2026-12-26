@@ -1,0 +1,14 @@
+pp-doclayout-s.onnx
+  PP-DocLayout-S, Copyright PaddlePaddle Authors, Apache License 2.0 (see APACHE-LICENSE.txt).
+  https://huggingface.co/PaddlePaddle/PP-DocLayout-S
+  Converted to ONNX, not retrained: https://huggingface.co/stefanj0/PP-DocLayout-S-ONNX
+  sha256 33688dbee1c23e34b81777e97cb428eb40f24b242c02b5f623484959e830aec8
+
+ort.wasm.min.mjs, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm
+  ONNX Runtime Web 1.31.1, Copyright Microsoft Corporation, MIT License (see onnxruntime-LICENSE.txt).
+  https://www.npmjs.com/package/onnxruntime-web
+
+lines-1.bin
+  Trained for Plainpage. Learned from articles of the PubMed Central Open Access Subset (CC BY and CC0) and from
+  DocLayNet v1.2, Copyright IBM Corp., CDLA-Permissive-1.0 (https://huggingface.co/datasets/docling-project/DocLayNet-v1.2).
+  It holds numbers only, no text of these documents.

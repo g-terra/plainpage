@@ -1,6 +1,8 @@
 import * as pdfjs from './pdf4/pdf.min.mjs';
 import { extractPage } from './extract.js';
 import { convert } from './convert.js';
+import { layoutPass, MODEL } from './layout.js';
+import { lineModel } from './lines.js';
 import * as store from './store.js';
 import { searchDoc, around } from './search.js';
 import { createNotebook } from './notebook.js';
@@ -17,7 +19,7 @@ import { unitsOf } from './units.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
 
 const native = window.PlainpageNative; // present only inside the Android app
-const VERSION = 6; // raise when conversion rules change, so saved articles are rebuilt
+const VERSION = 10; // raise when conversion rules change, so saved articles are rebuilt
 const at = p => new URL(p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = at('./pdf4/pdf.worker.min.mjs');
 const openPdf = bytes => pdfjs.getDocument({ data: bytes.slice(), fontExtraProperties: true, verbosity: 0, standardFontDataUrl: at('./pdf4/standard_fonts/'), cMapUrl: at('./pdf4/cmaps/'), cMapPacked: true }).promise;
@@ -98,13 +100,18 @@ function askRemove(d) {
   openSheet('Remove this article?', el('p', { textContent: `“${d.title}” and its ${d.marks.length} marks and notes will be deleted from this device. This cannot be undone.` }),
     el('div', { className: 'row' }, act('trash', 'Remove', async () => { await store.removeDoc(d.id); sheet.close(); showLibrary(); }, 'primary'), el('button', { className: 'btn', textContent: 'Keep', onclick: () => sheet.close() })));
 }
-async function build(bytes, name) {
-  const doc = await openPdf(bytes), out = []; stage = 'reading the text';
+// `seen` holds the marks of an earlier layout pass. They stay true when only the rules change, so they are used again.
+let looking = null; const doneLooking = () => { looking?.close(); looking = null; };
+async function build(bytes, name, seen) {
+  const doc = await openPdf(bytes), out = [], old = seen?.model === MODEL && seen.pages.length === doc.numPages ? seen : null; stage = 'reading the text';
   for (let i = 1; i <= doc.numPages; i++) {
     if (i === 1 || i % 5 === 0 || i === doc.numPages) say(`Reading page ${i} of ${doc.numPages}…`);
-    const p = await doc.getPage(i); out.push(await extractPage(p)); p.cleanup();
+    const p = await doc.getPage(i), page = await extractPage(p), seen = old ? old.pages[i - 1] : page.items.length ? await (looking ||= layoutPass()).see(p, page.turn) : { parts: [], marks: [] };
+    out.push(seen ? { ...page, ...seen } : page); p.cleanup();
   }
-  stage = 'rebuilding the text'; const data = convert(out); doc.loadingTask.destroy();
+  if (looking?.failed) console.warn('layout pass:', looking.failed);
+  stage = 'rebuilding the text'; const data = convert(out, await lineModel()); doc.loadingTask.destroy();
+  if (out.every(p => p.parts)) data.layout = { model: MODEL, pages: out.map(({ parts, marks }) => ({ parts, marks })) };
   if (data.title === 'Untitled') data.title = name.replace(/\.pdf$/i, '');
   return data;
 }
@@ -151,7 +158,7 @@ async function addAll(list) {
     }
     lead = ''; if (!$('#library').hidden) await readShelf();
     say([`${count(n.new, 'article')} added.`, n.here && `${n.here} already in the library.`, stopAdding && 'Stopped.', bad.length && `Could not be read: ${bad.join(', ')}.`].filter(Boolean).join(' '));
-  } finally { adding = false; lead = ''; $('#stopBtn').hidden = true; }
+  } finally { doneLooking(); adding = false; lead = ''; $('#stopBtn').hidden = true; }
 }
 function addFolder() {
   if (!native) return $('#dir').click();
@@ -162,7 +169,7 @@ async function load(id, hit) {
   rec = await store.getDoc(id);
   const bytes = await store.getFile(id);
   if (rec.v !== VERSION) {
-    const was = rec.data; say('Updating this article to the newest conversion…'); rec.data = await build(bytes, rec.name); rec.v = VERSION;
+    const was = rec.data; say('Updating this article to the newest conversion…'); rec.data = await build(bytes, rec.name, was.layout); doneLooking(); rec.v = VERSION;
     rec.marks = remap(rec.marks, was.blocks, rec.data.blocks);
     const [here] = remap([{ block: rec.pos.block, s: 0, e: 1 }], was.blocks, rec.data.blocks), S = rec.data.sections;
     rec.pos = { ...rec.pos, block: here.block, sec: Math.max(0, S.findIndex(s => here.block >= s.from && here.block <= s.to)) };

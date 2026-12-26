@@ -5,9 +5,9 @@
 // Old-style script on purpose: it must run in browsers too old for the app itself.
 var results = [], out = document.getElementById('out');
 function note(name, ok, info) { results.push({ name: name, ok: ok, info: String(info || '') }); var li = document.createElement('li'); li.textContent = name + ': ' + (ok ? 'OK' : 'FAILED') + (info ? ' (' + info + ')' : ''); out.appendChild(li); }
-function test(name, fn) { return function () { return new Promise(function (done) {
+function test(name, fn, ms) { return function () { return new Promise(function (done) {
   var over = false, end = function (ok, i) { if (!over) { over = true; clearTimeout(t); note(name, ok, i); done(); } };
-  var t = setTimeout(function () { end(false, 'no answer after 12 seconds'); }, 12000);
+  var t = setTimeout(function () { end(false, 'no answer after ' + (ms || 12000) / 1000 + ' seconds'); }, ms || 12000);
   try { Promise.resolve(fn()).then(function (i) { end(true, i); }, function (e) { end(false, (e && e.name) + ': ' + (e && e.message)); }); } catch (e) { end(false, e.name + ': ' + e.message); } }); }; }
 function imp(u) { return new Function('u', 'return import(u)')(u); }
 function script(u) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = function () { no(new Error('did not load')); }; document.head.appendChild(s); }); }
@@ -18,6 +18,10 @@ var steps = [
   test('Load the sample PDF', function () { return fetch(here + 'sample.pdf').then(function (r) { return r.arrayBuffer(); }).then(function (b) { bytes = new Uint8Array(b); return bytes.length + ' bytes'; }); }),
   test('Saving on this device', function () { return new Promise(function (ok, no) { var r = indexedDB.open('plainpage-check', 1); r.onupgradeneeded = function () { r.result.createObjectStore('f'); }; r.onerror = function () { no(r.error); }; r.onsuccess = function () { var t = r.result.transaction('f', 'readwrite'); t.objectStore('f').put(bytes, 'x'); t.oncomplete = function () { r.result.close(); ok('saved'); }; t.onerror = t.onabort = function () { no(t.error); }; }; }); }),
   test('Current PDF engine', function () { return imp(here + 'pdf4/pdf.min.mjs').then(function (l) { return read(l, here + 'pdf4/pdf.worker.min.mjs'); }); }),
+  test('Marking the parts of a page', function () { return Promise.all([imp(here + 'pdf4/pdf.min.mjs'), imp(here + 'layout.js')]).then(function (m) {
+    m[0].GlobalWorkerOptions.workerSrc = here + 'pdf4/pdf.worker.min.mjs'; var pass = m[1].layoutPass(), t = Date.now(), first;
+    return m[0].getDocument({ data: bytes.slice(0) }).promise.then(function (d) { return d.getPage(1); }).then(function (p) { return pass.see(p).then(function (a) { first = Date.now() - t; t = Date.now(); return pass.see(p); }); })
+      .then(function (a) { var failed = pass.failed; pass.close(); if (failed || !a) throw new Error(failed || 'no marks'); return 'first page ' + first + ' ms, next ' + (Date.now() - t) + ' ms'; }); }); }, 45000),
   test('Rebuilding the text', function () { return imp(here + 'convert.js').then(function (m) { return typeof m.convert; }); }),
   test('Reader program', function () { return imp(here + 'extract.js').then(function (m) { return typeof m.extractPage + ', select by tap: ' + !!(document.caretPositionFromPoint || document.caretRangeFromPoint) + ', structuredClone: ' + (typeof structuredClone); }); })];
 steps.reduce(function (p, s) { return p.then(s); }, Promise.resolve()).then(function () {

@@ -40,6 +40,75 @@ version number, at most once a day or when the reader taps "Check for updates". 
 16. A page whose text mostly runs up or down holds a table printed sideways. It is read turned, and its picture is shown turned.
 17. Text and pictures that the author cropped away (outside a form's edge or a clipping path) are not on the page, so they are not read.
 18. Lists of references may set in the first line or the later ones, and may go on after a publisher's note.
+19. References are found without a heading when `[1] [2] ...` counts up, and when entries are numbered "1 Name" without a full stop.
+    "(12, 13)" is a citation only when nearly all such brackets name references, in order. `[1-40]` can be part of a name.
+20. Notes set in the margin of the first pages are footnotes, not part of the sentences beside them.
+21. An article where few pages look two-column is read as one column.
+22. The top of page one is read by itself (`front.js`): title and subtitle, names, each address, then dates and other notes of the
+    publisher. Names and addresses may stand in a narrow column beside the abstract, or in small print at the foot of the page.
+23. The list of references is found first (`refs.js`), also when it is set in up to five columns or fills the foot of a page
+    under the text.
+24. Two columns are cut into bands only at a drawn line, or where the size of the text (not of a heading) changes on both sides.
+25. A heading may run over two or three lines. More lines than that in bold are a paragraph.
+26. Numbers of lines in the margin of a manuscript are removed. A big first letter goes back to its word.
+27. The notes in small print under a table belong to its picture. A figure whose caption stands on the next page keeps it.
+28. Where a journal prints captions over or under its tables is learned from the pages of the article.
+29. Pages with thousands of small drawn pieces are thinned first, so a chart of very many dots cannot stop the conversion.
+30. The first page is read by the white around its blocks. Where narrow text beside the abstract opens in mid-sentence, the left column under the abstract comes before it.
+31. A table in a drawn frame over its caption is taken by its frame, also the part that stands on the page before.
+32. A small fraction inside a sentence stays there: raised part, bar, lowered part.
+33. Rules of equal width, with only cells between them, hold one table. It is taken from the first rule to the last.
+34. A mark of the model that cuts through the lines of the other column stops at the gap between the columns.
+35. A box "Highlights" or "Key points" inside a sentence waits for the next heading.
+36. Large words left of the title ("OPEN", "Data descriptor") are the journal's. Names in large type over the title are the authors'.
+37. A page in three columns is read one column after the other, from the top of the page or from the last wide line.
+38. A cover page (the title again on the next page) does not count as the first page. What it says stands after the title.
+39. A table printed sideways beside the text is turned and shown as a picture. The sentence next to it stays whole.
+40. A line with an equals sign and a number in brackets far to its right is an equation, and it is shown as a picture.
+41. A caption alone at the foot of a page belongs to the picture that fills the next page. "See legend on previous page" is dropped.
+42. A line that starts with "Figure 2." but goes on with a sentence from the column or page before is no caption.
+43. A line "Graphical abstract" is the caption of the picture near it.
+44. A list of abbreviations under a table belongs to the table's notes, not to the text.
+45. Letters drawn as one (Th, fi, ffi) come back from the glyph's name in the PDF when the PDF's own text lost them. Nothing is guessed.
+46. The size of the text is measured outside tables and pictures. Small print in long tables does not count.
+47. No edge of a picture runs through a line of text. A label comes in whole. A sentence, a caption or a running title stays out.
+48. A picture with several panels is taken whole, also when the layout pass saw only one of them. Captions on a page share out the pictures together, so that each gets its own.
+49. A caption needs a picture or table. A line that only starts with "Figure 1.3)", or that has nothing but sentences next to it, stays text.
+50. A picture without a caption is shown where it stands, after the paragraph around it.
+51. "Equation (3)" names an equation, not a reference. The 2 in "cm2" is a power, not a note. The numbered steps of an algorithm are code.
+52. Digits that older Adobe fonts keep in a private range are read as digits.
+53. Where the layout pass and the rules found the same table, the pass may add the first or last rows, and may end the table
+    where only running text follows. It never takes a caption, a reference or a line of a paragraph into the table.
+54. The parts of a table that runs over several pages stand together, in order, and the first part has the caption. A page
+    with nothing but rows, after a page of the same table, is a part of it.
+55. A caption is never a running foot, also when it names a web address. The volume and page of the journal on page one are.
+56. "CONTACT" and "*Correspondence" are notes, not addresses, also when an address stands right under them.
+
+## Layout pass
+A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article
+is added. It marks where tables, pictures, equations, captions and notes seem to be. The rules decide; the marks only support them.
+
+- The marks never supply words. All words come from the PDF.
+- A mark can be wrong. It counts only when the page agrees: a table or picture without a caption also needs drawn lines and
+  several loose pieces of text, and no mark may take in prose or a list of references.
+- Marks join table cells and picture labels to their picture, find tables that go on without a caption, and join the pieces of an equation.
+- Marks are saved with the article (`data.layout`), so a later change to the rules does not need the pass again.
+- If the model cannot run or takes too long, the rules work alone, as before.
+- Why the small one: in a browser with one thread, PP-DocLayoutV4 (37 MB) took about 5.5 s a page and this one (5 MB) 0.1 to 0.2 s, on
+  the same computer. On 20 articles the converted text came out nearly the same. It needs WebAssembly SIMD (Chrome 91 or newer).
+- The tablet check (`python3 tools/check-server.py`, port 5181) shows whether it runs on a tablet, and how fast.
+
+## Line pass
+A second small model (`app/lines.js`, `app/layout/lines-1.bin`, under 1 MB) says for every printed line how sure it is that the line
+is running text. It is made of decision trees, not of a language model: it looks at place, size, print, a few signs in the words, the
+marks of the layout pass, and the three lines before and after.
+
+- It is asked only where a wrong choice shows. A line it is very sure is no text goes to the notes, so nothing is lost and the paragraph
+  around it stays whole. Text it is sure of stays in the text where the rules would fold it into a note, a reference or a picture.
+- Captions that the rules found, titles, authors and what stands in the margin are left to the rules.
+- It learned from open articles (CC BY and CC0) with the publisher's own file as the answer, and from documents of DocLayNet.
+- It needs the marks of the layout pass. Without them, or without the file, the rules work alone, as before.
+- A change to `measure()` in `lines.js` needs a newly trained file. The test checks that both fit.
 
 ## Reading
 - One section at a time, in pages, not scrolling (scrolling smears on e-ink).

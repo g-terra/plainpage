@@ -1,0 +1,110 @@
+// The top of the first page: title, authors and their addresses. Journals set these in large, narrow or ragged lines, with
+// their own notes beside them, so they are read here as pieces that stand together and not as lines of running text.
+
+const JOURNAL = /\bjournal\b|^(plos|bmc|frontiers in|medicine®?$|nature\b.{0,20}$|scientific reports$)/i;
+const SORT = /^(?:(?:open access|original|research|review|brief|short|regular|full(?: length)?|invited|systematic|clinical|case|edge|technical|methods?|data|mini|rapid|meeting|perspectives?|resource|tools?|new|science|special|topical)\s*(?:and|&)?\s*)*(?:articles?|papers?|reports?|communications?|reviews?|studies|stud(?:y|ies) protocol|protocols?|letters?|editorials?|commentar(?:y|ies)|notes?|research|advances?|resources?|perspectives?)$/i;
+const STOP = /^(?:(?:graphical |visual )?abstract|in brief|a\s?b\s?s\s?t\s?r\s?a\s?c\s?t|summary|resumo|introduction|1\.?\s+introduction|background|synopsis|highlights|key ?words?|key points|significance|objectives?|aims?|purpose|article info(?:rmation)?|importance)\b[\s.:—-]*/i;
+const DATES = /^(?:received|accepted|published|revised|submitted|doi|https?:|©|copyright|\*?\s*correspond(?:ence|ing)|open access|how to cite|e-?mail)\b/i;
+const count = t => t.trim().split(/\s+/).length;
+const raisedAt = l => l.marks.some(m => m.t === 'sup' && m.s === 0);
+
+// Lines of one kind that go on below each other.
+function stack(lines, near = 1.75, like = 0.12) {
+  // Two long columns side by side, as the white between them tells, never share a line.
+  const at = l => l.items?.[0]?.block, tall = b => b !== undefined && lines.filter(l => at(l) === b).length > 7, apart = (a, b) => at(a) !== at(b) && tall(at(a)) && tall(at(b));
+  const out = [];
+  const rows = []; for (const l of [...lines].sort((a, b) => a.y - b.y)) { const r = rows.at(-1); if (r && l.y - r[0].y < 1) r.push(l); else rows.push([l]); }
+  for (const l of rows.flatMap(r => r.sort((a, b) => a.x - b.x))) {
+    const s = out.findLast(s => s.some(o => Math.abs(o.y - l.y) < 2 && !apart(o, l) && Math.abs(o.size - l.size) < o.size * like && l.x >= o.x2 - 2 && (l.x - o.x2 < o.size * 3 || l.x - o.x2 < o.size * 12 && lines.some(n => Math.abs(n.size - l.size) < 0.3 && Math.abs(n.y - l.y) > 2 && Math.abs(n.y - l.y) < l.size * 1.9 && n.x < o.x2 - 3 && n.x2 > l.x + 3))) || (q => Math.abs(q.size - l.size) < q.size * like && q.bold === l.bold && l.y - q.y < Math.max(q.size, l.size) * near && s.some(o => l.y - o.y < o.size * near * 1.1 && Math.min(o.x2, l.x2) - Math.max(o.x, l.x) > Math.min(o.w, l.w) * 0.3))(s.at(-1)));
+    if (s) s.push(l); else out.push([l]);
+  }
+  return out;
+}
+// In a list of names nearly every word has a capital.
+const names = t => { const w = t.match(/\p{L}{2,}/gu) || []; return w.length > 3 && w.filter(q => /^\p{Lu}/u.test(q)).length > w.length * 0.75; };
+// In a sentence most words have none.
+const plain = t => { const w = t.match(/\p{L}{2,}/gu) || []; return w.length > 14 && w.filter(q => /^\p{Ll}/u.test(q)).length > w.length * 0.8; };
+const words = s => s.reduce((n, l) => n + count(l.text), 0), textOf = s => s.map(l => l.text).join(' ');
+
+export const areNames = s => names(textOf(s));
+
+export function readFront(p, lines, body, ABOUT) {
+  const high = lines.filter(l => l.y < p.height * 0.62 && l.size > body * 0.98 && /\p{L}/u.test(l.text)), all = stack(high.filter(l => !SORT.test(l.text.trim()) || l.size < body * 1.02));
+  const fit = s => words(s) >= 3 && textOf(s).length > 14 && !(JOURNAL.test(textOf(s)) && words(s) < 13) && !STOP.test(s[0].text) && !/^\s*(doi|https?|vol(ume)?)\b/i.test(textOf(s)) && s.length < 9;
+  const large = all.filter(s => s[0].size > body * 1.12 && fit(s)).sort((a, b) => b[0].size - a[0].size);
+  // The largest type wins; a longer text in nearly the same size beats a short one.
+  let title = large[0] && (large.find(s => s[0].size > large[0][0].size * 0.72 && words(s) >= 5 && words(large[0]) < 5) || large[0]);
+  if (!title) { title = all.find(s => fit(s) && words(s) >= 5 && s.every(l => l.bold) && s[0].y < p.height * 0.35 && s[0].size >= body); }
+  if (!title) return null;
+  for (const l of high) { const q = title.at(-1); if (!title.includes(l) && Math.abs(l.size - q.size) < q.size * 0.05 && l.bold === q.bold && l.y > q.y && (l.y - q.y < q.size * 1.6 || l.y - q.y < q.size * 2.2 && Math.abs(l.x - q.x) < 2) && l.x < q.x2 && l.x2 > q.x) title.push(l); } // "…: a / case report"
+  // One word far to the right, over the first line, names the section of the journal.
+  while (title.length > 1 && count(title[0].text) < 3 && title[0].x > p.width * 0.55 && title[1].x < p.width * 0.4) title = title.slice(1);
+  // A second line in smaller type under the title belongs to it, when it is no list of names.
+  const foot = title.at(-1), under = all.find(s => s !== title && s[0].y > foot.y && s[0].y - foot.y < foot.size * 1.9 && s[0].size >= foot.size * 0.6 && s[0].size > body * 1.25 && s[0].bold === foot.bold && Math.min(s[0].x2, foot.x2) > Math.max(s[0].x, foot.x) && (words(s) > 3 || /^an? .*\b(?:study|report|review|trial|analysis|protocol)$/i.test(textOf(s))) && !s.some(l => l.marks.some(m => m.t === 'sup')) && textOf(s).split(/\s+/).filter(w => /^\p{Ll}{3,}/u.test(w)).length >= 2);
+  if (under) title = [...title, ...under];
+  const y = title[0].y - title[0].size, y2 = title.at(-1).y, x = Math.min(...title.map(l => l.x)), x2 = Math.max(...title.map(l => l.x2)), rest = lines.filter(l => !title.includes(l));
+  // Whatever small print stands beside the title is the publisher's.
+  const beside = rest.filter(l => l.y > y && l.y - l.size < y2 && l.size < title[0].size * 0.72 && (l.x > x2 || l.x2 < x + 2) && l.w < p.width * 0.35);
+  for (const s of stack(rest.filter(l => l.w < p.width * 0.3 && l.size < title[0].size * 0.72))) if (s.some(l => beside.includes(l)) && s.every(l => l.x > x2 - 2 || l.x2 < x + 2)) beside.push(...s.filter(l => !beside.includes(l)));
+  // Names and addresses go on until the abstract, or until the text begins.
+  const below = rest.filter(l => l.y > y2 && !beside.includes(l)), long = below.filter(l => l.w > p.width * 0.36 && l.text.length > 45);
+  const stop = Math.min(p.height * 0.75, ...below.filter(l => STOP.test(l.text)).map(l => l.y - l.size), ...stack(long).filter(s => (s.length >= 5 || s.length > 1 && s[0].size > body * 0.97 && plain(textOf(s))) && !names(textOf(s)) && !/\b(universit|department|institut|hospital|faculty|school of|college)/i.test(textOf(s.slice(0, 3)))).map(s => s[0].y - s[0].size));
+  const zone = below.filter(l => l.y < stop - 1), level = below.filter(l => l.y >= stop - 1 && l.y - l.size < stop + 1), who = [], side = [...beside];
+  // Some journals print the names over the title.
+  for (const s of stack(rest.filter(l => l.y < y && y - l.y < title[0].size * 2.5 && l.size > body * 0.9 && !beside.includes(l)))) if (names(textOf(s)) && words(s) > 3) who.push(s);
+  for (const s of stack(zone, 1.9)) {
+    if (/^\p{Ll}{3,} \p{Ll}/u.test(s[0].text) && words(s) > 6) continue; // the end of the abstract, at the top of the next column
+    const at = s.findIndex((l, i) => i && DATES.test(l.text)); if (at > 0) side.push(...s.splice(at));
+    // The last piece may go on beside the word "Abstract".
+    for (const l of below) { const q = s.at(-1); if (level.length && !zone.includes(l) && l.y > q.y && l.y - q.y < q.size * 1.9 && l.w < p.width * 0.3 && Math.abs(l.x - q.x) < q.size && Math.abs(l.size - q.size) < 0.3 && l.bold === q.bold && level.every(o => o === l || o.x > l.x2 + 4 || o.x2 < l.x - 4)) s.push(l); }
+    const t = textOf(s);
+    if (/^(?:read online|access|metrics & more|article recommendations|\W*s[ıi]\W*supporting information|cite this:.*|check for updates|open access|view article online|view journal.*)$/i.test(t.trim())) { side.push(...s); continue; }
+    if (ABOUT.test(t) && !raisedAt(s[0]) && !/\b(universit|department|institut|hospital|faculty|school of|college)/i.test(t)) side.push(...s); else who.push(s);
+  }
+  return { title, who, side, y, stop };
+}
+
+// A narrow column of the publisher's own beside the abstract or the text.
+export function readSide(p, lines, ABOUT, taken = []) {
+  const long = stack(lines.filter(l => l.w > p.width * 0.3 && l.text.length > 40), 2.2).filter(s => s.length > 3).map(s => ({ size: s[0].size, x: Math.min(...s.map(l => l.x)), x2: Math.max(...s.map(l => l.x2)), y: s[0].y - s[0].size, y2: s.at(-1).y + s[0].size }));
+  const out = [], seen = (l, q) => (p.parts || []).some(r => r.kind === 'picture' && l.x > r.x - 3 && l.x2 < r.x2 + 3 && l.y > r.y && l.y < r.y2 + 3);
+  for (const s of stack(lines.filter(l => l.w < p.width * 0.3 && !seen(l)), 1.9)) {
+    const goes = taken.some(o => Math.abs(o.x - s[0].x) < 2 && Math.abs(o.size - s[0].size) < 0.3 && s[0].y > o.y && s[0].y - o.y < o.size * 1.9); // the end of a piece already taken
+    if (!(goes || ABOUT.test(textOf(s))) || /^(?:fig|tab)/i.test(s[0].text)) continue;
+    if (long.some(b => s[0].size < b.size * 0.97 && s.filter(l => l.y > b.y - 2 && l.y < b.y2 + 2).length > s.length / 2 && s.every(l => l.x2 < b.x - 2 || l.x > b.x2 + 2))) out.push(...s);
+  }
+  return out;
+}
+
+// Addresses and notes in small print at the foot of the first page, or down one side of it. Each is taken as a piece, before
+// the lines of the text next to it are read, and `where` says whether it is an address or a note.
+export function readFoot(p, lines, body, ABOUT, PLACE) {
+  const out = [];
+  const LEGAL = /^\W*(?:©|copyright|open access|\p{L}{1,3}is (?:is an )?open|this (?:article|work) is|publisher)/iu;
+  // A licence in the foot of the page can be as large as the text.
+  const DAYS = /^(?:(?:received|revised|accepted|published):?\s*|\p{Lu}\p{L}+ \d{1,2}, \d{4}\s*)+$/iu;
+  const large = stack(lines.filter(l => l.size >= body * 0.945 && l.size < body * 1.06 && l.y > p.height * 0.86), 1.7, 0.08).filter(s => DAYS.test(textOf(s)) || /^\W*(?:©|copyright|\p{L}{1,3}is (?:article|work|is an open))/iu.test(textOf(s)) && /licen[sc]e|open[- ]access|rights reserved/i.test(textOf(s)));
+  // "*Correspondence: …" and right under it "1 Department of …": two pieces.
+  const parted = s => { const i = ABOUT.test(s[0].text) ? s.findIndex((l, i) => i && raisedAt(l) && /^\s*1\s?\p{Lu}/u.test(l.text)) : -1; return i > 0 ? [s.slice(0, i), s.slice(i)] : [s]; };
+  for (const s of [...stack(lines.filter(l => l.size < body * 0.945 && l.y > p.height * 0.25), 1.7, 0.08).flatMap(parted), ...large]) {
+    const t = textOf(s), legal = LEGAL.test(t), start = s[0].text.replace(/^[\s*†‡§¶#✉▯\d,a-e]{0,4}(?=\s|\p{Lu}|$)/u, ''), n = words(s), top = s[0].y;
+    if (n < 3 && !/^corresponding authors?:?$/i.test(t) || /^(?:fig|tab|scheme|chart|abstract|keywords?|references?)/i.test(t) || /^\s*\[?\(?1[\].)]/.test(t) && n > 60 || STOP.test(t)) continue;
+    const place = (t.match(new RegExp(PLACE, 'gi')) || []).length, marked = raisedAt(s[0]) || /^[*†‡§¶#✉]/.test(s[0].text), about = ABOUT.test(t) || DAYS.test(t);
+    if (!(place && (n / place < 30 || marked) || about && (n < 90 || legal || DATES.test(start)) || marked && top > p.height * 0.6 && n < 60)) continue;
+    if (n > (legal ? 400 : 220) || s.filter(l => l.cells > 2).length > s.length * 0.4) continue;
+    out.push({ lines: s, place: place > 0 && !legal && n / place < 25 && !/^\W*CONTACT\b/.test(t) && !/\bcorrespond|\bto cite\b|\bcite this\b|\bet al\b/i.test(t.slice(0, 90)) && !DATES.test(start) });
+  }
+  // One address may name no university, like the others beside it.
+  for (const o of out) if (!o.place && raisedAt(o.lines[0]) && /^\s*\d/.test(o.lines[0].text) && !ABOUT.test(textOf(o.lines)) && out.some(q => q.place && raisedAt(q.lines[0]) && Math.abs(q.lines[0].size - o.lines[0].size) < 0.3 && Math.abs(q.lines[0].x - o.lines[0].x) < 3)) o.place = true;
+  return out;
+}
+
+// Some journals print the names, and then the addresses, in the narrow column beside the abstract. `lines` is what that column holds.
+export function readNames(p, lines, ABOUT, PLACE) {
+  const all = stack(lines.filter(l => l.y < p.height * 0.7), 1.9), about = s => ABOUT.test(textOf(s)), place = s => (textOf(s).match(new RegExp(PLACE, 'gi')) || []).length;
+  const who = all.find(s => names(textOf(s).replace(/^authors?:?\s/i, '')) && s[0].y < p.height * 0.5 && !about(s) && !place(s) && !STOP.test(s[0].text) && !/^\d/.test(s[0].text) && words(s) < 90 && !all.some(o => o[0].y < s[0].y && place(o)));
+  const from = who || [{ y: 0 }], far = who ? who.at(-1).y + p.height * 0.25 : p.height * 0.6;
+  const homes = all.filter(s => s !== who && s[0].y > from[0].y && s[0].y < far && !about(s) && !DATES.test(s[0].text) && place(s) && words(s) / place(s) < 25);
+  for (const s of all) if (!homes.includes(s) && s !== who && raisedAt(s[0]) && !about(s) && s.length < 5 && homes.some(h => h[0].y < s[0].y && s[0].x < h[0].x2) && homes.some(h => h[0].y > s[0].y && Math.abs(h[0].size - s[0].size) < 0.3)) homes.push(s); // "4 Music Lab, Lausanne", between two others
+  return { who, homes: homes.sort((a, b) => a[0].y - b[0].y) };
+}
