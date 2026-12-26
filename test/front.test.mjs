@@ -72,3 +72,15 @@ test('a picture on the page before belongs to a caption that opens the next page
   const c = convert([sheet(run(60, 40)), sheet(run(520, 18), { art: [{ x: 72, x2: 520, y: 60, y2: 490, image: true }] }), sheet([[60, 72, 'Fig. 1. What the tutors did in the first of the three weeks.', 8], ...run(110, 40)])]), f = c.blocks.filter(b => b.type === 'figure');
   assert.equal(f.length, 1); assert.equal(f[0].crop.page, 2); assert.match(f[0].text, /^Fig\. 1/);
 });
+test('large words of the journal left of the title stay out of it', () => {
+  const c = convert([sheet([[80, 20, 'OPEN', 16], [90, 150, 'How tutors teach in small', 24], [118, 150, 'groups in the first winter', 24], [118, 20, 'DATA DESCRIPTOR', 11.5], [150, 150, 'Ann Baker, Carl Dean and Eva Frost', 10, B], [180, 72, 'Abstract', 11, B], ...run(196, 40)]), sheet(run(60, 50))]);
+  assert.equal(c.title, 'How tutors teach in small groups in the first winter'); assert.ok(!paras(c).some(t => /DESCRIPTOR|OPEN/.test(t)));
+});
+test('a running title with the page number on its line goes too', () => {
+  const page = (n, head) => sheet([...head, ...run(70, 45)]), c = convert([page(1, []), page(2, [[45, 400, 'Tutor Informatics', 10]]), page(3, [[45, 72, '3 Tutor Informatics', 10]]), page(4, [[45, 400, 'Tutor Informatics', 10]])]);
+  assert.ok(!c.blocks.some(b => /Informatics/.test(b.text)));
+});
+test('a box with the main points inside a sentence waits for the next heading', () => {
+  const page = sheet([...run(60, 10), [205, 72, 'Key points', 10, B], [220, 72, 'Tutors ask before they tell.', 9], [233, 72, 'Groups of six work best here.', 9], ...run(270, 12), [440, 72, 'Results', 12, B], ...run(458, 15)], { art: [{ x: 60, x2: 540, y: 190, y2: 245 }] }), c = convert([sheet(run(60, 50)), page]), t = c.blocks.map(b => b.text);
+  assert.ok(t.findIndex(x => /ask before/.test(x)) >= 0, t.join('\n')); assert.ok(!t.some(x => /ask before/.test(x) && x.length > 90));
+});

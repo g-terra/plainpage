@@ -57,6 +57,10 @@ version number, at most once a day or when the reader taps "Check for updates". 
 30. Where the abstract is a box wider than its column, both columns of that page are brought to the usual width before reading.
 31. A table in a drawn frame over its caption is taken by its frame, also the part that stands on the page before.
 32. A small fraction inside a sentence stays there: raised part, bar, lowered part.
+33. Rules of equal width, with only cells between them, hold one table. It is taken from the first rule to the last.
+34. A mark of the model that cuts through the lines of the other column stops at the gap between the columns.
+35. A box "Highlights" or "Key points" inside a sentence waits for the next heading.
+36. Large words left of the title ("OPEN", "Data descriptor") are the journal's. Names in large type over the title are the authors'.
 
 ## Layout pass
 A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article

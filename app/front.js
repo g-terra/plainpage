@@ -48,11 +48,15 @@ export function readFront(p, lines, body, ABOUT) {
   const below = rest.filter(l => l.y > y2 && !beside.includes(l)), long = below.filter(l => l.w > p.width * 0.36 && l.text.length > 45);
   const stop = Math.min(p.height * 0.75, ...below.filter(l => STOP.test(l.text)).map(l => l.y - l.size), ...stack(long).filter(s => (s.length >= 5 || s.length > 1 && s[0].size > body * 0.97 && plain(textOf(s))) && !names(textOf(s)) && !/\b(universit|department|institut|hospital|faculty|school of|college)/i.test(textOf(s.slice(0, 3)))).map(s => s[0].y - s[0].size));
   const zone = below.filter(l => l.y < stop - 1), level = below.filter(l => l.y >= stop - 1 && l.y - l.size < stop + 1), who = [], side = [...beside];
+  // Some journals print the names over the title.
+  for (const s of stack(rest.filter(l => l.y < y && y - l.y < title[0].size * 2.5 && l.size > body * 0.9 && !beside.includes(l)))) if (names(textOf(s)) && words(s) > 3) who.push(s);
   for (const s of stack(zone, 1.9)) {
+    if (/^\p{Ll}{3,} \p{Ll}/u.test(s[0].text) && words(s) > 6) continue; // the end of the abstract, at the top of the next column
     const at = s.findIndex((l, i) => i && DATES.test(l.text)); if (at > 0) side.push(...s.splice(at));
     // The last piece may go on beside the word "Abstract".
     for (const l of below) { const q = s.at(-1); if (level.length && !zone.includes(l) && l.y > q.y && l.y - q.y < q.size * 1.9 && l.w < p.width * 0.3 && Math.abs(l.x - q.x) < q.size && Math.abs(l.size - q.size) < 0.3 && l.bold === q.bold && level.every(o => o === l || o.x > l.x2 + 4 || o.x2 < l.x - 4)) s.push(l); }
     const t = textOf(s);
+    if (/^(?:read online|access|metrics & more|article recommendations|\W*s[ıi]\W*supporting information|cite this:.*|check for updates|open access|view article online|view journal.*)$/i.test(t.trim())) { side.push(...s); continue; }
     if (ABOUT.test(t) && !raisedAt(s[0]) && !/\b(universit|department|institut|hospital|faculty|school of|college)/i.test(t)) side.push(...s); else who.push(s);
   }
   return { title, who, side, y, stop };
@@ -74,10 +78,14 @@ export function readSide(p, lines, ABOUT, taken = []) {
 // the lines of the text next to it are read, and `where` says whether it is an address or a note.
 export function readFoot(p, lines, body, ABOUT, PLACE) {
   const out = [];
-  for (const s of stack(lines.filter(l => l.size < body * 0.945 && l.y > p.height * 0.25), 1.7, 0.08)) {
-    const t = textOf(s), legal = /^\W*(?:©|copyright|open access|this (?:is an )?open|publisher)/i.test(t), start = s[0].text.replace(/^[\s*†‡§¶#✉▯\d,a-e]{0,4}(?=\s|\p{Lu}|$)/u, ''), n = words(s), top = s[0].y;
-    if (n < 3 || /^(?:fig|tab|scheme|chart|abstract|keywords?|references?)/i.test(t) || /^\s*\[?\(?1[\].)]/.test(t) && n > 60 || STOP.test(t)) continue;
-    const place = (t.match(new RegExp(PLACE, 'gi')) || []).length, marked = raisedAt(s[0]) || /^[*†‡§¶#✉]/.test(s[0].text), about = ABOUT.test(t);
+  const LEGAL = /^\W*(?:©|copyright|open access|this (?:is an )?open|this (?:article|work) is|publisher)/i;
+  // A licence in the foot of the page can be as large as the text.
+  const DAYS = /^(?:(?:received|revised|accepted|published):?\s*|\p{Lu}\p{L}+ \d{1,2}, \d{4}\s*)+$/iu;
+  const large = stack(lines.filter(l => l.size >= body * 0.945 && l.size < body * 1.06 && l.y > p.height * 0.86), 1.7, 0.08).filter(s => DAYS.test(textOf(s)) || /^\W*(?:©|copyright|this (?:article|work|is an open))/i.test(textOf(s)) && /licen[sc]e|open[- ]access|rights reserved/i.test(textOf(s)));
+  for (const s of [...stack(lines.filter(l => l.size < body * 0.945 && l.y > p.height * 0.25), 1.7, 0.08), ...large]) {
+    const t = textOf(s), legal = LEGAL.test(t), start = s[0].text.replace(/^[\s*†‡§¶#✉▯\d,a-e]{0,4}(?=\s|\p{Lu}|$)/u, ''), n = words(s), top = s[0].y;
+    if (n < 3 && !/^corresponding authors?:?$/i.test(t) || /^(?:fig|tab|scheme|chart|abstract|keywords?|references?)/i.test(t) || /^\s*\[?\(?1[\].)]/.test(t) && n > 60 || STOP.test(t)) continue;
+    const place = (t.match(new RegExp(PLACE, 'gi')) || []).length, marked = raisedAt(s[0]) || /^[*†‡§¶#✉]/.test(s[0].text), about = ABOUT.test(t) || DAYS.test(t);
     if (!(place && (n / place < 30 || marked) || about && (n < 90 || legal || DATES.test(start)) || marked && top > p.height * 0.6 && n < 60)) continue;
     if (n > (legal ? 400 : 220) || s.filter(l => l.cells > 2).length > s.length * 0.4) continue;
     out.push({ lines: s, place: place > 0 && !legal && n / place < 25 && !/\bcorrespond/i.test(t.slice(0, 60)) && !DATES.test(start) });
