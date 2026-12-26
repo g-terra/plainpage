@@ -32,7 +32,7 @@ function countLoose(lines) {
 }
 
 export function markRefs(pages, body) {
-  const lines = pages.flatMap(p => p.ordered), heads = lines.filter(l => isRefHead(l.text)), zones = [];
+  const lines = pages.flatMap(p => p.ordered), heads = lines.filter(l => isRefHead(l.text)).filter((l, _, hs) => !((/^\s*\p{Ll}/u.test(l.text) || /^\s*literature\W*$/i.test(l.text)) && hs.some(o => /^[\s\dIVX.]*\p{Lu}/u.test(o.text) && !/literature\W*$/i.test(o.text)))), zones = [];
   const best = (from, k) => STYLES.map(re => countUp(from, re, k)).sort((a, b) => b.length - a.length)[0];
   const dated = run => { const a = lines.indexOf(run[0][0]), z = lines.indexOf(run.at(-1)[0]); return lines.slice(a, z + 6).filter(l => YEAR.test(l.text)).length >= run.length * 0.5; };
   let last = 0;

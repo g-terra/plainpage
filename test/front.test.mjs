@@ -192,3 +192,28 @@ test('the volume of the journal goes away, and the contact stands in the notes',
     [740, 72, 'CONTACT Ann Baker ann@uni.example Department of Letters, University of Rome, Italy', 7]]), sheet(fill(50))]);
   assert.ok(!c.blocks.some(b => /101109/.test(b.text))); assert.ok(c.stats.removed.some(r => /101109/.test(r.text))); assert.ok(kinds(c, 'note').some(t => /^CONTACT/.test(t))); assert.ok(!paras(c).some(t => /CONTACT/.test(t)));
 });
+test('a section in smaller type is text, and a picture in it takes no text away', () => {
+  const small = (y, n, x, z = 9) => run(y, n, x, S + ' very edge').map(r => [r[0], r[1], r[2], z]), c = convert([sheet(two(60, 50)), sheet(two(60, 50)), sheet([...small(60, 18, 50), ...small(400, 28, 50), [380, 50, 'Figure 1. The tools that they had.', 8], ...small(60, 52, 310)], { art: [pic(80, 300, 250, 365)] })]), f = c.blocks.find(b => b.type === 'figure');
+  assert.ok(f.crop.x2 < 330 && f.crop.y > 280, JSON.stringify(f.crop)); assert.equal(f.inside, '');
+});
+test('a heading over the last lines before a table does not end the columns', () => {
+  const left = [...run(60, 38, 50, 'left ' + S.slice(6)), [578, 50, 'What came next', 10, { italic: true }], [600, 50, 'last ' + S.slice(6)]], right = run(60, 36, 310, 'right ' + S.slice(6)), tab = x => [[640, x, 'Table ' + (x > 300 ? 2 : 1) + '. The people', 7.5], ...Array.from({ length: 7 }, (_, i) => [[656 + i * 10, x, 'Group ' + i, 7], [656 + i * 10, x + 150, '1' + i, 7]]).flat()];
+  const t = convert([sheet(two(60, 50)), sheet([...left, ...right, ...tab(50), ...tab(310)]), sheet(two(60, 50))]).blocks.map(b => b.text).join('\n'); assert.ok(t.indexOf('last that fill') < t.indexOf('right that fill'));
+});
+test('a stored picture is shown when the layout pass is less sure of it', () => {
+  const page = art => sheet([...fill(20).slice(0, 19), [307, 72, L], ...fill(20, 540)], { art, parts: [seen('picture', 100, 330, 480, 515, 0.45)] });
+  assert.equal(kinds(convert([sheet(fill(50)), page([pic(101, 331, 480, 514)]), sheet(fill(50))]), 'figure').length, 1);
+});
+const listOf = (n, y) => Array.from({ length: n }, (_, i) => [y + i * 13, 72, `[${i + 1}] A. Author. A title of a study. Journal, 2020`]);
+test('a small "literature" or "reference" before the real list is no list', () => {
+  const c = convert([sheet([...fill(20), [345, 72, 'literature', 12, B], ...fill(25, 370)]), sheet([...fill(20), [345, 72, 'References', 12, B], ...listOf(12, 365)])]);
+  assert.equal(c.refs.length, 12); assert.ok(paras(c).length > 1);
+});
+test('"[2]–[5]" is one citation, "[3, Theorem 2.1]" too, and "(1–12)" names channels', () => {
+  const c = convert([sheet([[60, 72, 'It was shown before [1] and then in all of the later work [2]–[5] by us.'], [73, 72, 'The proof is in [6, Theorem 2.1] and the channels (1–12) are open to all.'], ...fill(20, 100), [400, 72, 'References', 12, B], ...listOf(12, 420)])]), b = c.blocks.find(b => b.cites);
+  const all = c.blocks.flatMap(b => (b.cites || []).map(m => [b.text.slice(m.s, m.e), m.ids.length])); assert.deepEqual(all, [['[1]', 1], ['[2]–[5]', 4], ['[6, Theorem 2.1]', 1]]);
+});
+test('an equation with signs the PDF does not name is shown as a picture', () => {
+  const c = convert([sheet([...fill(20), [345, 72, 'Rate of scavenging (%) = 1 ▯ (A1 ▯ A2)/A0 × 100% (2)', 10, { math: true }], ...fill(25, 370)]), sheet(fill(50))]);
+  assert.equal(kinds(c, 'math').length, 1);
+});

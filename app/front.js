@@ -94,6 +94,8 @@ export function readFoot(p, lines, body, ABOUT, PLACE) {
     if (n > (legal ? 400 : 220) || s.filter(l => l.cells > 2).length > s.length * 0.4) continue;
     out.push({ lines: s, place: place > 0 && !legal && n / place < 25 && !/^\W*CONTACT\b/.test(t) && !/\bcorrespond|\bto cite\b|\bcite this\b|\bet al\b/i.test(t.slice(0, 90)) && !DATES.test(start) });
   }
+  // "Corresponding Author:" in bold, and the name and address under it.
+  for (const o of out) if (o.place && out.some(q => q !== o && /^corresponding authors?\W*$/i.test(textOf(q.lines).trim()) && o.lines[0].y > q.lines[0].y && o.lines[0].y - q.lines.at(-1).y < o.lines[0].size * 2 && Math.abs(o.lines[0].x - q.lines[0].x) < 3)) o.place = false;
   // One address may name no university, like the others beside it.
   for (const o of out) if (!o.place && raisedAt(o.lines[0]) && /^\s*\d/.test(o.lines[0].text) && !ABOUT.test(textOf(o.lines)) && out.some(q => q.place && raisedAt(q.lines[0]) && Math.abs(q.lines[0].size - o.lines[0].size) < 0.3 && Math.abs(q.lines[0].x - o.lines[0].x) < 3)) o.place = true;
   return out;

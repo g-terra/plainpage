@@ -83,6 +83,12 @@ version number, at most once a day or when the reader taps "Check for updates". 
     with nothing but rows, after a page of the same table, is a part of it.
 55. A caption is never a running foot, also when it names a web address. The volume and page of the journal on page one are.
 56. "CONTACT" and "*Correspondence" are notes, not addresses, also when an address stands right under them.
+57. A section set in smaller type than the rest, such as the methods, is text. A picture in it takes none of it away.
+58. A heading and a line of text over a table do not end a pair of columns. Only other type directly below the white does.
+59. A picture that the layout pass is less sure of is shown when the PDF stores a picture in the same place.
+60. "literature" or "reference" in small letters is no heading of a list when the real one is there.
+61. "[5]–[10]" is one citation. "[12, Section 10.6]" is one too. A long range such as "channels (1-24)" does not count as citing.
+62. An equation whose signs the PDF does not name (▯) is shown as a picture, because its text cannot be read.
 
 ## Layout pass
 A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article
