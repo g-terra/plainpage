@@ -88,6 +88,8 @@ if (job === 'main') {
 } else if (job === 'files') {
   // Open a PDF, save the library, delete the article, bring it back: all through Android's file picker
   await press('Add'); await pickerTap(/^From another app/, '8-pick-pdf'); await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'PDF from the picker'); console.log('opened through the picker');
+  // The open article saves its place a moment later, and would write over a mark made behind its back
+  await run("document.querySelector('#libBtn').click()"); await until("!document.querySelector('#library').hidden", 'the library'); await wait(1200);
   await run("const s=await import('/store.js'); const d=(await s.allDocs())[0]; d.marks=[{id:'keep',block:3,s:0,e:9,kind:'key',last:true,note:'my note'}]; await s.putDoc(d); location.reload()"); await wait(2500);
   await tap('Settings'); await tap('Move or back up'); await wait(700); await press('Save library'); await pickerTap(/^save$/i, '9-save'); await wait(3000);
   await run("const s=await import('/store.js'); for (const d of await s.allDocs()) await s.removeDoc(d.id); location.reload()"); await wait(2500);
