@@ -26,7 +26,8 @@ test('an equation that is stored as a picture is shown where it stands', () => {
   const page = { ...sheet, items, marks: [], parts: [{ kind: 'formula', score: 0.8, x: 100, y: 150, x2: 260, y2: 175 }], art: [{ x: 90, y: 148, x2: 300, y2: 178, image: true }] };
   const blocks = convert([page]).blocks.flatMap(b => [b, ...(b.after || [])]), at = blocks.findIndex(b => b.type === 'math'); assert.ok(at > 0 && blocks[at].crop.y < 150 && /formula:$/.test(blocks[at - 1].text) && /^where/.test(blocks[at + 1].text));
 });
-test('words in a wide side margin are not glued to the line of text beside them', () => {
-  const page = () => ({ ...sheet, marks: [], parts: [], art: [], items: Array.from({ length: 30 }, (_, i) => ({ str: long, x: 166, y: 80 + i * 13, w: 380, size: 10 })).concat([{ str: 'of the four groups.', x: 28, y: 210, w: 70, size: 8 }]) });
-  const text = convert([page(), page(), page()]).blocks.filter(b => b.type === 'para').map(b => b.text).join(' '); assert.ok(!/groups\. This is a line/.test(text));
+test('a caption in a wide side margin is not glued to the lines of text beside it', () => {
+  const caption = ['Figure 1. Answers', 'of the four groups', 'in the first year.'].map((str, i) => ({ str, x: 28, y: 210 + i * 13, w: str.length * 4, size: 8 }));
+  const page = () => ({ ...sheet, marks: [], parts: [{ kind: 'picture', score: 0.9, x: 166, y: 60, x2: 546, y2: 190 }], art: [{ x: 166, y: 60, x2: 546, y2: 190, image: true }], items: Array.from({ length: 30 }, (_, i) => ({ str: long, x: 166, y: 210 + i * 13, w: 380, size: 10 })).concat(caption) });
+  const blocks = convert([page(), page(), page()]).blocks; assert.equal(blocks.filter(b => b.type === 'figure' && b.text === 'Figure 1. Answers of the four groups in the first year.').length, 3); assert.ok(!blocks.some(b => b.type === 'para' && /groups|year/.test(b.text)));
 });

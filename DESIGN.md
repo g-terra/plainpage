@@ -156,6 +156,7 @@ which line comes next. It is a small transformer with 1.25 million numbers, not 
 - It sees place, size, print, the first ten and last four words of a line, the marks of the layout pass, and how each two lines lie to each other.
 - It takes the place of the line model (`lines.js`), which is still here for its measures and to compare with. It is asked in the same places:
   a line it is very sure is no text goes to the notes, and text it is sure of stays where the rules would fold it away.
+- It speaks before any rule takes a line away. Captions and equations that it is sure of are taken as such.
 - The next line (`after`) is not used by the rules yet.
 - It learned from open articles (CC BY and CC0) with the publisher's or author's own file as the answer, and from documents of DocLayNet.
 - A new kind of fault becomes an example for training and a check that stays, not a new rule.
