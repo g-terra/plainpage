@@ -7,6 +7,7 @@ import { isRefHead, KEYED, markRefs, numberColumns } from './refs.js';
 import { judge } from './page.js';
 
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+const RUN_IN = /\p{L}{3}[.:?!][\])”"]?\s+[“"(\[]?[\p{L}\d]/u; // "Statistics. We used": the heading stands in the line of the text
 const KNOWN = /^(abstract|resumo|introduction|background|related work|methods?|materials and methods|results|discussion|conclusions?|limitations|acknowledge?ments?|references|bibliography|appendix.*|notes|summary|contents|figure legends?|figure captions?|ethics (?:statement|approval)|conflicts? of interests?(?: statement)?|(?:declaration of )?competing interests?|data availability(?: statement)?|funding(?: information| statement)?|author contributions?)\.?$/i;
 const NUMBERED = /^((?:\d{1,2}|[A-Z])(?:\.\d{1,2}){0,3})(?:\.?\s+(?:\|\s*)?|\|\s*)(?=\p{Lu})/u;
 const FIGCAP = /^[◂◀▸▶►◄]?\s*(?:extended data |suppl(?:ementa(?:ry|l)|\.)? )?(fig(?:ure|ura)?\.?\s*(?:[A-Z]{1,2}[.-]?)?\d+|figs?(?:ures)?\.?\s*\d+\s?[–-]\s?\d+(?=\s?[.:])|scheme\s+\d+|chart\s+\d+)/i;
@@ -413,7 +414,11 @@ function markCaptions(p, body, prev) {
     const m = l.text.match(LABEL); l.cap = false;
     if (m && (ONWARD.test(l.text) || FROM.test(l.text) && p.lines.some(o => o !== l && !FROM.test(o.text) && CAPTION_TEXT.test(o.text) && o.text.match(LABEL)?.[0] === m[0]))) continue;
     if (SKETCH.test(l.text) && partsOf(p, ['picture'], 0.4).some(q => q.y2 - q.y > body * 5 && l.x < q.x2 && l.x2 > q.x - p.width * 0.2 && (Math.abs(q.y - l.y) < body * 6 || Math.abs(l.y - l.size - q.y2) < body * 3))) { l.cap = true; continue; }
-    if (!m) continue; if (saysCaption(l)) { l.cap = true; continue; }
+    if (!m) continue;
+    if (l.odds) { // the page model decides. It calls a repeated label over the rest of a table or picture part of that, but the label has to open it.
+      const rest = l.text.slice(m[0].length).trim(); l.cap = l.odds[4] > 0.5 || l.sure < 0.5 && /^[.:|–—]?\s*$/.test(rest) || /^[\s.:|(–—]*(?:cont(?:inued|d|\.)|(?:see |for )?(?:the )?(?:caption|legend)\b)/i.test(rest); continue;
+    }
+    // Without the model, rules.
     const bold = l.marks.some(k => k.t === 'b' && k.s === 0 && k.e >= m[0].length), rest = l.text.slice(m[0].length).trim();
     // "Figure 4.7(c) shows" and "Fig. 4.3.7 and Fig. 4.3.8 represent" are sentences: the full stop belongs to the number.
     const part = rest.match(/^((?:\.\d+)*)[a-z]?(?:\s?\([a-z](?:\s?[-–,&]\s?[a-z])*\))*(?=\s|$)/)?.[0] || '', said = rest.slice(part.length).trim();
@@ -918,6 +923,14 @@ export function convert(rawPages, model = null) {
     })();
     const isProse = l => !l.mono && l.cells < 3 && (l.size > body * 0.93 && l.size < body * 1.1 || !l.cap && runs.some(k => Math.abs(l.size - k) < 0.15)) && l.w > colOf(l).w * 0.7;
     const isHead = (l, prev) => {
+      // The page model decides. How deep a heading lies is read from its number, its words and its type.
+      if (l.odds && l.odds[1] > 0.5 && !l.mono && !l.cap && l.text.length < 200 && /\p{L}{2}/u.test(unspaced(l.text)) && !RUN_IN.test(l.text)) {
+        const last = cur?.type === 'heading' && cur.last, num = l.text.match(NUMBERED);
+        if (last && last.page === l.page && last.col === l.col && !num && Math.abs(last.size - l.size) < 0.5 && last.bold === l.bold && l.y > last.y + 1 && l.y - last.y < l.size * (p.airy ? 2.6 : 1.6) && (/^[\p{Ll}(]/u.test(l.text) || last.w > colOf(last).w * 0.6)) return cur.level;
+        if (l.size > body * 1.12) headSizes.add(Math.round(l.size));
+        return num ? Math.min(3, num[1].split('.').length) : KNOWN.test(unspaced(l.text)) || l.size > body * 1.35 ? 1 : l.size > body * 1.12 ? 2 : 3;
+      }
+      if (l.odds?.[0] > 0.9) return 0;
       // With double line spacing no extra white stands over a heading: it is enough that the paragraph above has ended.
       const near = p.airy ? 2.6 : 1.6, closed = p.airy && prev && prev.y < l.y && (cur?.type === 'heading' || /[.!?:)\]]\W*\d*$/.test(prev.text) || prev.w < colOf(prev).w * 0.85);
       if (cur?.type === 'para' && prev && /^key ?words?\b/i.test(cur.text) && cur.text.length < 500 && l.y > prev.y && l.y - prev.y < l.size * 1.5 && Math.abs(l.size - prev.size) < 0.3 && l.bold === prev.bold && /^[\d\p{Ll}]/u.test(l.text)) return 0; // the end of the keywords

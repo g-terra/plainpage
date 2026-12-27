@@ -157,6 +157,7 @@ which line comes next. It is a small transformer with 1.25 million numbers, not 
 - It takes the place of the line model (`lines.js`), which is still here for its measures and to compare with. It is asked in the same places:
   a line it is very sure is no text goes to the notes, and text it is sure of stays where the rules would fold it away.
 - It speaks before any rule takes a line away. Captions and equations that it is sure of are taken as such.
+- What is a caption and what is a heading, it decides alone. The rules for that (5, 15, 25, 42, 49, 58, 64 and 86) only work without it. How deep a heading lies, and headings that stand in the first line of a text, are still found by rules.
 - The next line (`after`, with `link`, how sure that is) is used where a sentence is cut by a column, a page or a picture: over 90% sure, it joins two halves or keeps them apart. The order of the columns is still found by rules.
 - Text that the model is sure of is not swallowed by a table, a picture or a footnote.
 - The heavy sums run in `app/fast.wat` (WebAssembly SIMD, built into `fast.js` by `tools/make-fast.mjs`), about four times faster. Without SIMD the plain JavaScript does the same.
