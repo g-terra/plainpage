@@ -64,6 +64,7 @@ const JOINS = { E103: 'fi', E104: 'fl', E09D: 'ft', E09A: 'fj', E092: 'fb' }; //
 const CALIBRI = { 332: 'ft', 415: 'ti', 425: 'tt', 427: 'tti' }; // by number: the font has no names for them
 const WINGS = { 0xF02A: '✉', 0xF077: '◆', 0xF0A7: '▪', 0xF0D8: '➢', 0xF0FC: '✔', 0xF0FE: '☑', 0xF0A8: '□', 0xF0A3: '□' };
 // The last one in the test below, SourceSansRoman, is the badge "Check for updates".
+const ROBOTO = { 171: 'fi', 172: 'fl', 173: 'ffi', 195: '6', 196: '8' }; // by number: the font has no names for them
 const ICONS = /awesome|academicons|fontello|icomoon/i;
 export const unreadable = s => /[\uE000-\uF8FF\u0000-\u0008\u000B-\u001F\uFFFD]/.test(s);
 
@@ -93,6 +94,7 @@ export function meant(font, name = '', unicode, code) {
   if (/^Adv.*\+e[01]$/.test(f) && JOINS[name.slice(3)]) return JOINS[name.slice(3)];
   if (/^De-?Gruyter/i.test(f) && u >= 0xF130 && u < 0xF13A) return String(u - 0xF130);
   if (/^STIXMathCalligraphy/.test(f) && u >= 0xE22D && u < 0xE247) return String.fromCharCode(65 + u - 0xE22D);
+  if (/^Roboto/.test(f) && ROBOTO[code]) return ROBOTO[code];
   if (/^STIXNonUnicode/.test(f) && name === 'uniE0D5') return '—';
   if (TALL[u] !== undefined) return TALL[u];
   if (/^Wingdings/.test(f) && WINGS[u]) return WINGS[u];

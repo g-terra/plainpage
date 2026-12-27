@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { convert } from '../app/convert.js'; import { meant, capital, joinAccents } from '../app/letters.js'; import { drawnSigns, mendLigatures } from '../app/extract.js';
+import { convert } from '../app/convert.js'; import { meant, capital, joinAccents } from '../app/letters.js'; import { drawnSigns, unfold, wholeFormulas, mendLigatures } from '../app/extract.js';
 
 const it = (str, x, w, y = 100, size = 10) => ({ str, x, w, y, size }), said = items => joinAccents(items).map(i => i.str).join('|');
 
@@ -45,8 +45,16 @@ test('signs of formulas and badges, by the font and the name of the glyph', () =
 });
 test('a black shape in a gap between two words is a sign, a coloured one or a rule is not', () => {
   const items = [{ str: 'where', x: 100, y: 100, w: 25, size: 10 }, { str: 'is the constant', x: 140, y: 100, w: 70, size: 10 }], shape = { x: 128, x2: 137, y: 92, y2: 100 };
-  const out = drawnSigns(items, [{ ...shape, ink: true }]); assert.deepEqual(out.map(i => i.str), ['where', '▯', 'is the constant']); assert.deepEqual(out[1].sign, shape);
+  const out = drawnSigns(items, [{ ...shape, ink: true }]); assert.deepEqual(out.map(i => i.str), ['where', '▯', 'is the constant']); assert.deepEqual(out[1].sign, { ...shape, y2: 102.5 }); // as high as the line
   assert.equal(drawnSigns(items, [shape]).length, 2); assert.equal(drawnSigns(items, [{ ...shape, y: 98.5, ink: true }]).length, 2); assert.equal(drawnSigns(items, [{ ...shape, x: 110, ink: true }]).length, 2);
   const page = { width: 600, height: 800, items: [...out, ...Array.from({ length: 12 }, (_, i) => ({ str: 'of the energy that was measured in all of the samples and shown below', x: 100, y: 113 + i * 13, w: 300, size: 10 }))], art: [] }, b = convert([page]).blocks.find(b => /where/.test(b.text)), m = b.marks.find(m => m.t === 'sign');
-  assert.equal(b.text.slice(m.s, m.e), '▯'); assert.deepEqual(m.crop, { page: 1, ...shape }); assert.equal(m.low, 0);
+  assert.equal(b.text.slice(m.s, m.e), '▯'); assert.deepEqual(m.crop, { page: 1, ...shape, y2: 102.5 }); assert.equal(m.low, 2.5);
+});
+test('a formula whose pieces lie in each other\'s gaps is read from left to right, and shown whole when it has a frame', () => {
+  const at = (str, x, w, y = 100, size = 10) => ({ str, x, y, w, size }), words = [['(', 88, 92], ['r', 92, 96], [')', 96, 100]].map(([str, x, x2]) => ({ str, x, x2, y: 100 }));
+  const items = unfold([at('where', 50, 25), at('( )', 88, 12), at('r', 92, 4), at('is the density', 103, 60)], words); assert.deepEqual(items.sort((a, b) => a.x - b.x).map(i => i.str), ['where', '(', 'r', ')', 'is the density']);
+  assert.equal(unfold([at('a b', 50, 25), at('is the density', 103, 60)], words).length, 2);
+  const shape = { x: 80, x2: 86, y: 95, y2: 100, ink: true }, frame = { x: 79, x2: 101, y: 90, y2: 103 }, art = [shape, frame], out = wholeFormulas(drawnSigns(items, art), art);
+  assert.deepEqual(out.map(i => i.str), ['where', '▯(r)', 'is the density']); assert.ok(out[1].sign.x >= 79 && out[1].sign.x2 <= 103);
+  assert.equal(wholeFormulas(items, [frame]).length, 5); // no sign in it that is only a shape: the letters are enough
 });

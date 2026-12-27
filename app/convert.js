@@ -320,7 +320,7 @@ function makeLines(page, gutter, body, pageNo, split) {
   for (const row of rows) {
     row.items.sort((a, b) => a.x - b.x);
     // Where every word is a piece of its own, the white between columns is wider than the white between words.
-    const whites = row.items.slice(1).map((i, k) => i.x - row.items[k].x - row.items[k].w).filter(g => g > row.size * 0.12), word = whites.length > 4 ? median(whites) : 0;
+    const whites = row.items.slice(1).map((i, k) => i.x - row.items[k].x - row.items[k].w).filter(g => g > row.size * 0.12), word = whites.length > 2 ? median(whites) : 0;
     let cur = []; const at = strips && row.y >= strips.y && row.y <= strips.y2 ? strips.xs : gutter ? [gutter] : [];
     const flush = () => { if (cur.length) lines.push(lineOf(cur, row, pageNo)); cur = []; };
     for (const it of row.items) {
@@ -368,7 +368,7 @@ function lineOf(items, row, page) {
     if (prev) {
       const gap = it.x - (prev.x + prev.w);
       if (gap > row.size * 1.4) cells++;
-      const stop = /\p{Ll}[.!?]$/u.test(text) && /^\p{Lu}\p{Ll}/u.test(s) && gap > row.size * 0.06;
+      const stop = /\p{Ll}[.!?]$/u.test(text) && /^\p{Lu}\p{Ll}/u.test(s) && gap > row.size * 0.06 || it.spaced && gap > 0.2 && /\p{Ll}$/u.test(text) && /^\p{Lu}\p{Ll}/u.test(s);
       if ((gap > row.size * 0.14 || stop || tight && gap > row.size * 0.07 && whole(prev) && whole(it)) && !/\s$/.test(text) && !/^\s/.test(s)) text += ' ';
     } else s = s.trimStart();
     const start = text.length; text += s;
@@ -1438,6 +1438,12 @@ export function convert(rawPages, model = null) {
       text.forEach(l => used.delete(l)); const top = text.filter(l => !rest.some(o => o.y < l.y + 1)), foot = text.filter(l => !rest.some(o => o.y > l.y - 1));
       const y = Math.max(r.crop.y, ...top.map(l => l.low + 1)), y2 = Math.min(r.crop.y2, ...foot.map(l => l.high - 1)); if (rest.length && y2 - y > body * 3) { r.crop.y = y; r.crop.y2 = y2; }
       r.inside = r.inside.split('\n').filter(t => !text.some(l => l.text === t)).join('\n');
+    }
+    // An equation of several lines that is one drawing in the PDF, with signs that are only shapes, is shown with all its lines.
+    for (const r of regions) if (r.kind === 'math' && r.crop?.page === p.no) {
+      const c = r.crop, f = (p.art || []).find(a => !a.image && !a.ink && a.y2 - a.y > body * 2 && a.y2 - a.y < p.height * 0.3 && a.y < c.y2 - body * 0.5 && a.y2 > c.y2 + body * 0.4 && a.x > c.x - body && a.x2 < c.x2 + body && p.art.some(i => i.ink && i.x > a.x - 1 && i.x2 < a.x2 + 1 && i.y > a.y - 1 && i.y2 < a.y2 + 1)); if (!f) continue;
+      const more = p.ordered.filter(l => !used.has(l) && l.x > c.x - body && l.x2 < c.x2 + body * 1.5 && l.y - l.size * 0.3 > f.y && l.y - l.size * 0.3 < f.y2 + (/^\(\d{1,3}[a-z]?\)$/.test(l.text) ? body * 0.8 : 0)); if (more.some(l => (l.text.match(/\p{Ll}{4,}/gu) || []).length > 3) || regions.some(o => o !== r && o.crop?.page === p.no && o.crop.y < f.y2 && o.crop.y2 > f.y && o.crop.x < f.x2 && o.crop.x2 > f.x)) continue;
+      more.forEach(l => used.add(l)); c.y2 = Math.max(f.y2, ...more.map(l => l.low)) + 2; r.inside = [r.inside, ...more.map(l => l.text)].join('\n');
     }
     // The last rows of a table, just under what was cut out.
     if (judged) for (const r of regions) if (r.kind === 'table' && r.crop?.page === p.no && !r.crop.as) for (let more; ;) {
