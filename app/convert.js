@@ -1238,6 +1238,13 @@ export function convert(rawPages, model = null) {
       const foot = Math.max(...run.map(n => n.y)); if (!run.length || run[0].size > body * 0.93 && !noted || run.length > 14 || p.lines.some(n => !run.includes(n) && !used.has(n) && n.y < foot + 1 && n.y - n.size > r.crop.y2 - body && n.x < r.crop.x2 && n.x2 > r.crop.x)) continue;
       run.forEach(n => used.add(n)); r.crop.y2 = Math.max(r.crop.y2, ...run.map(n => n.low)) + 2; r.inside = [r.inside, ...run.map(n => n.text)].join('\n');
     }
+    // Sentences between the first and the last line of a table: the printed line that closes it is as wide as the one under the caption.
+    if (judged) for (const r of regions) if (r.kind === 'table' && r.cap?.length && r.crop?.page === p.no && !r.crop.turn) {
+      const lines = (p.art || []).filter(a => !a.image && a.y2 - a.y < 3 && a.x2 - a.x > p.width * 0.35), last = Math.max(...r.cap.map(n => n.y)), first = lines.find(a => a.y > last - 1 && a.y < last + body * 2); if (!first) continue;
+      const end = lines.filter(a => a.y > r.crop.y2 + body && Math.abs(a.x - first.x) < 2 && Math.abs(a.x2 - first.x2) < 2).sort((a, b) => a.y - b.y)[0], rest = end ? p.lines.filter(n => n.y > r.crop.y2 && n.y < end.y && n.x > first.x - 3 && n.x2 < first.x2 + 3) : [];
+      if (rest.length < 2 || rest.some(n => used.has(n) || n.cap || n.like !== 'table' && n.sure > 0.9) || rest.filter(n => n.like === 'table').length < rest.length * 0.6 || regions.some(o => o !== r && o.crop?.page === p.no && shared(o.crop, { x: first.x, x2: first.x2, y: r.crop.y2, y2: end.y }) > 0)) continue;
+      rest.forEach(n => used.add(n)); r.crop.y2 = end.y2 + 2; r.inside = [r.inside, ...rest.map(n => n.text)].join('\n');
+    }
     for (const r of regions) if (r.kind === 'table' && r.crop?.page === p.no && !r.crop.turn) fit(p, r, used, regions, others);
     // A picture without a caption, such as the one beside an abstract, is shown where it stands.
     if (p.no < all.length) for (const q of partsOf(p, ['picture'], 0.4).map(q => q.score >= 0.6 ? q : (p.art || []).find(a => a.image && shared(a, q) > Math.max(area(a), area(q)) * 0.75)).filter(Boolean)) { // less sure, but a picture is stored right there
