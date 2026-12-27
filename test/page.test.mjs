@@ -31,3 +31,23 @@ test('a caption in a wide side margin is not glued to the lines of text beside i
   const page = () => ({ ...sheet, marks: [], parts: [{ kind: 'picture', score: 0.9, x: 166, y: 60, x2: 546, y2: 190 }], art: [{ x: 166, y: 60, x2: 546, y2: 190, image: true }], items: Array.from({ length: 30 }, (_, i) => ({ str: long, x: 166, y: 210 + i * 13, w: 380, size: 10 })).concat(caption) });
   const blocks = convert([page(), page(), page()]).blocks; assert.equal(blocks.filter(b => b.type === 'figure' && b.text === 'Figure 1. Answers of the four groups in the first year.').length, 3); assert.ok(!blocks.some(b => b.type === 'para' && /groups|year/.test(b.text)));
 });
+const row = (str, x, y, size = 10) => ({ str, x, y, w: str.length * size * 0.5, size }), textOf = c => c.blocks.flatMap(b => [b, ...(b.after || [])]).map(b => b.text || '');
+test('letters of a drawing are not read into the caption beside it', () => {
+  const caption = ['Fig. 2 Networks based', 'on the work of', 'three groups'].map((s, i) => row(s, 40, 80 + i * 10, 8)), letters = [row('Health', 380, 90, 4), row('Support', 380, 100, 4)];
+  const page = { ...sheet, marks: [], parts: [{ kind: 'picture', score: 0.9, x: 200, y: 70, x2: 560, y2: 300 }], art: [{ x: 200, y: 70, x2: 560, y2: 300, image: true }], items: [...caption, ...letters, ...Array.from({ length: 20 }, (_, i) => row(long, 40, 340 + i * 13))] };
+  assert.ok(textOf(convert([page])).includes('Fig. 2 Networks based on the work of three groups'));
+});
+test('a caption that stops at the foot of a page goes on over the picture of the next page', () => {
+  const small = (s, y) => ({ ...row(s, 60, y, 7), w: 490 }), text = (y, n) => Array.from({ length: n }, (_, i) => ({ ...row(long + (i === n - 1 ? '.' : ''), 60, y + i * 13), w: 490 })), pic = (y, y2) => ({ parts: [{ kind: 'picture', score: 0.9, x: 60, y, x2: 550, y2 }], art: [{ x: 60, y, x2: 550, y2, image: true }], marks: [[1, 0.9, 60, y, 550, y2]] });
+  const one = { ...sheet, ...pic(260, 715), items: [...text(80, 12), small('Figure 1. Flowchart of the study. The first part looks at the links between diet, sleep and weight, and the second part', 728), small('uses models to find the genes that were expressed in patients and in controls and that were significantly correlated with', 737)] };
+  const two = { ...sheet, ...pic(100, 370), items: [small('the course of the disease. Abbreviations: BMI, body mass index; CI, confidence interval; SD, standard deviation; OR, odds', 63), small('ratio; AUC, area under the curve; ROC, receiver operating characteristic curve.', 72), small('Figure 2. Flowchart of the three key assumptions of the model that was used in this study.', 385), ...text(420, 24)] };
+  const said = textOf(convert([one, two], model)); assert.ok(said.some(t => /^Figure 1\..*correlated with the course of the disease\..*characteristic curve\.$/.test(t)), said.join('\n')); assert.ok(said.includes('Figure 2. Flowchart of the three key assumptions of the model that was used in this study.'));
+});
+test('a small fraction that opens the last line of a paragraph stays in it', () => {
+  const items = [row(long, 72, 100), row(long, 72, 113), row('dV', 73, 120, 7), row('dt', 73, 130, 7), row('by', 88, 126), row('introducing', 101, 126), row(long + '.', 72, 160), row(long, 72, 173), row(long + '.', 72, 186)];
+  assert.ok(textOf(convert([{ ...sheet, marks: [], parts: [], items, art: [{ x: 72.5, x2: 82, y: 122.4, y2: 122.9, image: false }] }])).some(t => /line here dV⁄dt by introducing/.test(t)));
+});
+test('a small number under a raised sign belongs to its letter', () => {
+  const items = [row(long, 72, 100), row('in an updated parameter k', 72, 113), row('′', 197, 109, 7), row('3', 197, 117.4, 7), row('. The', 201.5, 113), row(long, 72, 126), row(long + '.', 72, 139)];
+  assert.ok(textOf(convert([{ ...sheet, marks: [], parts: [], art: [], items }])).some(t => /parameter k(′3|3′) ?\. The/.test(t)));
+});

@@ -87,7 +87,7 @@ export function run(M, x, w, g, n) {
 
 // The whole article, page by page. `P` holds how likely each kind is for each line of `order`; `next` the line that comes next.
 export function weigh(M, order, X, pages) {
-  const N = order.length, own = M.own, K = KINDS.length, W = FIRST + LAST, x = new Float32Array(N * own), w = new Uint16Array(N * W), g = new Float32Array(N * 6), P = new Float32Array(N * K), next = new Int32Array(N).fill(-1);
+  const N = order.length, own = M.own, K = KINDS.length, W = FIRST + LAST, x = new Float32Array(N * own), w = new Uint16Array(N * W), g = new Float32Array(N * 6), P = new Float32Array(N * K), link = new Float32Array(N), next = new Int32Array(N).fill(-1);
   order.forEach((l, i) => {
     for (let j = 0; j < own; j++) { const v = X[i * WIDTH + j]; x[i * own + j] = Math.max(-6, Math.min(6, (Math.sign(v) * Math.log1p(Math.abs(v)) - M.T.mu[j]) / M.T.sd[j])); }
     const p = pages[l.page - 1]; w.set(words(l.text, M.words), i * W); g.set([l.x / p.width, l.x2 / p.width, l.y / p.height, l.size / p.width, l.col ?? -1, l.page], i * 6);
@@ -100,17 +100,18 @@ export function weigh(M, order, X, pages) {
       const r = i - from; let top = -Infinity, sum = 0, best = 0; for (let c = 0; c < K; c++) top = Math.max(top, out.kind[r * K + c]);
       for (let c = 0; c < K; c++) sum += P[i * K + c] = Math.exp(out.kind[r * K + c] - top); for (let c = 0; c < K; c++) P[i * K + c] /= sum;
       for (let j = 1; j < n; j++) if (out.next[r * n + j] > out.next[r * n + best]) best = j; next[i] = from + best;
+      let all = 0; for (let j = 0; j < n; j++) all += Math.exp(out.next[r * n + j] - out.next[r * n + best]); link[i] = 1 / all;
     }
     a = b;
   }
-  return { P, next };
+  return { P, next, link };
 }
 
-// For every line: `sure`, how likely it is running text, `like`, the most likely kind, and `after`, the line that comes next.
+// For every line: `sure`, how likely it is running text, `like`, the most likely kind, and `after`, the line that comes next, with `link`, how likely that is.
 export function judge(model, lines, pages, body) {
   if (model.trees) return judgeLines(model, lines, pages, body);
-  const { order, X } = measure(lines, pages, body), { P, next } = weigh(model, order, X, pages), K = KINDS.length;
-  order.forEach((l, i) => { let best = 0; for (let c = 1; c < K; c++) if (P[i * K + c] > P[i * K + best]) best = c; l.sure = P[i * K] + P[i * K + 1] + P[i * K + 2]; l.like = KINDS[best]; l.odds = P.subarray(i * K, i * K + K); l.after = order[next[i]]; });
+  const { order, X } = measure(lines, pages, body), { P, next, link } = weigh(model, order, X, pages), K = KINDS.length;
+  order.forEach((l, i) => { let best = 0; for (let c = 1; c < K; c++) if (P[i * K + c] > P[i * K + best]) best = c; l.sure = P[i * K] + P[i * K + 1] + P[i * K + 2]; l.like = KINDS[best]; l.odds = P.subarray(i * K, i * K + K); l.after = order[next[i]]; l.link = link[i]; });
 }
 
 let loaded = null; // once for each start of the app

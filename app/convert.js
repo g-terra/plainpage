@@ -219,10 +219,11 @@ function flattenFractions(p, body) {
     const near = p.items.filter(i => i.str.trim() && i.y > b.y - body * 3 && i.y < b.y + body * 3);
     const base = near.filter(i => Math.abs(i.size - body) < body * 0.12 && i.y > b.y + body * 0.05 && i.y < b.y + body * 0.6), row = base.filter(i => i.x > b.x - body * 32 && i.x < b.x2 + body * 32);
     const y = row.length ? row.map(i => i.y).sort((a, c) => a - c)[row.length >> 1] : 0;
-    if (row.flatMap(i => i.str.trim().split(' ')).filter(t => /^[(“]?\p{L}{3,}[.,;:]?$/u.test(t)).length < 3 || !row.some(i => i.x + i.w < b.x + 1 && b.x - i.x - i.w < body * 2.5 || i.x > b.x2 - 1 && i.x - b.x2 < body * 2.5)) continue;
+    const said = row.flatMap(i => i.str.trim().split(' ')), next = row.some(i => /^\p{Ll}{2,}/u.test(i.str.trim()) && i.x > b.x2 - 1 && i.x - b.x2 < body * 0.8); // the last line of a paragraph can have two words only: "dV/dt by introducing m:"
+    if (said.filter(t => /^[(“]?\p{L}{3,}[.,;:]?$/u.test(t)).length < 3 && !(next && said.filter(t => /^\p{Ll}{2,}[.,;:]?$/u.test(t)).length > 1) || !row.some(i => i.x + i.w < b.x + 1 && b.x - i.x - i.w < body * 2.5 || i.x > b.x2 - 1 && i.x - b.x2 < body * 2.5)) continue;
     const inside = near.filter(i => small(i) && mid(i) > b.x - 1 && mid(i) < b.x2 + 1), over = inside.filter(i => i.y <= b.y + 0.5 && i.y > b.y - body * 0.9), under = inside.filter(i => i.y > b.y + 1.5 && i.y - i.size < b.y + body * 0.6);
     if (!over.length || !under.length || inside.some(i => /\p{L}{5}/u.test(i.str)) || over.length + under.length > 24 || row.some(i => i.x < b.x2 - 1 && i.x + i.w > b.x + 1)) continue;
-    const place = (list, x, x2, up) => { const l = Math.min(...list.map(i => i.x)), r = Math.max(...list.map(i => i.x + i.w)), k = (x2 - x) / Math.max(r - l, 1); for (const i of list) moved.set(i, { ...i, x: x + (i.x - l) * k, w: i.w * k, y: y + up }); };
+    const place = (list, x, x2, up) => { const l = Math.min(...list.map(i => i.x)), r = Math.max(...list.map(i => i.x + i.w)), k = (x2 - x) / Math.max(r - l, 1); for (const i of list) moved.set(i, { ...i, x: x + (i.x - l) * k, w: i.w * k, y: y + up, tied: true }); };
     const w = b.x2 - b.x; place(over, b.x, b.x + w * 0.44, -body * 0.32); place(under, b.x + w * 0.56, b.x2, body * 0.16);
     added.push({ ...row[0], str: '⁄', x: b.x + w * 0.46, w: w * 0.08, y, link: false });
     for (const i of near) if (!small(i) && !row.includes(i) && /^[()[\]{}ˆˇ˜¯˙^~]$/.test(i.str.trim()) && Math.abs(i.y - y) < body * 1.4 && Math.min(Math.abs(i.x - b.x2), Math.abs(i.x + i.w - b.x)) < body * 6 && !base.some(o => at(o) !== i && o.x < i.x + i.w - 0.5 && o.x + o.w > i.x + 0.5 && /[()[\]{}]/.test(i.str))) moved.set(i, { ...i, y: /[()[\]{}]/.test(i.str) ? y : i.y });
@@ -275,10 +276,16 @@ function makeLines(page, gutter, body, pageNo, split) {
     const near = r => r.items.some(o => it.x < o.x + o.w + r.size && it.x + it.w > o.x - r.size);
     const hat = HAT.test(it.str); // an accent set as a sign of its own, over a letter
     const fits = rows.filter(r => (Math.abs(r.y - it.y) < 1.5 || (hat && Math.abs(r.y - it.y) < r.size * 0.45 && r.items.some(o => /\p{L}/u.test(o.str) && it.x < o.x + o.w + 1 && it.x + it.w > o.x - 1)) ||
-      (it.size < r.size * 0.92 && it.y > r.y - r.size * 0.68 && it.y < r.y + r.size * 0.42 &&
-        r.items.some(o => it.x < o.x + o.w + r.size * reach(it) && it.x + it.w > o.x - r.size * (/^\p{L}{2}/u.test(it.str) ? 0.2 : reach(it) * (split ? 1.6 : 1))))));
+      (it.size < r.size * 0.92 && it.y > r.y - r.size * 0.68 && it.y < r.y + r.size * (r.items.some(o => o.size < r.size * 0.92 && o.y < r.y - 1 && Math.abs(o.x - it.x) < 1) ? 0.5 : 0.42) && // a letter under a raised one hangs a little lower
+        
+        r.items.some(o => it.x < o.x + o.w + r.size * reach(it) && it.x + it.w > o.x - r.size * (/^\p{L}{2}/u.test(it.str) && !it.tied ? 0.2 : reach(it) * (split ? 1.6 : 1))))));
     const row = fits.find(near) || (split && it.str.trim().length < 9 && fits.find(r => Math.abs(r.y - it.y) >= 1.5)) || fits.find(r => Math.abs(r.y - it.y) < 1.5) || (split && fits[0]);
     if (row) row.items.push(it); else rows.push({ y: it.y, size: it.size, items: [it] });
+  }
+  // A caption in the margin, and on the same height, far to the right of it, small letters of the drawing.
+  for (const q of [...rows]) {
+    const its = q.items.filter(i => i.str.trim()).sort((a, b) => a.x - b.x), k = its.findIndex((i, n) => n && i.x - its[n - 1].x - its[n - 1].w > q.size * 2.5);
+    if (k > 0 && its.slice(0, k).some(i => Math.abs(i.size - q.size) < 0.2) && its.slice(k).every(i => i.size < q.size * 0.85) && /\p{L}{3}/u.test(its.slice(0, k).map(i => i.str).join(' '))) { const tail = its.slice(k); q.items = q.items.filter(i => !tail.includes(i)); rows.push({ y: tail[0].y + 0.01, size: Math.max(...tail.map(i => i.size)), items: tail }); }
   }
   // "becomes:" and, far to the right of it, the tall brackets of the equation below.
   for (const q of [...rows]) {
@@ -1407,6 +1414,14 @@ export function convert(rawPages, model = null) {
   let waiting = null, ahead = null, lastRef = null, torn = null;
   for (const p of all) {
     const used = new Set(p.ordered.filter(l => l.ref || l.refHead)), L = p.ordered, { colOf, isProse, isHead } = helpers(p);
+    // The caption at the foot of the page before stops in the middle of a sentence. It goes on over the first picture here, and is no part of it.
+    const open = judged && captioned.at(-1);
+    if (open && open.end.page === p.no - 1 && !/[.!?]['”"’)\]]*$/.test(open.fig.text) && !all.find(o => o.no === open.end.page)?.lines.some(n => n.y > open.end.y + 1 && n.x < open.end.x2 && n.x2 > open.end.x)) {
+      for (const l of [...p.lines].sort((a, b) => a.y - b.y)) {
+        if (l.like !== 'caption' || LABEL.test(l.text) || Math.abs(l.size - open.end.size) > 0.6 || open.end.page === p.no && l.y - open.end.y > l.size * 2) break;
+        const held = cur; cur = open.fig; cur.last = open.end; append(l); delete cur.last; cur = held; open.end = l; open.on = true; used.add(l);
+      }
+    }
     const before = new Set(used), { regions, lost } = regionsOf(p, used);
     // Text that a picture or a table took in. When it stands at the edge, the picture ends there.
     if (judged) for (const r of regions) if (r.kind !== 'math' && r.crop?.page === p.no) {
@@ -1603,12 +1618,17 @@ export function convert(rawPages, model = null) {
   // a table or whatever else was printed in between. Join the two halves, and let the rest follow the paragraph.
   const open = b => !b?.own && ['para', 'item'].includes(b?.type) && b.last && (Math.abs(b.last.size - body) < body * 0.08 || pages[b.last.page - 1].runs?.some(k => Math.abs(b.last.size - k) < 0.15) || (b.page === 1 && b.text.length > 150)) && !/[.!?:;]['”"’)\]]*[\d,–-]*$/.test(b.text) && (b.text.length > 60 || b.last !== b.first) && !/^key ?words/i.test(b.text)
     && (b.last.x2 > (Math.abs(b.last.size - body) < body * 0.08 ? pages[b.last.page - 1].cols[b.last.col]?.right ?? 0 : b.boxes.at(-1).x2) - body * 2.5 || /[-\u00ad‐]$/.test(b.text));
+  const before = new Map(); if (judged) for (const p of all) for (const l of p.lines) if (l.keep && l.link > 0.9 && l.after?.keep) before.set(l.after, l); // the line that the page model reads before this one
+  // The line ends early, and still the page model is sure that the sentence goes on in the block over there.
+  const linked = b => { if (!judged || b?.own || !['para', 'item'].includes(b?.type) || !(b.last?.link > 0.9) || !b.last.keep || !b.last.after?.keep || /[.!?:;]['”"’)\]]*[\d,–-]*$/.test(b.text)) return false; const i = blocks.indexOf(b), j = blocks.findIndex(c => c.first === b.last.after && c !== b); return j > i && blocks[j].type === 'para' && /^[\p{Ll}(\[]/u.test(blocks[j].text) && !blocks.slice(i + 1, j).some(c => c.type === 'math'); };
   for (let i = blocks.length - 1; i >= 0; i--) { // the nearest one before it
-    const b = blocks[i]; if (!open(b) || /^key ?words:?$/i.test(blocks[i - 1]?.text.trim() || '')) continue;
+    const b = blocks[i]; if (!open(b) && !linked(b) || /^key ?words:?$/i.test(blocks[i - 1]?.text.trim() || '')) continue;
     for (let j = i + 1; j < Math.min(blocks.length, i + 30); j++) {
       const c = blocks[j]; if (c.refs || c.type === 'ref' || (c.first && c.first.page > b.last.page + 2) || (c.type === 'math' && c.page === b.last.page && (/(?:[,:]|\b(?:as|by|is|follows|following))$/.test(b.text) || /^\p{Ll}{3,}\b.*\s(?:where|with|and|for|so|then)$/u.test(c.text)) && !blocks.slice(i + 1, j).some(o => o.type === 'para'))) break; // what follows an equation stays under it
       if (c.type !== 'para' || c.own || !c.first || Math.abs(c.first.size - b.last.size) > body * 0.05) continue;
-      const lower = /^[\p{Ll}(\d]/u.test(c.text) && !/^\(?[\da-z][.)]\s/.test(c.text), col = pages[c.first.page - 1].cols[c.first.col], top = pages[c.first.page - 1].ordered.find(l => l.col === c.first.col && Math.abs(l.size - body) < body * 0.08) === c.first;
+      const own = before.get(c.first), then = b.last.link > 0.9 && b.last.after?.keep && b.last.after !== b.last ? b.last.after : null;
+      if (own && own !== b.last && blocks.some(o => o !== b && o !== c && o.last === own) || then && then !== c.first && blocks.some(o => o !== b && o !== c && o.first === then)) continue;
+      const lower = then === c.first && /^[\p{Ll}(\[]/u.test(c.text) || /^[\p{Ll}(\d]/u.test(c.text) && !/^\(?[\da-z][.)]\s/.test(c.text), col = pages[c.first.page - 1].cols[c.first.col], top = pages[c.first.page - 1].ordered.find(l => l.col === c.first.col && Math.abs(l.size - body) < body * 0.08) === c.first;
       if (!lower && !(top && (!col || c.first.x < col.left + body * 0.5) && (c.first.col !== b.last.col || c.first.page !== b.last.page) && !blocks.slice(i + 1, j).some(o => o.type === 'heading' && o.level < 3 && o.page > 1))) { if (top || j === i + 1) break; continue; }
       const had = b.boxes.map(x => ({ ...x })); cur = b; append({ ...c.first, text: c.text, marks: c.marks, tail: false, lead: null }); b.boxes = [...had, ...c.boxes]; b.last = c.last; if (c.after) (b.after ||= []).push(...c.after); cur = null;
       blocks.splice(j, 1); i++; break;
