@@ -913,7 +913,7 @@ export function convert(rawPages, model = null) {
   const maxSize = Math.max(0, ...top.map(l => l.size));
   const titleLines = top0 ? [] : maxSize > body * 1.12 ? top.filter(l => l.size > maxSize * 0.96).slice(0, 4) : [];
 
-  const reads = new Map(); if (judged) for (const p of all) for (const l of p.lines) if (l.keep && l.link > 0.9 && l.after?.keep) reads.set(l.after, l); // the line that the page model reads before this one
+  const reads = new Map(); if (judged) for (const p of all) for (const l of p.lines) if (l.keep && l.link > 0.9 && l.after?.keep && !(reads.get(l.after)?.link > l.link)) reads.set(l.after, l); // the line that the page model reads before this one
   const helpers = p => {
     // A column that holds only a table has no lines of prose to measure it by.
     const half = { left: p.width * 0.08, right: p.gutter - 4 }, other = { left: p.gutter + 4, right: p.width * 0.92 };
@@ -1205,7 +1205,7 @@ export function convert(rawPages, model = null) {
       // An equation and its sentence stand between the text and a picture that begins further down. The page model tells them from labels.
       if (judged && !isTab && !wide && pick[1] < l.y && claim?.q.score >= 0.6 && claim.q.y - pick[0] > body * 2) {
         const over = same.filter(n => n.y > pick[0] && n.low <= claim.q.y + 1), mine = over.filter(n => saysMath(n) || n.sure > 0.6), end = Math.max(...mine.map(n => n.low));
-        if (mine.length * 2 >= over.length && mine.some(n => saysMath(n) || n.keep) && !(p.art || []).some(a => a.x < col.right && a.x2 > col.left && a.y > pick[0] - 4 && a.y < end - 1 && (a.image || a.y2 > end + body))) pick = [end + 1, pick[1]];
+        if (mine.length * 2 >= over.filter(n => mine.includes(n) || n.text.replace(/\s/g, '').length > 2).length && mine.some(n => saysMath(n) || n.keep) && !(p.art || []).some(a => a.x < col.right && a.x2 > col.left && a.y > pick[0] - 4 && a.y < end - 1 && (a.image || a.y2 > end + body))) pick = [end + 1, pick[1]];
       }
       if (pick[1] - pick[0] < body * 1.5) { if (!isTab) lost.push({ at: l, cap }); continue; }
       const inside = same.filter(n => n.y > pick[0] && n.y < pick[1] + 1);
