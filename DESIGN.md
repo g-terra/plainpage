@@ -148,17 +148,19 @@ is added. It marks where tables, pictures, equations, captions and notes seem to
   the same computer. On 20 articles the converted text came out nearly the same. It needs WebAssembly SIMD (Chrome 91 or newer).
 - The tablet check (`python3 tools/check-server.py`, port 5181) shows whether it runs on a tablet, and how fast.
 
-## Line pass
-A second small model (`app/lines.js`, `app/layout/lines-1.bin`, under 1 MB) says for every printed line how sure it is that the line
-is running text. It is made of decision trees, not of a language model: it looks at place, size, print, a few signs in the words, the
-marks of the layout pass, and the three lines before and after.
+## Page model
+This branch tries a model that learns, in place of more rules. `app/page.js` with `app/layout/page-model.bin` (1.3 MB) sees all lines of a
+page at once, with the last lines of the page before and the first of the page after. For every printed line it says what kind it is and
+which line comes next. It is a small transformer with 1.25 million numbers, not a language model: it never writes or changes a word.
 
-- It is asked only where a wrong choice shows. A line it is very sure is no text goes to the notes, so nothing is lost and the paragraph
-  around it stays whole. Text it is sure of stays in the text where the rules would fold it into a note, a reference or a picture.
-- Captions that the rules found, titles, authors and what stands in the margin are left to the rules.
-- It learned from open articles (CC BY and CC0) with the publisher's own file as the answer, and from documents of DocLayNet.
+- It sees place, size, print, the first ten and last four words of a line, the marks of the layout pass, and how each two lines lie to each other.
+- It takes the place of the line model (`lines.js`), which is still here for its measures and to compare with. It is asked in the same places:
+  a line it is very sure is no text goes to the notes, and text it is sure of stays where the rules would fold it away.
+- The next line (`after`) is not used by the rules yet.
+- It learned from open articles (CC BY and CC0) with the publisher's or author's own file as the answer, and from documents of DocLayNet.
+- A new kind of fault becomes an example for training and a check that stays, not a new rule.
 - It needs the marks of the layout pass. Without them, or without the file, the rules work alone, as before.
-- A change to `measure()` in `lines.js` needs a newly trained file. The test checks that both fit.
+- A change to `measure()` in `lines.js` needs newly trained files. The tests check that they fit.
 
 ## Reading
 - One section at a time, in pages, not scrolling (scrolling smears on e-ink).

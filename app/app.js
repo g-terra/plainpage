@@ -2,7 +2,7 @@ import * as pdfjs from './pdf4/pdf.min.mjs';
 import { extractPage } from './extract.js';
 import { convert } from './convert.js';
 import { layoutPass, MODEL } from './layout.js';
-import { lineModel } from './lines.js';
+import { pageModel } from './page.js';
 import * as store from './store.js';
 import { searchDoc, around } from './search.js';
 import { createNotebook } from './notebook.js';
@@ -19,7 +19,7 @@ import { unitsOf } from './units.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
 
 const native = window.PlainpageNative; // present only inside the Android app
-const VERSION = 11; // raise when conversion rules change, so saved articles are rebuilt
+const VERSION = 12; // raise when conversion rules change, so saved articles are rebuilt
 const at = p => new URL(p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = at('./pdf4/pdf.worker.min.mjs');
 const openPdf = bytes => pdfjs.getDocument({ data: bytes.slice(), fontExtraProperties: true, verbosity: 0, standardFontDataUrl: at('./pdf4/standard_fonts/'), cMapUrl: at('./pdf4/cmaps/'), cMapPacked: true }).promise;
@@ -110,7 +110,7 @@ async function build(bytes, name, seen) {
     out.push(seen ? { ...page, ...seen } : page); p.cleanup();
   }
   if (looking?.failed) console.warn('layout pass:', looking.failed);
-  stage = 'rebuilding the text'; const data = convert(out, await lineModel()); doc.loadingTask.destroy();
+  stage = 'rebuilding the text'; const data = convert(out, await pageModel()); doc.loadingTask.destroy();
   if (out.every(p => p.parts)) data.layout = { model: MODEL, pages: out.map(({ parts, marks }) => ({ parts, marks })) };
   if (data.title === 'Untitled') data.title = name.replace(/\.pdf$/i, '');
   return data;

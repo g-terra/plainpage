@@ -4,7 +4,7 @@
 import { blocksOf } from './regions.js';
 import { areNames, readNames, isBadge, readFront, readFoot, readSide, JOURNAL } from './front.js';
 import { isRefHead, KEYED, markRefs, numberColumns } from './refs.js';
-import { judge } from './lines.js';
+import { judge } from './page.js';
 
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 const KNOWN = /^(abstract|resumo|introduction|background|related work|methods?|materials and methods|results|discussion|conclusions?|limitations|acknowledge?ments?|references|bibliography|appendix.*|notes|summary|contents|figure legends?|figure captions?|ethics (?:statement|approval)|conflicts? of interests?(?: statement)?|(?:declaration of )?competing interests?|data availability(?: statement)?|funding(?: information| statement)?|author contributions?)\.?$/i;
@@ -634,7 +634,7 @@ function closeLetters(p) {
   return out ? { ...p, items: out } : p;
 }
 
-// `model` is the line model (lines.js). Without it, or without the marks of the layout pass, the rules decide alone.
+// `model` is the page model (page.js), or the older line model (lines.js). Without it, or without the marks of the layout pass, the rules decide alone.
 export function convert(rawPages, model = null) {
   rawPages = rawPages.map(p => closeLetters(printedOnce(p)));
   if (hasCover(rawPages)) return withCover(rawPages, model);
@@ -852,7 +852,7 @@ export function convert(rawPages, model = null) {
     notes.push(cur); cur = null;
   });
 
-  // What the line model is sure of. `out` is no running text, wherever the rules would show it. `keep` is running text, also where they would fold it away.
+  // What the page model is sure of. `out` is no running text, wherever the rules would show it. `keep` is running text, also where they would fold it away.
   if (printed) {
     if (top0) printed.push(...top0.title, ...top0.who.flat(), ...top0.foot.flat());
     judge(model, printed, pages, body); for (const l of printed) { l.out = 1 - l.sure > model.takeOut && l.like !== 'math'; l.keep = l.sure > model.bringBack; }

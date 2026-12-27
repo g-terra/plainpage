@@ -12,3 +12,7 @@ lines-1.bin
   Trained for Plainpage. Learned from articles of the PubMed Central Open Access Subset (CC BY and CC0) and from
   DocLayNet v1.2, Copyright IBM Corp., CDLA-Permissive-1.0 (https://huggingface.co/datasets/docling-project/DocLayNet-v1.2).
   It holds numbers only, no text of these documents.
+
+page-model.bin
+  Trained for Plainpage, from nothing. Learned from articles of the PubMed Central Open Access Subset and arXiv papers (CC BY and
+  CC0 only) and from DocLayNet v1.2 (see above). It holds numbers only, no text of these documents.
