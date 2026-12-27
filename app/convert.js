@@ -1185,6 +1185,11 @@ export function convert(rawPages, model = null) {
       }
       // The picture on that side has its own caption. This one belongs to a picture on the page before or after.
       if (!isTab && !claim && [...claims.values()].some(e => e.c.kind === 'picture' && shared(mine, e.q) > area(e.q) * 0.5)) { lost.push({ at: l, cap }); continue; }
+      // An equation and its sentence stand between the text and a picture that begins further down. The page model tells them from labels.
+      if (judged && !isTab && !wide && pick[1] < l.y && claim?.q.score >= 0.6 && claim.q.y - pick[0] > body * 2) {
+        const over = same.filter(n => n.y > pick[0] && n.low <= claim.q.y + 1), mine = over.filter(n => saysMath(n) || n.sure > 0.6), end = Math.max(...mine.map(n => n.low));
+        if (mine.length * 2 >= over.length && mine.some(n => saysMath(n) || n.keep) && !(p.art || []).some(a => a.x < col.right && a.x2 > col.left && a.y > pick[0] - 4 && a.y < end - 1 && (a.image || a.y2 > end + body))) pick = [end + 1, pick[1]];
+      }
       if (pick[1] - pick[0] < body * 1.5) { if (!isTab) lost.push({ at: l, cap }); continue; }
       const inside = same.filter(n => n.y > pick[0] && n.y < pick[1] + 1);
       // The caption stands in one column, but what it describes runs through both.
