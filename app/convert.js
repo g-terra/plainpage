@@ -416,7 +416,7 @@ function markCaptions(p, body, prev) {
     if (SKETCH.test(l.text) && partsOf(p, ['picture'], 0.4).some(q => q.y2 - q.y > body * 5 && l.x < q.x2 && l.x2 > q.x - p.width * 0.2 && (Math.abs(q.y - l.y) < body * 6 || Math.abs(l.y - l.size - q.y2) < body * 3))) { l.cap = true; continue; }
     if (!m) continue;
     if (l.odds) { // the page model decides. It calls a repeated label over the rest of a table or picture part of that, but the label has to open it.
-      const rest = l.text.slice(m[0].length).trim(); l.cap = l.odds[4] > 0.5 || l.sure < 0.5 && /^[.:|–—]?\s*$/.test(rest) || /^[\s.:|(–—]*(?:cont(?:inued|d|\.)|(?:see |for )?(?:the )?(?:caption|legend)\b)/i.test(rest); continue;
+      const rest = l.text.slice(m[0].length).trim(); l.cap = l.odds[4] > 0.5 || l.sure < 0.8 && /^[.:|–—]?\s*$/.test(rest) || /^[\s.:|(–—]*(?:cont(?:inued|d|\.)|(?:see |for )?(?:the )?(?:caption|legend)\b)/i.test(rest); continue;
     }
     // Without the model, rules.
     const bold = l.marks.some(k => k.t === 'b' && k.s === 0 && k.e >= m[0].length), rest = l.text.slice(m[0].length).trim();
