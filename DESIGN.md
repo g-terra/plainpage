@@ -124,6 +124,14 @@ version number, at most once a day or when the reader taps "Check for updates". 
 95. A brace, its cases and the words in them are one picture. The number at the far right belongs to its equation.
 96. A piece of a row that is set a little higher ("*, Yui Yamaoka") stays in its row.
 97. "(No. 2023-SR-792)" is a permit, not a citation. "ARTICLE INFO" is no heading. The name of the next list starts a paragraph.
+98. A list of references without numbers can fill the foot of both columns, with small print of other kinds over it. The text over it comes first.
+99. "[18F]" and "68Ga" are atoms, not citations. "ref. 15" is a citation. A name-year citation folds when one of its names is in the list and every part has a name and a year.
+100. A graphical abstract stays on its page. The first line of a table's head is no part of the caption when the layout pass sees it inside the table.
+101. Tall brackets, a raised letter after them and a "*" that hangs off its line go back into the line of text they stand in. The numbers of a test ("t = −0.98, P = .33") are no equation.
+102. An equation in words can run over several lines that begin with a sign. Its number can stand under its right end.
+103. "Dates:", "How to cite this article:" and "Note:" in small print at the foot of page 1 are notes. Addresses are read on as long as their numbers go up.
+104. Letters printed two or three times, a hair apart, are one bold letter. Words of a tightly set line keep a space between them.
+105. The list under "Keywords" ends with its page. A line that starts with a bullet is no heading.
 
 ## Layout pass
 A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article

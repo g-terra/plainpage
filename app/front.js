@@ -134,5 +134,8 @@ export function readNames(p, lines, ABOUT, PLACE) {
   const from = who || [{ y: 0 }], far = who ? who.at(-1).y + p.height * 0.25 : p.height * 0.6;
   const homes = all.filter(s => s !== who && s[0].y > from[0].y && s[0].y < far && !about(s) && !DATES.test(s[0].text) && place(s) && words(s) / place(s) < 25);
   for (const s of all) if (!homes.includes(s) && s !== who && raisedAt(s[0]) && !about(s) && s.length < 5 && homes.some(h => h[0].y < s[0].y && s[0].x < h[0].x2) && homes.some(h => h[0].y > s[0].y && Math.abs(h[0].size - s[0].size) < 0.3)) homes.push(s); // "4 Music Lab, Lausanne", between two others
+  // "5 World Health Organization, Geneva", after the fourth: the numbers go on.
+  const nth = s => +s[0].text.match(/^\d{1,2}/)?.[0] || 0;
+  for (const s of [...all].sort((a, b) => a[0].y - b[0].y)) if (!homes.includes(s) && s !== who && raisedAt(s[0]) && !about(s) && s.length < 7 && nth(s) > 1 && homes.some(h => nth(h) === nth(s) - 1 && h[0].y < s[0].y && Math.abs(h[0].size - s[0].size) < 0.3 && Math.abs(h[0].x - s[0].x) < 4)) homes.push(s);
   return { who, homes: homes.sort((a, b) => a[0].y - b[0].y) };
 }

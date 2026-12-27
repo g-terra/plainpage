@@ -345,3 +345,42 @@ test('the name of the next list stands apart from the list before it', () => {
   const c = convert([sheet([...run(60, 10), [203, 72, 'Physical'], [216, 72, '• Tests can hurt.'], [229, 72, '• Results can be wrong (e.g. blood)'], [242, 72, 'Social'], [255, 72, '• Days off school.'], ...run(280, 20)])]);
   assert.ok(c.blocks.some(b => b.text === 'Social')); assert.ok(kinds(c, 'item').some(t => /blood\)$/.test(t)));
 });
+test('"[18F]" is an atom, and "ref. 2" is a citation', () => {
+  const refs = [1, 2, 3, 4].map(n => [300 + n * 13, 72, `${n}. Author ${n}. A title of a study. Journal. 2020`]);
+  const c = convert([sheet(run(60, 45)), sheet([...run(60, 5), [150, 72, ['One was found', ['1', 1], ' and two', ['2', 1], ' and three', ['3', 1], ' in the text.']], [163, 72, ['The dose of [', ['4', 1], 'F]fluorodeoxyglucose was low, see ref. 2.']], [300, 72, 'References', 12, B], ...refs])]);
+  assert.deepEqual(c.blocks.flatMap(b => (b.cites || []).map(m => b.text.slice(m.s, m.e))), ['1', '2', '3', 'ref. 2']);
+});
+test('"(Grant, 2016; Moor, 2021)" folds, and so does a list with one name that is not in the references', () => {
+  const c = convert([sheet([...run(60, 10), [203, 72, 'It was shown (Grant, 2016; Moor, 2021) and again (Lee, 2020; Hill et al., 2014; Webb & Ray, 2019).'], [240, 72, 'References', 12, B], [260, 72, 'Grant, A. (2016). A title of a study. Journal 1:4'], [273, 72, 'Lee, B. (2020). A title of a study. Journal 1:5'], [286, 72, 'Moor, C. (2021). A title of a study. Journal 1:6']])]);
+  assert.deepEqual(c.blocks.flatMap(b => (b.cites || []).map(m => b.text.slice(m.s, m.e))), ['(Grant, 2016; Moor, 2021)', '(Lee, 2020; Hill et al., 2014; Webb & Ray, 2019)']);
+});
+test('letters printed three times are one, and a tight line keeps its spaces', () => {
+  const c = convert([sheet([...run(60, 10), [203, 72, 'We use the matrix'], [203, 160, 'A'], [203.2, 160.2, 'A'], [203, 160.4, 'A'], [203, 170, 'here'], ...run(216, 3)])]);
+  assert.match(paras(c).join(' '), /matrix A here/);
+  const tight = ['words', 'sometimes', 'with', 'nefarious', 'consequences'], items = []; let x = 72; for (const t of tight) { items.push([203, x, t]); x += t.length * 5 + 0.9; }
+  assert.match(paras(convert([sheet([...run(60, 10), ...items, ...run(216, 3)])])).join(' '), /words sometimes with nefarious consequences/);
+});
+test('tall brackets go back into their line of text', () => {
+  const c = convert([sheet([...run(60, 10), [203, 72, 'The set of the points'], [196.5, 180, '('], [203, 185.5, 'x, y'], [196.5, 206, ')'], [203, 214, 'is used here for training.'], ...run(230, 10)])]);
+  assert.match(paras(c).join(' '), /points ?\( ?x, y ?\) is used/); assert.equal(kinds(c, 'math').length, 0);
+});
+test('an equation in words over three lines is one picture', () => {
+  const c = convert([sheet([...run(60, 10), [203, 72, 'SI = (Time with the new rat'], [216, 72, '− Time with the old rat)/(Time with the new rat'], [229, 72, '+ Time with the old rat).'], ...run(255, 10)])]), m = kinds(c, 'math');
+  assert.equal(m.length, 1); assert.match(m[0], /^SI = .*old rat\)\.$/);
+});
+test('"How to cite this article" at the foot of page 1 is a note', () => {
+  const c = convert([sheet([[60, 72, 'What tutors do all day long', 18, B], ...people(90), ...run(150, 40), [700, 72, 'Dates: Received: 12 May 2024 | Accepted: 21 Jan. 2025', 7], [709, 72, 'How to cite this article: Lee A, Dorn C. What tutors do all day long.', 7]])]);
+  assert.doesNotMatch(paras(c).join(' '), /How to cite|Dates:/); assert.ok(kinds(c, 'note').some(t => /How to cite/.test(t)));
+});
+test('the keywords do not run into the next page', () => {
+  const c = convert([sheet([[60, 72, 'What tutors do all day long', 18, B], ...people(90), ...run(150, 20), [430, 72, 'Keywords', 10, B], [444, 72, 'reading, tutors, small groups, night']]), sheet(run(60, 40))]);
+  assert.ok(paras(c).includes('reading, tutors, small groups, night'));
+});
+test('a bullet in bold is no heading', () => {
+  const c = convert([sheet(run(60, 45)), sheet([[60, 72, '∙ Words help tutors', 11, B], [80, 72, '∙ Tutors help words', 11, B], ...run(110, 40)])]);
+  assert.equal(kinds(c, 'heading').length, 0);
+});
+test('letters that all stand at one place are a word, not one letter printed many times', () => {
+  const c = convert([sheet([...run(60, 10), ...[...'Preventive'].map(t => [203, 72, t]), ...run(230, 10)])]);
+  assert.match(c.blocks.map(b => b.text).join(' ').replace(/ /g, ''), /Preventive/);
+});
