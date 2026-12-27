@@ -910,6 +910,7 @@ export function convert(rawPages, model = null) {
   const maxSize = Math.max(0, ...top.map(l => l.size));
   const titleLines = top0 ? [] : maxSize > body * 1.12 ? top.filter(l => l.size > maxSize * 0.96).slice(0, 4) : [];
 
+  const reads = new Map(); if (judged) for (const p of all) for (const l of p.lines) if (l.keep && l.link > 0.9 && l.after?.keep) reads.set(l.after, l); // the line that the page model reads before this one
   const helpers = p => {
     // A column that holds only a table has no lines of prose to measure it by.
     const half = { left: p.width * 0.08, right: p.gutter - 4 }, other = { left: p.gutter + 4, right: p.width * 0.92 };
@@ -924,7 +925,7 @@ export function convert(rawPages, model = null) {
     const isProse = l => !l.mono && l.cells < 3 && (l.size > body * 0.93 && l.size < body * 1.1 || !l.cap && runs.some(k => Math.abs(l.size - k) < 0.15)) && l.w > colOf(l).w * 0.7;
     const isHead = (l, prev) => {
       // The page model decides. How deep a heading lies is read from its number, its words and its type.
-      if (l.odds && l.odds[1] > 0.5 && !l.mono && !l.cap && l.text.length < 200 && /\p{L}{2}/u.test(unspaced(l.text)) && !RUN_IN.test(l.text)) {
+      if (l.odds && l.odds[1] > 0.5 && !l.mono && !l.cap && l.text.length < 200 && /\p{L}{2}/u.test(unspaced(l.text)) && !RUN_IN.test(l.text) && !/[,;]$/.test(l.text) && !/^\p{Ll}.*[.,]$/u.test(l.text) && !(reads.get(l)?.odds?.[0] > 0.5 && !/[.!?:]['”")\]]*[\d,–-]*$/.test(reads.get(l).text)) /* the end of a sentence */) {
         const last = cur?.type === 'heading' && cur.last, num = l.text.match(NUMBERED);
         if (last && last.page === l.page && last.col === l.col && !num && Math.abs(last.size - l.size) < 0.5 && last.bold === l.bold && l.y > last.y + 1 && l.y - last.y < l.size * (p.airy ? 2.6 : 1.6) && (/^[\p{Ll}(]/u.test(l.text) || last.w > colOf(last).w * 0.6)) return cur.level;
         if (l.size > body * 1.12) headSizes.add(Math.round(l.size));
@@ -1437,7 +1438,6 @@ export function convert(rawPages, model = null) {
   }
   const MORE = /^\W*fig(?:ure)?s?\.?\s*([\w.]*\d)\W{0,3}\(?cont(?:inued|['’]?d|\.)\W*/i, figures = [], captioned = [];
   let waiting = null, ahead = null, lastRef = null, torn = null;
-  const reads = new Map(); if (judged) for (const p of all) for (const l of p.lines) if (l.keep && l.link > 0.9 && l.after?.keep) reads.set(l.after, l); // the line that the page model reads before this one
   for (const p of all) {
     const used = new Set(p.ordered.filter(l => l.ref || l.refHead)), L = p.ordered, { colOf, isProse, isHead } = helpers(p);
     // The caption at the foot of the page before stops in the middle of a sentence. It goes on over the first picture here, and is no part of it.
@@ -1451,7 +1451,7 @@ export function convert(rawPages, model = null) {
     const before = new Set(used), { regions, lost } = regionsOf(p, used);
     // Text that a picture or a table took in. When it stands at the edge, the picture ends there.
     if (judged) for (const r of regions) if (r.kind !== 'math' && r.crop?.page === p.no) {
-      const table = r.kind === 'table' && (p.parts || []).filter(q => q.kind === 'table' && q.score >= 0.4 && Math.min(q.y2, r.crop.y2) - Math.max(q.y, r.crop.y) > 9 && Math.min(q.x2, r.crop.x2) - Math.max(q.x, r.crop.x) > 9), marked = l => table && table.some(q => l.y - l.size * 0.3 > q.y && l.y - l.size * 0.3 < q.y2 && l.x < q.x2 && l.x2 > q.x), inside = p.ordered.filter(l => used.has(l) && !before.has(l) && !l.cap && !r.cap.includes(l) && holds(r.crop, l)), text = inside.filter(l => l.keep && !marked(l)), rest = inside.filter(l => !text.includes(l)); if (!text.length || text.includes(r.at) && !rest.length || (table && !table.length && text.length > inside.length * 0.4)) continue;
+      const table = r.kind === 'table' && (p.parts || []).filter(q => q.kind === 'table' && q.score >= 0.4 && Math.min(q.y2, r.crop.y2) - Math.max(q.y, r.crop.y) > 9 && Math.min(q.x2, r.crop.x2) - Math.max(q.x, r.crop.x) > 9), marked = l => table && table.some(q => l.y - l.size * 0.3 > q.y && l.y - l.size * 0.3 < q.y2 && l.x < q.x2 && l.x2 > q.x), inside = p.ordered.filter(l => used.has(l) && !before.has(l) && !l.cap && !r.cap.includes(l) && holds(r.crop, l)), wordy = l => (l.text.match(/\p{L}{3,}/gu) || []).length > 1, text = inside.filter(l => l.keep && !marked(l) && (wordy(l) || inside.some(n => n.keep && wordy(n) && Math.abs(n.y - l.y) < l.size * 1.8 && n.x < l.x2 && n.x2 > l.x))) /* "(e) (f)" and "MSE" are labels, whatever the model says */, rest = inside.filter(l => !text.includes(l)); if (!text.length || text.includes(r.at) && !rest.length || (table && !table.length && text.length > inside.length * 0.4)) continue;
       if (text.includes(r.at)) r.at = rest[0];
       text.forEach(l => used.delete(l)); const top = text.filter(l => !rest.some(o => o.y < l.y + 1)), foot = text.filter(l => !rest.some(o => o.y > l.y - 1));
       const y = Math.max(r.crop.y, ...top.map(l => l.low + 1)), y2 = Math.min(r.crop.y2, ...foot.map(l => l.high - 1)); if (rest.length && y2 - y > body * 3) { r.crop.y = y; r.crop.y2 = y2; }
@@ -1649,6 +1649,7 @@ export function convert(rawPages, model = null) {
       }
       // The page model is sure that this line goes on from a line elsewhere: a box of key messages stands between the two.
       const own = !fresh && reads.get(l), q = cur?.last; if (own && own !== q && (own.page !== q.page || own.col !== q.col || Math.abs(own.y - q.y) > body * 3)) fresh = true;
+      if (!fresh && q?.link > 0.9 && q.after?.keep && q.after !== l && (l.page !== q.page || l.col !== q.col) && reads.get(q.after) === q) fresh = true;
       if (fresh) start(bullet ? 'item' : 'para', l); else append(l);
       prev = l;
     }
@@ -1661,6 +1662,12 @@ export function convert(rawPages, model = null) {
     && (b.last.x2 > (Math.abs(b.last.size - body) < body * 0.08 ? pages[b.last.page - 1].cols[b.last.col]?.right ?? 0 : b.boxes.at(-1).x2) - body * 2.5 || /[-\u00ad‐]$/.test(b.text));
   // The line ends early, and still the page model is sure that the sentence goes on in the block over there.
   const linked = b => { if (!judged || b?.own || !['para', 'item'].includes(b?.type) || !(b.last?.link > 0.9) || !b.last.keep || !b.last.after?.keep || /[.!?:;]['”"’)\]]*[\d,–-]*$/.test(b.text)) return false; const i = blocks.indexOf(b), j = blocks.findIndex(c => c.first === b.last.after && c !== b); return j > i && blocks[j].type === 'para' && /^[\p{Ll}(\[]/u.test(blocks[j].text) && !blocks.slice(i + 1, j).some(c => c.type === 'math'); };
+  // A narrow column beside the summary holds the middle of the introduction below it: the page model reads from the unfinished sentence up to that column.
+  if (judged) for (const b of [...blocks]) {
+    const to = b.last?.after, c = b.type === 'para' && !b.own && b.last?.link > 0.6 && to?.keep && !/[.!?:;]['”"’)\]]*[\d,–-]*$/.test(b.text) && blocks.find(o => o !== b && o.first === to), j = blocks.indexOf(c), i = blocks.indexOf(b);
+    if (!c || j > i || j < 1 || c.type !== 'para' || c.own || c.page !== b.last.page || !/^\p{Ll}/u.test(c.text) || !/[.!?]['”"’)\]]*$/.test(blocks[j - 1].text) || !blocks.slice(j, i).some(o => o.type === 'heading')) continue;
+    blocks.splice(j, 1); blocks.splice(i, 0, c);
+  }
   for (let i = blocks.length - 1; i >= 0; i--) { // the nearest one before it
     const b = blocks[i]; if (!open(b) && !linked(b) || /^key ?words:?$/i.test(blocks[i - 1]?.text.trim() || '')) continue;
     for (let j = i + 1; j < Math.min(blocks.length, i + 30); j++) {

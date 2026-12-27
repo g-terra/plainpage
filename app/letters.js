@@ -64,7 +64,12 @@ const JOINS = { E103: 'fi', E104: 'fl', E09D: 'ft', E09A: 'fj', E092: 'fb' }; //
 const CALIBRI = { 332: 'ft', 415: 'ti', 425: 'tt', 427: 'tti' }; // by number: the font has no names for them
 const WINGS = { 0xF02A: '✉', 0xF077: '◆', 0xF0A7: '▪', 0xF0D8: '➢', 0xF0FC: '✔', 0xF0FE: '☑', 0xF0A8: '□', 0xF0A3: '□' };
 // The last one in the test below, SourceSansRoman, is the badge "Check for updates".
-const ROBOTO = { 171: 'fi', 172: 'fl', 173: 'ffi', 195: '6', 196: '8' }; // by number: the font has no names for them
+// Roboto has no names for its joined letters. Their width tells them apart, and the place of "fi" shows which edition of the font it is: in a later one all are a place further.
+const ROBOTO = { 554: 'fi', 568: 'fl', 853: 'ffi', 854: 'ffi' }, ROBOTO_DIGITS = { 195: '6', 196: '8' };
+function roboto(code, widths) {
+  const w = Math.round(widths?.[code]); if (code > 165 && code < 180) return ROBOTO[w];
+  const shift = [0, 1].find(k => Math.round(widths?.[171 + k]) === 554 || Math.round((widths?.[173 + k] || 0) - 853.5) === 0); return ROBOTO_DIGITS[code - shift];
+}
 const ICONS = /awesome|academicons|fontello|icomoon/i;
 export const unreadable = s => /[\uE000-\uF8FF\u0000-\u0008\u000B-\u001F\uFFFD]/.test(s);
 
@@ -77,11 +82,12 @@ export const capital = (type, font, place, unicode) => /^Type1/.test(type) && !/
 const TALL = Object.fromEntries(['(', '', '', '[', '', '', '', '{', '', '', undefined, ')', '', '', ']', '', '', '', '}', ''].map((s, i) => [0xF8EB + i, s]));
 
 // The sign that a glyph shows, when it is not the one the PDF says. '' is a small picture, such as the badge of ORCID.
-export function meant(font, name = '', unicode, code) {
+export function meant(font, name = '', unicode, code, widths) {
   const f = font.replace(/^[A-Z]{6}\+/, ''), lost = !unicode || unreadable(unicode);
   const own = FONTS.find(([re]) => re.test(f))?.[1]?.[unicode]; if (own !== undefined) return own;
   const [, table, all] = LAYOUTS.find(([re]) => re.test(f)) || [];
   // A sign that stands at a place of its own has a code of its own in the PDF, and that one is right: "=" at 0x88.
+  if (table === LARGE && code >= 98 && code <= 103 && (!name || /^wide|^hat|^tilde|^C\d/.test(name))) return code < 101 ? 'ˆ' : '˜'; // the wide hat and tilde: a file without names calls them b and e
   if (table && (lost || all && !(/^[()=+]$/.test(unicode) && code !== unicode.charCodeAt(0)))) {
     const n = /^C\d+$/.test(name) ? +name.slice(1) : lost ? code : unicode.length === 1 ? unicode.charCodeAt(0) : -1, to = lost && name && !/^C\d+$/.test(name) ? undefined : table[n];
     if (to) return table === SIGNS && n === 14 && /^Adv/.test(f) ? '°' : to;
@@ -94,7 +100,7 @@ export function meant(font, name = '', unicode, code) {
   if (/^Adv.*\+e[01]$/.test(f) && JOINS[name.slice(3)]) return JOINS[name.slice(3)];
   if (/^De-?Gruyter/i.test(f) && u >= 0xF130 && u < 0xF13A) return String(u - 0xF130);
   if (/^STIXMathCalligraphy/.test(f) && u >= 0xE22D && u < 0xE247) return String.fromCharCode(65 + u - 0xE22D);
-  if (/^Roboto/.test(f) && ROBOTO[code]) return ROBOTO[code];
+  if (/^Roboto/.test(f)) { const to = roboto(code, widths); if (to) return to; }
   if (/^STIXNonUnicode/.test(f) && name === 'uniE0D5') return '—';
   if (TALL[u] !== undefined) return TALL[u];
   if (/^Wingdings/.test(f) && WINGS[u]) return WINGS[u];

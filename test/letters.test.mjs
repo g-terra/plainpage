@@ -58,3 +58,11 @@ test('a formula whose pieces lie in each other\'s gaps is read from left to righ
   assert.deepEqual(out.map(i => i.str), ['where', '▯(r)', 'is the density']); assert.ok(out[1].sign.x >= 79 && out[1].sign.x2 <= 103);
   assert.equal(wholeFormulas(items, [frame]).length, 5); // no sign in it that is only a shape: the letters are enough
 });
+test('the joined letters of Roboto are told apart by their width, not by their number', () => {
+  const one = { 171: 554.2, 172: 567.87, 173: 853.52, 195: 562 }, two = { 172: 553.71, 173: 567.87, 174: 853.52, 196: 562 }, is = (c, w) => meant('ABCDEF+Roboto-Regular', '', '\u0000', c, w);
+  assert.deepEqual([is(171, one), is(172, one), is(173, one), is(195, one)], ['fi', 'fl', 'ffi', '6']); assert.deepEqual([is(172, two), is(173, two), is(174, two), is(196, two)], ['fi', 'fl', 'ffi', '6']); assert.equal(is(196, {}), undefined);
+});
+test('the wide hat of a formula font is a hat, not the letter b', () => {
+  assert.equal(meant('ABCDEF+CMEX10', '', 'b', 98), 'ˆ'); assert.equal(meant('ABCDEF+CMR10', '', 'b', 98), undefined);
+  assert.equal(said([it('Let', 187, 14.4, 489.8), it('ˆ', 204.8, 5.5, 487.6), it('S', 204.8, 5.5, 489.8), it('is', 214, 7, 489.8)]), 'Let|Ŝ|is');
+});
