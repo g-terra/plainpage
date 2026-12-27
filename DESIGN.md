@@ -107,6 +107,18 @@ version number, at most once a day or when the reader taps "Check for updates". 
 78. Under the addresses at the foot of page 1, lines about correspondence, equal contributions or the licence are notes. So is the name of the journal between the title and the names. The notice of a preprint server is taken out.
 79. "(1) …", "(2) …" count the parts of a text also when each has a paragraph of its own. A footnote of a later page never goes to a name or an address.
 80. The words after "Keywords" are read whole, also when the line model is sure that they are no running text.
+81. An equation can be wider than its column. All its pieces stay with the column where it begins, and the text of the other column is read on. A line that ends with the number of an equation at the far right takes the whole width.
+82. A fraction can be written in words, or two can stand beside each other. What stands right over and under a drawn bar belongs to the equation. A full line in the middle of a sentence is no equation, however many signs it has.
+83. A list of abbreviations is read row by row, short form and then meaning, also when it stands in two columns.
+84. "Extended author information available on the last page" is a note. The cover block of an archive ("Author manuscript, published in final edited form as") is taken out.
+85. A picture that hangs right under a caption and is wider than it is the picture of that caption, not one beside it. One thin line is no picture, and lines inside a photograph are no table rules.
+86. "1 | Introduction" is a heading. So are the names of the closing parts, such as "Funding" and "Data availability", also at the top of a page.
+87. The first or last line of a page that has the same words at the same height on three pages is a running title or page number, also inside a wide margin. Large type ("Chapter 1") is not.
+88. "RESEARCH ARTICLE OPEN ACCESS" is a badge. The name of the journal in large type, printed again in the small line with the volume, is no title.
+89. A line drawn under the title of a table ends the title. Its rules can reach into a wide margin on the left.
+90. A page with one column of text beside captioned pictures has the gutter of the other pages.
+91. A large first letter can be a number ("287 people"). Raised citations on page 1 fold when they stand in running text, not in a list of names.
+92. One font of a publisher holds Greek letters under Latin names. They are read as Greek ("μ", not "m").
 
 ## Layout pass
 A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article

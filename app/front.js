@@ -3,6 +3,8 @@
 
 export const JOURNAL = /\bjournal\b|^(plos|bmc|frontiers in|medicine®?$|nature\b.{0,20}$|scientific reports$)/i;
 const SORT = /^(?:(?:open access|original|research|review|brief|short|regular|full(?: length)?|invited|systematic|clinical|case|edge|technical|methods?|data|mini|rapid|meeting|perspectives?|resource|tools?|new|science|special|topical)\s*(?:and|&)?\s*)*(?:articles?|papers?|reports?|communications?|reviews?|studies|stud(?:y|ies) protocol|protocols?|letters?|editorials?|commentar(?:y|ies)|notes?|research|advances?|resources?|perspectives?)$/i;
+// "RESEARCH ARTICLE OPEN ACCESS", "Open Access Original Article": the kind of paper beside the badge.
+export const isBadge = t => { const s = t.replace(/\bopen access\b/i, ' ').trim(); return s !== t.trim() && (!s || SORT.test(s) || /^(?:original|case|review|research|short)$/i.test(s)); };
 const STOP = /^(?:(?:graphical |visual )?abstract|in brief|a\s?b\s?s\s?t\s?r\s?a\s?c\s?t|summary|resumo|introduction|1\.?\s+introduction|background|synopsis|highlights|key ?words?|key points|significance|objectives?|aims?|purpose|article info(?:rmation)?|importance)\b[\s.:—-]*/i;
 const DATES = /^(?:received|accepted|published|revised|submitted|doi|https?:|©|copyright|\*?\s*correspond(?:ence|ing)|open access|how to cite|e-?mail)\b/i;
 const count = t => t.trim().split(/\s+/).length;
@@ -49,7 +51,9 @@ function plainTitle(p, lines, body) {
 export function readFront(p, lines, body, ABOUT) {
   air = airOf(lines);
   const high = lines.filter(l => l.y < p.height * 0.62 && l.size > body * 0.98 && /\p{L}/u.test(l.text)), all = stack(high.filter(l => !SORT.test(l.text.trim()) || l.size < body * 1.02));
-  const fit = s => words(s) >= 3 && textOf(s).length > 14 && !(JOURNAL.test(textOf(s)) && words(s) < 13) && !STOP.test(s[0].text) && !/^\s*(doi|https?|vol(ume)?)\b/i.test(textOf(s)) && s.length < 9;
+  // The name of the journal in large type stands again in the small line with the volume and the year.
+  const flat = t => t.toLowerCase().replace(/[^\p{L}]/gu, ''), ofJournal = s => { const t = flat(textOf(s)); return t.length > 10 && lines.some(l => !s.includes(l) && l.size < s[0].size * 0.8 && flat(l.text).startsWith(t) && flat(l.text).length < t.length + 12 && /\b(?:19|20)\d\d\b/.test(l.text)); };
+  const fit = s => !ofJournal(s) && words(s) >= 3 && textOf(s).length > 14 && !(JOURNAL.test(textOf(s)) && words(s) < 13) && !STOP.test(s[0].text) && !/^\s*(doi|https?|vol(ume)?)\b/i.test(textOf(s)) && s.length < 9;
   const large = all.filter(s => s[0].size > body * 1.12 && fit(s)).sort((a, b) => b[0].size - a[0].size);
   // The largest type wins; a longer text in nearly the same size beats a short one.
   let title = large[0] && (large.find(s => s[0].size > large[0][0].size * 0.72 && words(s) >= 5 && words(large[0]) < 5) || large[0]);
@@ -71,7 +75,7 @@ export function readFront(p, lines, body, ABOUT) {
   const stop = Math.min(p.height * 0.75, ...below.filter(l => STOP.test(l.text)).map(l => l.y - l.size), ...stack(long).filter(s => (s.length >= 5 || s.length > 1 && s[0].size > body * 0.97 && plain(textOf(s))) && !names(textOf(s)) && !/\b(universit|department|institut|hospital|faculty|school of|college)/i.test(textOf(s.slice(0, 3)))).map(s => s[0].y - s[0].size));
   const zone = below.filter(l => l.y < stop - 1), level = below.filter(l => l.y >= stop - 1 && l.y - l.size < stop + 1), who = [], side = [...beside];
   // Some journals print the names over the title.
-  for (const s of stack(rest.filter(l => l.y < y && y - l.y < title[0].size * 2.5 && l.size > body * 0.9 && !beside.includes(l)))) if (names(textOf(s)) && words(s) > 3) who.push(s);
+  for (const s of stack(rest.filter(l => l.y < y && y - l.y < title[0].size * 2.5 && l.size > body * 0.9 && !beside.includes(l)))) if (names(textOf(s)) && words(s) > 3 && !isBadge(textOf(s))) who.push(s);
   for (const s of stack(zone, 1.9)) {
     if (/^\p{Ll}{3,} \p{Ll}/u.test(s[0].text) && words(s) > 6) continue; // the end of the abstract, at the top of the next column
     const at = s.findIndex((l, i) => i && DATES.test(l.text)); if (at > 0) side.push(...s.splice(at));
