@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { existsSync, readFileSync } from 'node:fs';
-import { readModel, run, words, weigh, judge, useFast } from '../app/page.js'; import { KINDS, WIDTH, measure } from '../app/lines.js'; import { convert } from '../app/convert.js';
+import { readModel, run, words, weigh, judge, agree, useFast } from '../app/page.js'; import { KINDS, WIDTH, measure } from '../app/lines.js'; import { convert } from '../app/convert.js';
 const file = readFileSync('app/layout/page-model.bin'), buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.length), model = readModel(buffer);
 const long = 'This is a line of plain running text that goes on to the end of the line here', line = (y, extra = {}) => ({ page: 1, x: 72, x2: 450, y, size: 10, text: long, marks: [], cells: 1, ...extra }), sheet = { width: 600, height: 800 };
 
@@ -59,4 +59,15 @@ test('small print in the white beside the text stays out of its lines', () => {
   const side = ['Australia; National Health', 'Research Council of the State', 'The Yulgilbar Foundation; Sir', 'Hospital; Hollywood Private'].map((str, i) => ({ str, x: 40, y: 99 + i * 13, w: 120, size: 7 }));
   const page = { ...sheet, marks: [], parts: [], art: [], items: [...side, ...Array.from({ length: 30 }, (_, i) => ({ str: long, x: 200, y: 100 + i * 13, w: 350, size: 10 }))] };
   assert.ok(!textOf(convert([page])).some(t => /Council.*plain running/.test(t) || /plain running.*Council/.test(t)));
+});
+test('two lines of one sentence are of one kind', () => {
+  const K = KINDS.length, two = (a, b, text) => { const P = new Float32Array(2 * K); [a, b].forEach(([body, head], i) => { P[i * K] = body; P[i * K + 1] = head; }); agree([{ page: 1, text: 'Genes that are more dynamic during' }, { page: 1, text }], P, [1, 1], [1, 0]); return [0, 1].map(i => P[i * K + 1] > P[i * K] ? 'heading' : 'body'); };
+  assert.deepEqual(two([0.01, 0.96], [0.67, 0.27], 'brain development'), ['heading', 'heading']); assert.deepEqual(two([0.18, 0.78], [0.97, 0], 'the development of the brain goes on'), ['body', 'body']);
+  assert.deepEqual(two([0.01, 0.96], [0.97, 0.01], 'The brain'), ['heading', 'body']);
+});
+test('a figure does not part a sentence from its equation, and a supplementary figure is another one', () => {
+  const text = (s, y) => row(s, 72, y), pad = (y, n) => Array.from({ length: n }, (_, i) => text(long + (i === n - 1 ? '.' : ''), y + i * 13));
+  const one = { ...sheet, marks: [], parts: [], art: [], items: [...pad(100, 6), text('It is told in Supplementary Fig. 1 of the paper that the growth is given by the law', 200), ...pad(213, 3), text('As Fig. 1 shows, the rest of the genes stays as it was in all of the regions seen.', 280)] };
+  const two = { ...sheet, marks: [], parts: [{ kind: 'picture', score: 0.9, x: 72, y: 80, x2: 500, y2: 300 }], art: [{ x: 72, y: 80, x2: 500, y2: 300, image: true }], items: [text('Fig. 1 Growth of the genes', 315), ...pad(400, 8)] };
+  const said = convert([one, two]).blocks.map(b => `${b.type} ${b.text || ''}`), at = said.findIndex(t => t.startsWith('figure')); assert.ok(at > 0 && /As Fig\. 1 shows/.test(said[at - 1]), said.join('\n'));
 });

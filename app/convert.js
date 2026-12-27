@@ -760,7 +760,9 @@ export function convert(rawPages, model = null) {
     // Addresses beside the first lines of the text, on a page that has two columns only there.
     const split = [...new Set(known)].find(g => { const low = rawPages[0].items.filter(i => i.str.trim() && i.y > p0.height * 0.7 && i.y < p0.height * 0.89), L = low.filter(i => i.x + i.w < g + 2), R = low.filter(i => i.x > g - 2); return L.length + R.length === low.length && new Set(L.map(i => Math.round(i.y))).size > 4 && new Set(R.map(i => Math.round(i.y))).size > 4; });
     const foot = readFoot(p0, makeLines(rawPages[0], sure[0] || first[0] || split, body, 1, true), Math.max(body, Math.min(bodySize([p0]), body * 1.15)), ABOUT, PLACE), all = new Set(foot.flatMap(f => f.lines.flatMap(l => l.items)));
-    rawPages[0] = { ...rawPages[0], items: rawPages[0].items.filter(i => !all.has(i)) }; top0.who.push(...foot.filter(f => f.place).map(f => f.lines)); top0.foot = foot.filter(f => !f.place).map(f => f.lines); }
+    rawPages[0] = { ...rawPages[0], items: rawPages[0].items.filter(i => !all.has(i)) }; const homes = foot.filter(f => f.place).map(f => f.lines), nos = homes.map(h => +(h[0].text.match(/^\s*(\d{1,2})(?!\d)/)?.[1] || NaN));
+    if (nos.every(n => n) && new Set(nos).size === nos.length) homes.splice(0, homes.length, ...homes.map((h, i) => [nos[i], h]).sort((a, b) => a[0] - b[0]).map(q => q[1])); // in two columns, by their numbers
+    top0.who.push(...homes); top0.foot = foot.filter(f => !f.place).map(f => f.lines); }
   if (p0) {
     // Where most of a narrow block went to the notes and addresses, what is left of it in small print goes with them.
     const all = new Map(), left = new Map(), add = (m, i) => m.set(i.block, [...(m.get(i.block) || []), i]); for (const i of p0.items) if (i.str.trim()) add(all, i); for (const i of rawPages[0].items) if (i.str.trim()) add(left, i);
@@ -803,6 +805,13 @@ export function convert(rawPages, model = null) {
     const printed = [...pages.flatMap(p => p.lines), ...marginLines.flat(), ...(top0 ? [...top0.title, ...top0.who.flat(), ...top0.foot.flat()] : [])];
     judge(model, printed, pages, body);
     for (const l of printed) { l.out = 1 - l.sure > model.takeOut && l.like !== 'math'; l.keep = l.sure > model.bringBack; }
+    // Terms explained in a wide side margin, beside the text and smaller than it, are notes. The text beside them goes on without them.
+    if (side) pages.forEach((p, n) => {
+      if (p.gutter) return; const text = p.lines.filter(l => Math.abs(l.x - side) < 3 && l.odds[0] > 0.5), left = p.lines.filter(l => l.x2 < side - l.size * 0.6 && l.y > p.height * 0.08 && l.y < p.height * 0.93).sort((a, b) => a.y - b.y), runs = [];
+      for (const l of left) { const q = runs.at(-1)?.at(-1); if (q && l.y - q.y < q.size * 1.6 && Math.abs(l.x - q.x) < 3 && Math.abs(l.size - q.size) < 0.3) runs.at(-1).push(l); else runs.push([l]); }
+      for (const r of runs) if (r.length > 1 && r[0].size < body * 0.97 && r.every(l => !l.cap && ['body', 'front', 'note', 'other'].includes(l.like)) && text.some(t => t.y > r[0].y - body * 2 && t.y < r[0].y + body * 2) && r.filter(l => text.some(t => Math.abs(t.y - l.y) < body * 1.6)).length > r.length * 0.7) { r.forEach(l => { l.margin = true; }); marginLines[n].push(...r); }
+      if (marginLines[n].some(l => p.lines.includes(l))) { p.lines = p.lines.filter(l => !l.margin); orderLines(p); }
+    });
     // Captions that stand in the side margin go back to the page, beside their pictures.
     pages.forEach((p, n) => {
       if (!partsOf(p, ['table', 'picture'], 0.4).length) return; let run = null;
@@ -882,6 +891,11 @@ export function convert(rawPages, model = null) {
     markSteps(p); markCaptions(p, body, pages[p.no - 2]);
     // A faint mark over half the page, with two captions and with running text in it, is no picture and no table.
     if (judged) p.parts = p.parts?.filter(q => !(['picture', 'table'].includes(q.kind) && q.score < 0.6 && p.lines.filter(l => l.cap && holds(q, l)).length > 1 && p.lines.filter(l => l.keep && l.cells < 2 && holds(q, l)).length > 5));
+    // Two small tables under each other, seen as one: the caption of the second one parts them.
+    if (judged) for (const q of partsOf(p, ['table'], 0.4)) {
+      const c = p.lines.find(l => l.cap && TABCAP.test(l.text) && saysCaption(l) && holds(q, l) && l.y - l.size - q.y > body * 2 && q.y2 - l.y > body * 2 && p.lines.some(o => o !== l && o.cap && TABCAP.test(o.text) && o.x < q.x2 && o.x2 > q.x && Math.abs(o.y - q.y) < body * 6 && o.y < l.y));
+      if (c) { p.parts = [...p.parts.filter(o => o !== q), { ...q, y2: c.y - c.size * 1.2 }, { ...q, y: c.y + c.size * 0.5 }]; delete p.seen; }
+    }
     all.push(p);
   }
 
@@ -928,7 +942,7 @@ export function convert(rawPages, model = null) {
     const isProse = l => !l.mono && l.cells < 3 && (l.size > body * 0.93 && l.size < body * 1.1 || !l.cap && runs.some(k => Math.abs(l.size - k) < 0.15)) && l.w > colOf(l).w * 0.7;
     const isHead = (l, prev) => {
       // The page model decides. How deep a heading lies is read from its number, its words and its type.
-      if (l.odds && l.odds[1] > 0.5 && !l.mono && !l.cap && l.text.length < 200 && /\p{L}{2}/u.test(unspaced(l.text)) && !RUN_IN.test(l.text) && !/[,;]$/.test(l.text) && !/^\p{Ll}.*[.,]$/u.test(l.text) && !(reads.get(l)?.odds?.[0] > 0.5 && !/[.!?:]['”")\]]*[\d,–-]*$/.test(reads.get(l).text)) /* the end of a sentence */) {
+      if (l.odds && l.odds[1] > 0.5 && !l.mono && !l.cap && l.text.length < 200 && /\p{L}{2}/u.test(unspaced(l.text)) && (!RUN_IN.test(l.text) || l.link > 0.98 && l.after?.odds?.[1] > 0.9 && l.after !== l && l.after.page === l.page && /^\p{Ll}/u.test(l.after.text)) && !/[,;]$/.test(l.text) && !/^\p{Ll}.*[.,]$/u.test(l.text) && !(reads.get(l)?.odds?.[0] > 0.5 && !/[.!?:]['”")\]]*[\d,–-]*$/.test(reads.get(l).text)) /* the end of a sentence */) {
         const last = cur?.type === 'heading' && cur.last, num = l.text.match(NUMBERED);
         if (last && last.page === l.page && last.col === l.col && !num && Math.abs(last.size - l.size) < 0.5 && last.bold === l.bold && l.y > last.y + 1 && l.y - last.y < l.size * (p.airy ? 2.6 : 1.6) && (/^[\p{Ll}(]/u.test(l.text) || last.w > colOf(last).w * 0.6)) return cur.level;
         if (l.size > body * 1.12) headSizes.add(Math.round(l.size));
@@ -1767,10 +1781,13 @@ function placeFigures(flat) {
   for (const f of flat.filter(b => b.type === 'figure' || b.type === 'table')) {
     const no = /^\W*(?:graphical|visual) abstract\b/i.test(f.text) ? '' : f.text.match(/^\D+?(\d+)/)?.[1]; if (!no) continue; // "D/H shift" and a year in a graphical abstract are no number of a figure
     const word = f.type === 'table' ? 'tab(?:le|ela)s?' : 'fig(?:ure|ura)?s?';
-    const says = new RegExp(`\\b${word}\\.?\\s*${no}(?![\\d]|\\.\\d)`, 'i');
+    // "Supplementary Fig. 2" is another picture than Figure 2.
+    const extra = '(?:supplementa(?:ry|l)|supp(?:l)?\\.?|extended data|additional)\\s+(?:data\\s+)?', own = new RegExp(`^\\W*${extra}`, 'i').test(f.text);
+    const says = new RegExp(`${own ? extra : `(?<!${extra})`}\\b${word}\\.?\\s*${no}(?![\\d]|\\.\\d)`, 'i');
     const at = flat.findIndex(b => (b.type === 'para' || b.type === 'item') && says.test(b.text)); if (at < 0) continue;
     const mention = flat[at]; flat.splice(flat.indexOf(f), 1);
-    let to = flat.indexOf(mention) + 1; while (flat[to]?.crop && flat[to].type !== 'math') to++;
+    let to = flat.indexOf(mention) + 1; if (/[:,]$/.test(mention.text)) while (flat[to]?.type === 'math') to++; // the equation it announces stays under it
+    while (flat[to]?.crop && flat[to].type !== 'math') to++;
     flat.splice(to, 0, f);
   }
   // The next part of a table follows the part on the page before.

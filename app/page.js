@@ -123,9 +123,21 @@ export function weigh(M, order, X, pages) {
 }
 
 // For every line: `sure`, how likely it is running text, `like`, the most likely kind, and `after`, the line that comes next, with `link`, how likely that is.
+// Two lines of one sentence are of one kind. Where the model is sure that the sentence goes on from a heading into a line of text, or the
+// other way round, both get the kind that fits the two together best.
+export function agree(lines, P, next, link) {
+  const K = KINDS.length;
+  lines.forEach((l, i) => {
+    const j = next[i], t = lines[j]; if (!t || j === i || !(link[i] > 0.98) || t.page !== l.page || !/^\p{Ll}/u.test(t.text) || /[.!?:;]['”"’)\]]*$/.test(l.text)) return;
+    const p = (n, c) => P[n * K + c] + 0.003, text = n => P[n * K] > 0.5, head = n => P[n * K + 1] > 0.5;
+    if (!(head(i) && text(j) || text(i) && head(j))) return;
+    const to = p(i, 1) * p(j, 1) > p(i, 0) * p(j, 0) ? 1 : 0, wrong = [i, j].find(n => !(to ? head(n) : text(n)));
+    const a = P[wrong * K]; P[wrong * K] = P[wrong * K + 1]; P[wrong * K + 1] = a;
+  });
+}
 export function judge(model, lines, pages, body) {
   if (model.trees) return judgeLines(model, lines, pages, body);
-  const { order, X } = measure(lines, pages, body), { P, next, link } = weigh(model, order, X, pages), K = KINDS.length;
+  const { order, X } = measure(lines, pages, body), { P, next, link } = weigh(model, order, X, pages), K = KINDS.length; agree(order, P, next, link);
   order.forEach((l, i) => { let best = 0; for (let c = 1; c < K; c++) if (P[i * K + c] > P[i * K + best]) best = c; l.sure = P[i * K] + P[i * K + 1] + P[i * K + 2]; l.like = KINDS[best]; l.odds = P.subarray(i * K, i * K + K); l.after = order[next[i]]; l.link = link[i]; });
 }
 

@@ -45,6 +45,9 @@ function strip(rows, page, usual) {
   const most = Math.max(0, ...all.map(a => a.n)), top = all.find(a => a.n === most); if (!top) return null;
   // Numbers that hang in front of a column leave a white strip behind them too. The first strip is the real one.
   const best = all.filter(a => a.n >= most * 0.85 && top.x - a.x < 40 && a.x <= top.x).sort((a, b) => a.x - b.x)[0];
+  // The numbers of the addresses stand higher than their lines, with no line of their own to tell where they begin. They go with the lines behind them.
+  const marks = rows.slice(best.from, best.to).flatMap(r => r.bits).filter(b => b.x < best.x && best.x - b.x2 < 20 && b.items.every(i => /^[\s\d*†‡§¶,]{1,3}$/.test(i.str))), wall = Math.min(...marks.map(b => b.x));
+  if (marks.length > 1 && !rows.slice(best.from, best.to).some(r => r.bits.some(b => b.x < best.x && !marks.includes(b) && b.x2 > wall - 4.5))) best.x = wall - 1.5;
   // A line on one side alone, with white between it and its column, belongs to what follows or to what goes before.
   const alone = i => !(best.L.some(r => r.y === rows[i].y) && best.R.some(r => r.y === rows[i].y)), gap = i => rows[i + 1].y - rows[i].y > Math.max(...rows[i].bits.concat(rows[i + 1].bits).map(b => b.size)) * 1.75;
   const beginL = Math.max(best.L[0].y, best.R[0].y);
