@@ -159,6 +159,8 @@ which line comes next. It is a small transformer with 1.25 million numbers, not 
 - It speaks before any rule takes a line away. Captions and equations that it is sure of are taken as such.
 - The next line (`after`, with `link`, how sure that is) is used where a sentence is cut by a column, a page or a picture: over 90% sure, it joins two halves or keeps them apart. The order of the columns is still found by rules.
 - Text that the model is sure of is not swallowed by a table, a picture or a footnote.
+- The heavy sums run in `app/fast.wat` (WebAssembly SIMD, built into `fast.js` by `tools/make-fast.mjs`), about four times faster. Without SIMD the plain JavaScript does the same.
+- A sign that the PDF only draws, with no letter behind it, is read as "▯" and shown as a small picture in the line (`drawnSigns` in `extract.js`).
 - It learned from open articles (CC BY and CC0) with the publisher's or author's own file as the answer, and from documents of DocLayNet.
 - A new kind of fault becomes an example for training and a check that stays, not a new rule.
 - It needs the marks of the layout pass. Without them, or without the file, the rules work alone, as before.
