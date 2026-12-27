@@ -1,4 +1,4 @@
-import { meant, joinAccents } from './letters.js';
+import { meant, capital, joinAccents } from './letters.js';
 // Where pictures and drawings sit on the page. Operator numbers are fixed by pdf.js (OPS): save 10, restore 11, transform 12,
 // clip 29 30, text 31 to 44, form begin/end 74/75, group begin/end 76/77, images 83 85 86 88, constructPath 91.
 const IMAGES = new Set([83, 85, 86, 88]);
@@ -112,12 +112,12 @@ function glyphsOf(ops, page) {
   const out = [], fonts = {}, signs = {}; let font = null, any = false;
   ops.fnArray.forEach((f, i) => {
     const a = ops.argsArray[i];
-    if (f === 37) { const id = a[0]; if (!(id in fonts)) { let o = null; try { o = page.commonObjs.get(id); } catch { /* not loaded */ } fonts[id] = o && { id, name: o.name || '', names: o.differences || [], known: {} }; } font = fonts[id]; }
+    if (f === 37) { const id = a[0]; if (!(id in fonts)) { let o = null; try { o = page.commonObjs.get(id); } catch { /* not loaded */ } fonts[id] = o && { id, name: o.name || '', names: o.differences || [], type: o.composite ? '' : o.type || '', places: o.defaultEncoding || [], known: {} }; } font = fonts[id]; }
     else if (f === 44 && Array.isArray(a[0])) for (const c of a[0]) if (c?.unicode) {
       const name = font?.names[c.originalCharCode] || '', key = c.originalCharCode + c.unicode;
       let want = JOINED.test(name) ? name.replace(/_/g, '') : null;
       if (want === null && font) {
-        if (!(key in font.known)) font.known[key] = meant(font.name, name, c.unicode, c.originalCharCode);
+        if (!(key in font.known)) font.known[key] = meant(font.name, name, c.unicode, c.originalCharCode) ?? capital(font.type, font.name, name || font.places[c.originalCharCode], c.unicode);
         want = font.known[key] ?? null; const s = (signs[font.id] ||= {}), o = s[c.unicode] ||= new Set(); o.add(want);
       }
       out.push({ u: c.unicode.normalize('NFKC').replace(/\s/g, ''), raw: c.unicode, want, font: font?.id });

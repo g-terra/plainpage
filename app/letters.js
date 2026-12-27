@@ -63,6 +63,11 @@ const CALIBRI = { 332: 'ft', 415: 'ti', 425: 'tt', 427: 'tti' }; // by number: t
 const ICONS = /awesome|academicons|fontello|icomoon/i;
 export const unreadable = s => /[\uE000-\uF8FF\u0000-\u0008\u000B-\u001F\uFFFD]/.test(s);
 
+// A journal can set words in capitals that were typed in small letters. The font then says "s" for every S, also in "SDM". The place
+// of the code in the encoding says which letter is drawn. TrueType fonts can use any code for any letter, so they are left alone, and
+// so are small capitals ("SC700"), which stand for small letters.
+export const capital = (type, font, place, unicode) => /^Type1/.test(type) && !/-SC\d*$/.test(font) && /^[a-z]$/.test(unicode) && place === unicode.toUpperCase() ? place : undefined;
+
 // The sign that a glyph shows, when it is not the one the PDF says. '' is a small picture, such as the badge of ORCID.
 export function meant(font, name = '', unicode, code) {
   const f = font.replace(/^[A-Z]{6}\+/, ''), lost = !unicode || unreadable(unicode);

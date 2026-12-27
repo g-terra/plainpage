@@ -119,6 +119,7 @@ version number, at most once a day or when the reader taps "Check for updates". 
 90. A page with one column of text beside captioned pictures has the gutter of the other pages.
 91. A large first letter can be a number ("287 people"). Raised citations on page 1 fold when they stand in running text, not in a list of names.
 92. Some fonts of publishers say one letter and show another: "b" for β, "¼" for =, or no code at all for − and "fi". The names of the font and the glyph say which sign is meant (`app/letters.js`). What no table knows stays as it is. Small pictures, such as the badge of ORCID, are no letters.
+    A font can also call a capital a small letter ("sDM" for "SDM"), when a journal set typed words in capitals. The place of the code in the encoding says which letter is drawn.
 93. An accent drawn as a glyph of its own goes back onto the letter it stands over ("José", "Ĉ"). "Parkinson´s" and the backtick of code stay.
 94. A line with "=" at the top of a column stays when the model sees an equation there. An equation alone in the middle of its column is a picture.
 95. A brace, its cases and the words in them are one picture. The number at the far right belongs to its equation.

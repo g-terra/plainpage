@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { meant, joinAccents } from '../app/letters.js';
+import { meant, capital, joinAccents } from '../app/letters.js'; import { mendLigatures } from '../app/extract.js';
 
 const it = (str, x, w, y = 100, size = 10) => ({ str, x, w, y, size }), said = items => joinAccents(items).map(i => i.str).join('|');
 
@@ -27,4 +27,12 @@ test('an accent used as an apostrophe stays, and so does a backtick of code', ()
 });
 test('the hat of a formula goes back onto its letter', () => {
   assert.equal(said([it('C', 50, 7), it('x', 80, 5), it('ˆ', 51, 4, 98)]), 'Ĉ|x');
+});
+test('a capital that the font calls a small letter is a capital', () => {
+  assert.equal(capital('Type1', 'ABCDEF+MyriadPro-Regular', 'S', 's'), 'S');
+  assert.equal(capital('Type1', 'ABCDEF+MyriadPro-Regular', 's', 's'), undefined);
+  assert.equal(capital('Type1', 'ABCDEF+Lato-Regular-SC700', 'S', 's'), undefined); // small capitals
+  assert.equal(capital('TrueType', 'AAAAAE+ArialMT', 'D', 'd'), undefined); // any code can stand for any letter
+  const items = [{ str: 'for sDM' }], g = (u, want = null) => ({ u, want });
+  mendLigatures(items, [g('f'), g('o'), g('r'), g('s', 'S'), g('D'), g('M')]); assert.equal(items[0].str, 'for SDM');
 });
