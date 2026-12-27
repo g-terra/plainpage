@@ -157,7 +157,8 @@ which line comes next. It is a small transformer with 1.25 million numbers, not 
 - It takes the place of the line model (`lines.js`), which is still here for its measures and to compare with. It is asked in the same places:
   a line it is very sure is no text goes to the notes, and text it is sure of stays where the rules would fold it away.
 - It speaks before any rule takes a line away. Captions and equations that it is sure of are taken as such.
-- The next line (`after`) is not used by the rules yet.
+- The next line (`after`, with `link`, how sure that is) is used where a sentence is cut by a column, a page or a picture: over 90% sure, it joins two halves or keeps them apart. The order of the columns is still found by rules.
+- Text that the model is sure of is not swallowed by a table, a picture or a footnote.
 - It learned from open articles (CC BY and CC0) with the publisher's or author's own file as the answer, and from documents of DocLayNet.
 - A new kind of fault becomes an example for training and a check that stays, not a new rule.
 - It needs the marks of the layout pass. Without them, or without the file, the rules work alone, as before.
