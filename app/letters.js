@@ -14,11 +14,11 @@ const ITALIC = { ...row('ΓΔΘΛΞΠΣΥΦΨΩαβγδϵζηθικλμνξπρ�
 const LARGE = { ...row('()[]⌊⌋⌈⌉{}〈〉|‖/\\()()[]⌊⌋⌈⌉{}〈〉/\\()[]⌊⌋⌈⌉{}〈〉/\\') };
 // [font, layout, whether readable codes are wrong too]
 const LAYOUTS = [
-  [/^(?:AdvP4C4E74|AdvMT_SY|AdvMacMthSyN|TeX_(?:CM|Times)_(?:Bold_)?Maths?_Symbols?$)/, SIGNS, true],
+  [/^(?:AdvP4C4E74|AdvMT_SY|AdvMacMthSyN|(?:TeX_)?(?:CM|Times)_(?:Bold_)?Maths?_Symbols?$)/, SIGNS, true],
   [/^CMSY/, SIGNS, false],
   [/^(?:AdvP4C4E5[9E]|AdvMT_RM|TeX_(?:CM|Times)_Roman)/, ROMAN, false],
   [/^(?:AdvP4C4E51|AdvMT_MI)/, ITALIC, true],
-  [/^(?:TeX_(?:CM|Times)_(?:Bold_)?Maths?_Italic|CMMI)/, ITALIC, false],
+  [/^(?:(?:TeX_)?(?:CM|Times)_(?:Bold_)?Maths?_Italic|CMMI)/, ITALIC, false],
   [/^(?:AdvP4C4E46|AdvMT_EX|TeX_(?:CM|Times)_Maths?_Extension|CMEX)/, LARGE, false],
 ];
 
@@ -27,6 +27,7 @@ const SYMBOL = from('abcdefghiklmnopqrstuwxyzDFGLPQSWXY', 'αβχδεφγηικ�
 const SHIFTED = from('abcdefghijklmnpqrstuvwxCDHKNPRUWX', 'αβγδεζηθικλμνξπρστυφχψωΓΔΘΛΞΠΣΦΨΩ');
 const MATHPI = from('123456', '+−×÷=±');
 const FONTS = [
+  [/^(?:TeX_)?(?:CM|Times)_(?:Bold_)?Maths?_Italic/, from(':;', '.,')], // the point and the comma of a number
   [/^AdvPS?7DA6/, { ...SYMBOL, x: 'χ', 9: '′' }],
   [/^AdvPS?3F4C13/, { ...SYMBOL, U: 'Ω' }],
   [/^AdvPi1/, { ...SYMBOL, w: 'χ', 4: '>', 8: '°', '*': '∼' }],
@@ -55,11 +56,14 @@ const NAMES = {
   ...from(['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'], '0123456789'), hyphen: '-', f: 'f', equals: '=', difference: '∼', lscript: 'ℓ', shortleftarrow: '←', afii9838: 'λ',
   parenleft: '(', parenright: ')', bracketleft: '[', bracketright: ']', braceleft: '{', braceright: '}',
   Gamma1: 'Γ', Delta1: 'Δ', Theta1: 'Θ', Lambda1: 'Λ', Xi1: 'Ξ', Pi1: 'Π', Sigma1: 'Σ', Phi1: 'Φ', Psi1: 'Ψ', Omega1: 'Ω', epsilon1: 'ϵ',
+  square: '□', squaresolid: '■', mapsto: '↦', bardbl: '‖', a19: '✓', a20: '✔', a21: '✕', a22: '✖', a23: '✗', a24: '✘', circleR: '®', 'mu.math': 'μ', star: '⋆', vector: '', box2: '□',
   // Mathematical Pi, with the numbers that its maker gave the glyphs.
   ...from(Array.from({ length: 19 }, (_, i) => 'H' + (9251 + i)), 'αβγδεζηθικλμνξοπρστ'), H11001: '+', H11002: '−', H11003: '×', H11004: '÷', H11005: '=', H11006: '±', H11011: '∼', H11021: '<', H11022: '>', H11032: '′',
 };
 const JOINS = { E103: 'fi', E104: 'fl', E09D: 'ft', E09A: 'fj', E092: 'fb' }; // the text fonts of the Royal Society of Chemistry
 const CALIBRI = { 332: 'ft', 415: 'ti', 425: 'tt', 427: 'tti' }; // by number: the font has no names for them
+const WINGS = { 0xF02A: '✉', 0xF077: '◆', 0xF0A7: '▪', 0xF0D8: '➢', 0xF0FC: '✔', 0xF0FE: '☑', 0xF0A8: '□', 0xF0A3: '□' };
+// The last one in the test below, SourceSansRoman, is the badge "Check for updates".
 const ICONS = /awesome|academicons|fontello|icomoon/i;
 export const unreadable = s => /[\uE000-\uF8FF\u0000-\u0008\u000B-\u001F\uFFFD]/.test(s);
 
@@ -67,6 +71,9 @@ export const unreadable = s => /[\uE000-\uF8FF\u0000-\u0008\u000B-\u001F\uFFFD]/
 // of the code in the encoding says which letter is drawn. TrueType fonts can use any code for any letter, so they are left alone, and
 // so are small capitals ("SC700"), which stand for small letters.
 export const capital = (type, font, place, unicode) => /^Type1/.test(type) && !/-SC\d*$/.test(font) && /^[a-z]$/.test(unicode) && place === unicode.toUpperCase() ? place : undefined;
+
+// A tall bracket is built from pieces, one over the other, in places that Adobe gave them. One of the pieces stands for the bracket.
+const TALL = Object.fromEntries(['(', '', '', '[', '', '', '', '{', '', '', undefined, ')', '', '', ']', '', '', '', '}', ''].map((s, i) => [0xF8EB + i, s]));
 
 // The sign that a glyph shows, when it is not the one the PDF says. '' is a small picture, such as the badge of ORCID.
 export function meant(font, name = '', unicode, code) {
@@ -79,14 +86,17 @@ export function meant(font, name = '', unicode, code) {
     if (to) return table === SIGNS && n === 14 && /^Adv/.test(f) ? '°' : to;
   }
   if (!lost) return undefined;
-  if (ICONS.test(f) || /^Adv.*\+e[89]$/.test(f)) return '';
+  if (ICONS.test(f) || /^SourceSansRoman/.test(f) && /^gid\d/.test(name) || /^Adv.*\+e[89]$/.test(f)) return '';
   const u = unicode ? unicode.charCodeAt(0) : 0, base = name.replace(/(?!^)\..*$/, '');
   if (/^Symbol/.test(f)) { const g = name.match(/^g(\d+)$/); const to = place(g ? +g[1] + 29 : u >= 0xF020 && u < 0xF100 ? u - 0xF000 : 0); if (to) return to; }
   if (/^Calibri/.test(f)) { const to = CALIBRI[name.match(/^g(\d+)$/)?.[1] || code]; if (to) return to; }
   if (/^Adv.*\+e[01]$/.test(f) && JOINS[name.slice(3)]) return JOINS[name.slice(3)];
   if (/^De-?Gruyter/i.test(f) && u >= 0xF130 && u < 0xF13A) return String(u - 0xF130);
   if (/^STIXMathCalligraphy/.test(f) && u >= 0xE22D && u < 0xE247) return String.fromCharCode(65 + u - 0xE22D);
-  if (NAMES[name] || NAMES[base]) return NAMES[name] || NAMES[base];
+  if (/^STIXNonUnicode/.test(f) && name === 'uniE0D5') return '—';
+  if (TALL[u] !== undefined) return TALL[u];
+  if (/^Wingdings/.test(f) && WINGS[u]) return WINGS[u];
+  const named = NAMES[name] ?? NAMES[base]; if (named !== undefined) return named;
   const hex = base.match(/^uni([0-9A-F]{4})$/)?.[1], c = hex && String.fromCharCode(parseInt(hex, 16));
   return c && !unreadable(c) && c !== unicode ? c : undefined;
 }

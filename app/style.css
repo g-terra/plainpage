@@ -66,7 +66,8 @@ html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font:18p
 #flow .ref,#flow .note{font-size:.88em}.whole{white-space:nowrap}#flow p{overflow-wrap:anywhere}
 #flow .note{border:2px solid;border-left-width:8px;border-radius:6px;padding:.6em .9em;box-decoration-break:clone;-webkit-box-decoration-break:clone}#flow .note::before{content:"Note ";font-weight:700}
 #flow pre{font:.8em/1.5 ui-monospace,Menlo,monospace;letter-spacing:0;word-spacing:0;white-space:pre-wrap;overflow-wrap:anywhere;border-left:4px solid;padding-left:14px}
-#flow figure{break-inside:avoid}#flow figure canvas{display:block;background:#fff;max-width:100%}
+#flow figure{break-inside:avoid}#flow .sign{display:inline-block;background:#fff}
+#flow figure canvas{display:block;background:#fff;max-width:100%}
 #flow figcaption{font-size:.85em;margin-top:.5em}
 #flow sup,#flow sub{font-size:.7em;line-height:0}
 #flow b{font-weight:700}

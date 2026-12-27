@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { meant, capital, joinAccents } from '../app/letters.js'; import { mendLigatures } from '../app/extract.js';
+import { convert } from '../app/convert.js'; import { meant, capital, joinAccents } from '../app/letters.js'; import { drawnSigns, mendLigatures } from '../app/extract.js';
 
 const it = (str, x, w, y = 100, size = 10) => ({ str, x, w, y, size }), said = items => joinAccents(items).map(i => i.str).join('|');
 
@@ -35,4 +35,18 @@ test('a capital that the font calls a small letter is a capital', () => {
   assert.equal(capital('TrueType', 'AAAAAE+ArialMT', 'D', 'd'), undefined); // any code can stand for any letter
   const items = [{ str: 'for sDM' }], g = (u, want = null) => ({ u, want });
   mendLigatures(items, [g('f'), g('o'), g('r'), g('s', 'S'), g('D'), g('M')]); assert.equal(items[0].str, 'for SDM');
+});
+test('signs of formulas and badges, by the font and the name of the glyph', () => {
+  assert.equal(meant('AAAAAA+STIXNonUnicode-Regular', 'uniE0D5', '\uFFFD', 1), '—');
+  assert.equal(meant('AAAAAA+CM_Maths_Symbols', '', '\u0000', 0), '−');
+  assert.equal(meant('AAAAAA+TeX_CM_Maths_Italic', '', ':', 59), '.'); assert.equal(meant('AAAAAA+HelveticaNeue-Roman', '', ':', 58), undefined);
+  assert.deepEqual([0xF8F1, 0xF8F2, 0xF8F3, 0xF8F4].map(c => meant('AAAAAA+CMEX10', '', String.fromCharCode(c), 60)), ['', '{', '', '']);
+  assert.equal(meant('AAAAAA+SourceSansRoman-Regular', 'gid00030', '\u0001', 1), ''); assert.equal(meant('AAAAAA+Dingbats', 'a19', '\u0003', 3), '✓');
+});
+test('a black shape in a gap between two words is a sign, a coloured one or a rule is not', () => {
+  const items = [{ str: 'where', x: 100, y: 100, w: 25, size: 10 }, { str: 'is the constant', x: 140, y: 100, w: 70, size: 10 }], shape = { x: 128, x2: 137, y: 92, y2: 100 };
+  const out = drawnSigns(items, [{ ...shape, ink: true }]); assert.deepEqual(out.map(i => i.str), ['where', '▯', 'is the constant']); assert.deepEqual(out[1].sign, shape);
+  assert.equal(drawnSigns(items, [shape]).length, 2); assert.equal(drawnSigns(items, [{ ...shape, y: 98.5, ink: true }]).length, 2); assert.equal(drawnSigns(items, [{ ...shape, x: 110, ink: true }]).length, 2);
+  const page = { width: 600, height: 800, items: [...out, ...Array.from({ length: 12 }, (_, i) => ({ str: 'of the energy that was measured in all of the samples and shown below', x: 100, y: 113 + i * 13, w: 300, size: 10 }))], art: [] }, b = convert([page]).blocks.find(b => /where/.test(b.text)), m = b.marks.find(m => m.t === 'sign');
+  assert.equal(b.text.slice(m.s, m.e), '▯'); assert.deepEqual(m.crop, { page: 1, ...shape }); assert.equal(m.low, 0);
 });

@@ -376,6 +376,7 @@ function lineOf(items, row, page) {
       if (q && text.slice(q.e, start).trim() === '') q.e = text.length; else marks.push({ s: start, e: text.length, t }); };
     if (small && it.y < base - row.size * 0.15) { add('sup'); if (it.link) add('link'); } else if (small && it.y > base + 1) add('sub');
     if (it.italic) add('i'); if (it.bold) add('b');
+    if (it.sign) marks.push({ s: text.length - s.trimStart().length, e: text.length, t: 'sign', size: row.size, low: it.sign.y2 - it.y, crop: { page, ...it.sign } });
     if (first && n === first.j) lead = { raw: text.length, text: first.text, all: n === items.length - 1 };
     prev = it;
   }
@@ -841,7 +842,7 @@ export function convert(rawPages, model = null) {
     cur.text = t + sep + add;
     for (const k of l.marks) {
       const prev = cur.marks.findLast(q => q.t === k.t);
-      if (prev && k.s === 0 && prev.e >= t.length && k.t !== 'sup' && k.t !== 'link') prev.e = k.e + off; else cur.marks.push({ s: k.s + off, e: k.e + off, t: k.t });
+      if (prev && k.s === 0 && prev.e >= t.length && k.t !== 'sup' && k.t !== 'link' && k.t !== 'sign') prev.e = k.e + off; else cur.marks.push({ ...k, s: k.s + off, e: k.e + off });
     }
     grow(cur, l); cur.last = l;
   };

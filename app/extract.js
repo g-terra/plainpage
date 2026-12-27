@@ -1,19 +1,19 @@
 import { meant, capital, joinAccents } from './letters.js';
 // Where pictures and drawings sit on the page. Operator numbers are fixed by pdf.js (OPS): save 10, restore 11, transform 12,
-// clip 29 30, text 31 to 44, form begin/end 74/75, group begin/end 76/77, images 83 85 86 88, constructPath 91.
-const IMAGES = new Set([83, 85, 86, 88]);
+// clip 29 30, text 31 to 44, form begin/end 74/75, group begin/end 76/77, images 83 85 86 88, constructPath 91, fill 22 to 27, colour of the fill 59.
+const IMAGES = new Set([83, 85, 86, 88]), FILLS = new Set([22, 23, 24, 25, 26, 27]);
 const times = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
 const overlap = (a, b) => ({ x: Math.max(a.x, b.x), x2: Math.min(a.x2, b.x2), y: Math.max(a.y, b.y), y2: Math.min(a.y2, b.y2) });
 // Walk through the drawing commands of a page. `art` is every picture and drawing, cut to the part that shows. `runs` is every
 // piece of text with `shown`: false when a window (a form's edge or a clipping path) cuts it away, as in a figure cropped by its author.
 export function drawn(ops, vp) {
   const whole = { x: 0, y: 0, x2: vp.width, y2: vp.height }, art = [], runs = []; let over = null;
-  let g = { m: [1, 0, 0, 1, 0, 0], clip: whole, lead: 0, font: 0, chars: 0, words: 0, wide: 1 }, path = null, tm = null, line = null; const stack = [];
+  let g = { m: [1, 0, 0, 1, 0, 0], clip: whole, dark: true, lead: 0, font: 0, chars: 0, words: 0, wide: 1 }, path = null, tm = null, line = null; const stack = [];
   const push = () => stack.push({ ...g }), pop = () => { g = stack.pop() || g; };
   const place = (x, y) => vp.convertToViewportPoint(g.m[0] * x + g.m[2] * y + g.m[4], g.m[1] * x + g.m[3] * y + g.m[5]);
   const rect = (x1, y1, x2, y2) => { const pts = [[x1, y1], [x2, y1], [x1, y2], [x2, y2]].map(q => place(...q)), xs = pts.map(q => q[0]), ys = pts.map(q => q[1]); return { x: Math.min(...xs), x2: Math.max(...xs), y: Math.min(...ys), y2: Math.max(...ys) }; };
-  const add = (r, image) => {
-    const b = { ...overlap(r, g.clip), image };
+  const add = (r, image, ink) => {
+    const b = { ...overlap(r, g.clip), image, ...(ink && { ink }) };
     if ([b.x, b.x2, b.y, b.y2].every(Number.isFinite) && b.x2 >= b.x && b.y2 >= b.y) { if ((b.x2 - b.x) * (b.y2 - b.y) < vp.width * vp.height * 0.8) art.push(b); else if (image) over = b; }
   };
   const next = (x, y) => { line = times(line || [1, 0, 0, 1, 0, 0], [1, 0, 0, 1, x, y]); tm = line; };
@@ -30,7 +30,8 @@ export function drawn(ops, vp) {
     else if (f === 74) { push(); if (a?.[0]) g.m = times(g.m, a[0]); if (a?.[1]) g.clip = overlap(g.clip, rect(...a[1])); } else if (f === 75) pop();
     else if (f === 76) { push(); if (a?.[0]?.bbox) { const m = g.m; if (a[0].matrix) g.m = times(m, a[0].matrix); g.clip = overlap(g.clip, rect(...a[0].bbox)); g.m = m; } } else if (f === 77) pop();
     else if (IMAGES.has(f)) add(rect(0, 0, 1, 1), true);
-    else if (f === 91) { path = a?.[2]?.length === 4 ? rect(...a[2]) : null; if (path) add(path, false); }
+    else if (f === 91) { path = a?.[2]?.length === 4 ? rect(...a[2]) : null; if (path) add(path, false, g.dark && FILLS.has(ops.fnArray[i + 1])); }
+    else if (f === 59) g.dark = a.length > 2 ? Math.max(a[0], a[1], a[2]) < 70 : [1, 3, 5].every(k => parseInt(String(a[0]).slice(k, k + 2), 16) < 70);
     else if ((f === 29 || f === 30) && path) g.clip = overlap(g.clip, path);
     else if (f === 31) tm = line = [1, 0, 0, 1, 0, 0];
     else if (f === 33) g.chars = a[0]; else if (f === 34) g.words = a[0]; else if (f === 35) g.wide = a[0] / 100; else if (f === 36) g.lead = a[0]; else if (f === 37) g.font = a[1];
@@ -38,6 +39,27 @@ export function drawn(ops, vp) {
     else if (f === 44) show(a[0]);
   });
   return { art, runs, over };
+}
+
+// Some publishers draw the signs of a formula inside a sentence as small shapes, with no letter behind them: "where 𝒩 is the constant".
+// Such a shape, as black as the text, fills a gap between two words of a line. It becomes a piece of text of its own, "▯", that knows
+// its place on the page (`sign`), so that the app can show the sign itself. Coloured shapes are badges, such as the one of ORCID.
+export function drawnSigns(items, art) {
+  const small = art.filter(a => a.ink && a.x2 - a.x > 1 && a.x2 - a.x < 90 && a.y2 - a.y < 24); if (!small.length || small.length > 600) return items;
+  const words = items.filter(i => i.str.trim()), found = [];
+  for (const a of small.sort((a, b) => a.x - b.x)) {
+    const mid = (a.y + a.y2) / 2, row = words.filter(i => mid < i.y + i.size * 0.15 && mid > i.y - i.size * 0.9 && a.y > i.y - i.size * 1.4 && a.y2 < i.y + i.size * 0.6); if (row.length < 2 || !row.some(i => /\p{L}{3}/u.test(i.str))) continue;
+    const before = row.filter(i => i.x + i.w <= a.x + 1.5).sort((p, q) => q.x + q.w - p.x - p.w)[0], after = row.filter(i => i.x >= a.x2 - 1.5).sort((p, q) => p.x - q.x)[0];
+    if (!before || !after || row.some(i => i.x + i.w > a.x + 1.5 && i.x < a.x2 - 1.5)) continue;
+    const at = found.find(f => f.before === before && f.after === after); if (at) { at.x = Math.min(at.x, a.x); at.x2 = Math.max(at.x2, a.x2); at.y = Math.min(at.y, a.y); at.y2 = Math.max(at.y2, a.y2); } else found.push({ before, after, x: a.x, x2: a.x2, y: a.y, y2: a.y2 });
+  }
+  const signs = new Map(); // by the piece of text before them
+  for (const { before: b, after: c, ...at } of found) {
+    const size = Math.max(b.size, c.size);
+    for (const a of art) if (a.x > b.x + b.w - 1.5 && a.x2 < c.x + 1.5 && a.y > at.y - size && a.y2 < at.y2 + size * 0.5 && a.y < at.y2 && a.y2 > at.y) { at.x = Math.min(at.x, a.x); at.x2 = Math.max(at.x2, a.x2); at.y = Math.min(at.y, a.y); at.y2 = Math.max(at.y2, a.y2); } if (at.y2 - at.y < size * 0.4 || at.x - b.x - b.w > size * 0.8 || c.x - at.x2 > size * 0.8) continue;
+    signs.set(b, { ...(b.size < c.size ? c : b), str: '▯', x: at.x, w: at.x2 - at.x, link: false, bold: false, italic: false, sign: at });
+  }
+  return signs.size ? items.flatMap(i => signs.has(i) ? [i, signs.get(i)] : [i]) : items;
 }
 
 // pdf.js page -> plain {width,height,items}. y is measured from the top of the page to the baseline.
@@ -80,7 +102,7 @@ export async function extractPage(page) {
       math: /MTMI|CMMI|CMSY|CMEX|MSAM|MSBM|math|MTExtra/i.test(font),
     });
   }
-  items = joinAccents(items);
+  items = drawnSigns(joinAccents(items), art);
   // A picture over the whole page is its background, or a scan. On a page with hardly a word it is what the page shows.
   if (over && items.reduce((n, i) => n + i.str.trim().length, 0) < 80) art.push(over);
   const aside = turn ? null : sideways(page, vp, content.items, n, way, readable);

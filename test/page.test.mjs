@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { existsSync, readFileSync } from 'node:fs';
-import { readModel, run, words, weigh, judge } from '../app/page.js'; import { KINDS, WIDTH, measure } from '../app/lines.js'; import { convert } from '../app/convert.js';
+import { readModel, run, words, weigh, judge, useFast } from '../app/page.js'; import { KINDS, WIDTH, measure } from '../app/lines.js'; import { convert } from '../app/convert.js';
 const file = readFileSync('app/layout/page-model.bin'), buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.length), model = readModel(buffer);
 const long = 'This is a line of plain running text that goes on to the end of the line here', line = (y, extra = {}) => ({ page: 1, x: 72, x2: 450, y, size: 10, text: long, marks: [], cells: 1, ...extra }), sheet = { width: 600, height: 800 };
 
@@ -9,6 +9,10 @@ test('words become the same numbers as in training', () => assert.deepEqual([...
 test('the network gives the same scores as in training', () => {
   const e = JSON.parse(readFileSync('test/fixtures/page-net.json')), o = run(model, Float32Array.from(e.x), Uint16Array.from(e.w), Float32Array.from(e.g), e.n);
   o.kind.forEach((v, i) => assert.ok(Math.abs(v - e.kind[i]) < 0.15, `kind ${i}: ${v} for ${e.kind[i]}`)); for (let i = 0; i < e.n; i++) assert.equal(o.next.slice(i * e.n, (i + 1) * e.n).indexOf(Math.max(...o.next.slice(i * e.n, (i + 1) * e.n))), e.next[i]);
+});
+test('the fast way of counting gives the same scores as the plain one', () => {
+  const e = JSON.parse(readFileSync('test/fixtures/page-net.json')), go = on => { useFast(on); const o = run(model, Float32Array.from(e.x), Uint16Array.from(e.w), Float32Array.from(e.g), e.n); return [...o.kind, ...o.next].filter(Number.isFinite); };
+  try { const slow = go(false), fast = go(true); assert.equal(fast.length, slow.length); slow.forEach((v, i) => assert.ok(Math.abs(v - fast[i]) < 0.01, `${i}: ${fast[i]} for ${v}`)); } finally { useFast(true); }
 });
 test('every line gets a kind, chances that add up to one, and a next line that is another line', () => {
   const lines = Array.from({ length: 260 }, (_, i) => line(40 + (i % 130) * 5, { page: 1 + (i / 130 | 0) })), { order, X } = measure(lines, [sheet, sheet], 10), { P, next } = weigh(model, order, X, [sheet, sheet]);

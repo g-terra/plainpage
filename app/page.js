@@ -2,7 +2,7 @@
 // page before and the first lines of the page after. For every line it says what kind it is and which line comes next.
 // It never writes or changes words. It is made to learn: a new kind of fault becomes an example for training, not a new rule.
 // The measures of a line are those of the line model (lines.js), so both can be compared on the same article.
-import { KINDS, WIDTH, measure, judge as judgeLines } from './lines.js';
+import { KINDS, WIDTH, measure, judge as judgeLines } from './lines.js'; import { loadFast } from './fast.js';
 const BEFORE = 20, AFTER = 30, LONGEST = 200, FIRST = 10, LAST = 4, NEAR = 12;
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; }), utf8 = new TextEncoder();
 const crc = s => { let c = -1; for (const b of utf8.encode(s)) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return ~c >>> 0; };
@@ -26,9 +26,17 @@ export function readModel(buffer) {
   return { ...head, T };
 }
 
+// Four numbers at a time where the browser can do that (fast.wat), one by one where it cannot. Both give the same answers.
+let fast = loadFast(); export const useFast = on => { fast = on ? loadFast() : null; return !!fast; };
+const room = (...sizes) => { let o = 1024; const at = sizes.map(n => { const p = o; o += (n * 4 + 31) & ~15; return p; }), more = o - fast.memory.buffer.byteLength; if (more > 0) fast.memory.grow(Math.ceil(more / 65536)); return at; };
 // Rows of A (n by a) times W (a by b), plus B.
 function times(A, n, a, W, b, B = null) {
   const out = new Float32Array(n * b);
+  if (fast) {
+    if (B) for (let i = 0; i < n; i++) out.set(B, i * b);
+    const [pa, pw, po] = room(A.length, W.length, out.length), f = new Float32Array(fast.memory.buffer); f.set(A, pa / 4); f.set(W, pw / 4); f.set(out, po / 4);
+    fast.mul(pa, n, a, pw, b, po); out.set(f.subarray(po / 4, po / 4 + out.length)); return out;
+  }
   for (let i = 0; i < n; i++) {
     const at = i * b; if (B) for (let j = 0; j < b; j++) out[at + j] = B[j];
     let k = 0; for (const from = i * a; k + 3 < a; k += 4) { // four rows of W at a time: much faster in a browser
@@ -41,7 +49,7 @@ function times(A, n, a, W, b, B = null) {
 }
 // The curve of a unit, read from a table: Math.exp for every pair of lines would be slow.
 const CURVE = Float32Array.from({ length: 4097 }, (_, i) => { const x = i / 256 - 8; return 0.5 * x * (1 + Math.tanh(Math.sqrt(2 / Math.PI) * (x + 0.044715 * x ** 3))); });
-const curve = A => { for (let i = 0; i < A.length; i++) { const x = A[i]; if (x >= 8) continue; if (x <= -8) { A[i] = 0; continue; } const at = (x + 8) * 256, k = at | 0; A[i] = CURVE[k] + (at - k) * (CURVE[k + 1] - CURVE[k]); } return A; };
+const curve = A => { if (fast) { const [p] = room(A.length + 4), f = new Float32Array(fast.memory.buffer); f.set(A, p / 4); fast.curve(p, A.length); A.set(f.subarray(p / 4, p / 4 + A.length)); return A; } for (let i = 0; i < A.length; i++) { const x = A[i]; if (x >= 8) continue; if (x <= -8) { A[i] = 0; continue; } const at = (x + 8) * 256, k = at | 0; A[i] = CURVE[k] + (at - k) * (CURVE[k + 1] - CURVE[k]); } return A; };
 const even = (H, n, d, s) => { const out = new Float32Array(n * d); for (let i = 0; i < n; i++) { let q = 0; for (let j = 0; j < d; j++) q += H[i * d + j] ** 2; q = 1 / Math.sqrt(q / d + 1e-6); for (let j = 0; j < d; j++) out[i * d + j] = H[i * d + j] * s[j] * q; } return out; };
 
 // How each two lines lie to each other: same page, up or down, left or right, same column, size, distance.
@@ -71,6 +79,12 @@ export function run(M, x, w, g, n) {
       const ask = new Float32Array(n * part), keys = new Float32Array(part * n); // turned, so that `times` can do the work
       for (let i = 0; i < n; i++) for (let c = 0; c < part; c++) { ask[i * part + c] = Q[i * 3 * d + h * part + c]; keys[c * n + i] = Q[i * 3 * d + d + h * part + c]; }
       const S = times(ask, n, part, keys, n);
+      if (fast) {
+        const w = (n + 3) & ~3, [ps, pv, po] = room(n * w, w * part, n * part), f = new Float32Array(fast.memory.buffer, 0); f.fill(-1e9, ps / 4, ps / 4 + n * w); f.fill(0, pv / 4, pv / 4 + w * part); f.fill(0, po / 4, po / 4 + n * part);
+        for (let i = 0; i < n; i++) { const o = ps / 4 + i * w; for (let j = 0; j < n; j++) f[o + j] = S[i * n + j] * root + bias[(i * n + j) * heads + h] * 8; const v = i * 3 * d + 2 * d + h * part; f.set(Q.subarray(v, v + part), pv / 4 + i * part); }
+        fast.share(ps, n, w); fast.mul(ps, n, w, pv, part, po); for (let i = 0; i < n; i++) seen.set(f.subarray(po / 4 + i * part, po / 4 + (i + 1) * part), i * d + h * part);
+        continue;
+      }
       for (let i = 0; i < n; i++) {
         let top = -Infinity, sum = 0; for (let j = 0; j < n; j++) { const s = S[i * n + j] * root + bias[(i * n + j) * heads + h] * 8; row[j] = s; if (s > top) top = s; }
         for (let j = 0; j < n; j++) { const s = row[j] - top; sum += row[j] = s < -16 ? 0 : Math.exp(s); }
@@ -81,7 +95,8 @@ export function run(M, x, w, g, n) {
     add(times(seen, n, d, L('o'), d)); add(times(curve(times(even(H, n, d, L('n2')), n, d, L('a'), 2 * d, L('b'))), n, 2 * d, L('c'), d));
   }
   H = even(H, n, d, T.ln); const kind = times(H, n, d, T.kind, KINDS.length, T.kb), A = times(H, n, d, T.q, 64), B = times(H, n, d, T.k, 64), next = times(curve(times(G, n * n, NEAR, T.pg1, 24, T.pg1b)), n * n, 24, T.pg2, 1);
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { let s = 0; for (let c = 0; c < 64; c++) s += A[i * 64 + c] * B[j * 64 + c]; next[i * n + j] = i === j ? -Infinity : s / 8 + next[i * n + j] * 8; }
+  const turned = new Float32Array(64 * n); for (let j = 0; j < n; j++) for (let c = 0; c < 64; c++) turned[c * n + j] = B[j * 64 + c];
+  const fit = times(A, n, 64, turned, n); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) next[i * n + j] = i === j ? -Infinity : fit[i * n + j] / 8 + next[i * n + j] * 8;
   return { kind, next };
 }
 
