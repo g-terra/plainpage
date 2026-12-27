@@ -53,7 +53,7 @@ export function readFront(p, lines, body, ABOUT) {
   const high = lines.filter(l => l.y < p.height * 0.62 && l.size > body * 0.98 && /\p{L}/u.test(l.text)), all = stack(high.filter(l => !SORT.test(l.text.trim()) || l.size < body * 1.02));
   // The name of the journal in large type stands again in the small line with the volume and the year.
   const flat = t => t.toLowerCase().replace(/[^\p{L}]/gu, ''), ofJournal = s => { const t = flat(textOf(s)); return t.length > 10 && lines.some(l => !s.includes(l) && l.size < s[0].size * 0.8 && flat(l.text).startsWith(t) && flat(l.text).length < t.length + 12 && /\b(?:19|20)\d\d\b/.test(l.text)); };
-  const fit = s => !ofJournal(s) && words(s) >= 3 && textOf(s).length > 14 && !(JOURNAL.test(textOf(s)) && words(s) < 13) && !STOP.test(s[0].text) && !/^\s*(doi|https?|vol(ume)?)\b/i.test(textOf(s)) && s.length < 9;
+  const fit = s => !ofJournal(s) && words(s) >= 3 && textOf(s).length > 14 && !(JOURNAL.test(textOf(s)) && words(s) < 13) && !STOP.test(s[0].text) && !/^\s*(doi|https?|vol(ume)?)\b/i.test(textOf(s)) && s.length < (s[0].size > body * 1.6 && words(s) < 60 ? 14 : 9); // a long title in a narrow column
   const large = all.filter(s => s[0].size > body * 1.12 && fit(s)).sort((a, b) => b[0].size - a[0].size);
   // The largest type wins; a longer text in nearly the same size beats a short one.
   let title = large[0] && (large.find(s => s[0].size > large[0][0].size * 0.72 && words(s) >= 5 && words(large[0]) < 5) || large[0]);

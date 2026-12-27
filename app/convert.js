@@ -231,7 +231,19 @@ function flattenFractions(p, body) {
   }
   return moved.size ? { ...p, items: [...p.items.map(at), ...added] } : p;
 }
-
+// The sum sign of a formula in a sentence hangs from a height of its own, over the line. It comes down to its line, and its limits with it.
+function lowerSums(p, body) {
+  const moved = new Map();
+  for (const s of p.items) {
+    if (!/^\s*[∑∏⋃⋂∐]\s*$/.test(s.str) || s.size < body * 0.85) continue;
+    const base = p.items.filter(i => i !== s && Math.abs(i.size - body) < body * 0.12 && i.y - s.y > body * 0.4 && i.y - s.y < body * 1.2 && i.x > s.x - body * 32 && i.x < s.x + body * 32 && i.str.trim()), left = base.filter(i => i.x + i.w < s.x + 1), right = base.filter(i => i.x > s.x + s.w - 1);
+    const b = right.find(i => i.x - s.x - s.w < body * 2.5); if (!b || !left.length) continue;
+    const row = base.filter(i => Math.abs(i.y - b.y) < 0.8), said = row.flatMap(i => i.str.trim().split(' ')).filter(t => /^[(“]?\p{L}{3,}[.,;:]?$/u.test(t)).length;
+    if (said < 3 || row.some(i => i.x < s.x + s.w - 1 && i.x + i.w > s.x + 1) || p.items.some(i => i !== s && Math.abs(i.y - s.y) < 1 && Math.abs(i.size - s.size) < 0.5 && Math.abs(i.x - s.x) < body * 4 && /[\p{L}\d]/u.test(i.str))) continue;
+    moved.set(s, { ...s, y: b.y });
+  }
+  return moved.size ? { ...p, items: p.items.map(i => moved.get(i) || i) } : p;
+}
 
 // Look at the rows themselves: somewhere on the page many rows in a run leave the same strip white, with lines of prose on both
 // sides of it. That holds for a page of small print too, and for one that is half filled by a wide title or table.
@@ -666,11 +678,25 @@ function closeLetters(p) {
 }
 
 // `model` is the page model (page.js), or the older line model (lines.js). Without it, or without the marks of the layout pass, the rules decide alone.
+// Where every letter is placed by itself, " p" can come with a space that is not printed: it is no wider than "p" alone, and it touches the letter before.
+function falseSpaces(pages) {
+  const one = /^\s?\S$/, bare = new Map(), key = i => `${i.str.trim()}${i.bold ? 'b' : ''}${i.italic ? 'i' : ''}`; for (const p of pages) for (const i of p.items) if (/^\S$/.test(i.str)) { const k = key(i), w = i.w / i.size; bare.set(k, Math.max(bare.get(k) || 0, w)); }
+  return pages.map(p => {
+    const its = p.items, gone = new Set();
+    for (let a = 0; a < its.length; a++) {
+      let z = a; if (!one.test(its[a].str)) continue; while (its[z + 1] && one.test(its[z + 1].str) && Math.abs(its[z + 1].y - its[a].y) < 0.5 && Math.abs(its[z + 1].x - its[z].x - its[z].w) < its[z].size * 0.13) z++;
+      const run = its.slice(a, z + 1), late = run.slice(1).filter(i => /^\s/.test(i.str)), known = late.filter(i => bare.has(key(i))), fake = known.filter(i => i.w / i.size < bare.get(key(i)) + 0.03);
+      if (run.length > 2 && fake.length && fake.length > known.length * 0.8) late.filter(i => !known.includes(i) || fake.includes(i)).forEach(i => gone.add(i)); a = z;
+    }
+    return gone.size ? { ...p, items: its.map(i => gone.has(i) ? { ...i, str: i.str.trimStart() } : i) } : p;
+  });
+}
+
 export function convert(rawPages, model = null) {
-  rawPages = rawPages.map(p => closeLetters(printedOnce(p)));
+  rawPages = falseSpaces(rawPages).map(p => closeLetters(printedOnce(p)));
   if (hasCover(rawPages)) return withCover(rawPages, model);
   const body = bodySize(rawPages), chars = rawPages.reduce((s, p) => s + p.items.reduce((a, i) => a + i.str.length, 0), 0);
-  rawPages = rawPages.map((p, n) => takeCaps(flattenFractions(thinArt(n ? p : takeLabels(takeSideHead(p))), body), body));
+  rawPages = rawPages.map((p, n) => takeCaps(lowerSums(flattenFractions(thinArt(n ? p : takeLabels(takeSideHead(p))), body), body), body));
   const inBlocks = (p, again) => { const { of, count } = blocksOf(p, again);
     // The number of a reference can hang closer to the column before it than to its own text.
     for (const i of p.items) if (/^\s*[[(]?\d{1,3}[\]).]*\s*$/.test(i.str)) { const o = p.items.find(o => o !== i && of.has(o) && of.get(o) > of.get(i) && Math.abs(o.y - i.y) < 1.5 && o.x >= i.x + i.w && o.x - i.x - i.w < 14 && o.str.trim().length > 8 && !p.items.some(q => q !== i && of.get(q) === of.get(i) && q.x + q.w <= i.x + 1 && i.x - q.x - q.w < 3 && Math.abs(q.y - i.y) < 4)); if (o) of.set(i, of.get(o)); }
@@ -786,7 +812,10 @@ export function convert(rawPages, model = null) {
     if (three && thirds[n]) { p = { ...(n ? inBlocks(p) : p), no: n + 1, thirds: thirds[n], gutter: null, strips: null }; return { ...p, lines: makeLines(p, null, body, n + 1) }; }
     let gutter = sure[n] || first[n];
     // A list that hangs in the right column can pass for the column itself.
-    if (gutter && usual && Math.abs(gutter - usual) > 9 && Math.abs(gutter - usual) < p.width * 0.08) { const c = cross(p, usual); const between = usual > gutter ? p.items.filter(i => /^\s*[[(]?\d{1,3}[\]).]?\s*$/.test(i.str) && i.x > gutter - 3 && i.x + i.w < usual + 4).length : 0; if (between < 4 && c[0] < 0.05 && (c[0] <= cross(p, gutter)[0] || runsOver(p, usual) < runsOver(p, gutter) * 0.4) && c[1] > 0.25 && c[2] > 0.25) gutter = usual; }
+    if (gutter && usual && Math.abs(gutter - usual) > 9 && Math.abs(gutter - usual) < p.width * 0.08) { const c = cross(p, usual); const between = usual > gutter ? p.items.filter(i => /^\s*[[(]?\d{1,3}[\]).]?\s*$/.test(i.str) && i.x > gutter - 3 && i.x + i.w < usual + 4).length : 0; if (between < 4 && c[0] < 0.05 && (c[0] <= cross(p, gutter)[0] || runsOver(p, usual) < runsOver(p, gutter) * 0.4) && c[1] > 0.25 && c[2] > 0.25) gutter = usual;
+      // A wide table in small print lies across both. The lines of the text tell: none crosses the usual place, many cross this one.
+      const text = p.items.filter(i => Math.abs(i.size - body) < body * 0.06 && i.str.trim()), over = x => text.filter(i => i.x < x - 3 && i.x + i.w > x + 3).reduce((s, i) => s + i.w, 0), sum = text.reduce((s, i) => s + i.w, 0);
+      if (over(usual) < sum * 0.01 && over(gutter) > sum * 0.05) gutter = usual; }
     if (!gutter && known.length > 1) gutter = [...new Set(known), ...own(p)].find(g => partly(p, g)) || null;
     if (!gutter && usual) gutter = own(p).find(g => Math.abs(g - usual) < 8 && flanked(p, g)) || null;
     if (!gutter && known.length) gutter = [...new Set(known), ...own(p, 2)].find(g => ending(p, g)) || null;
@@ -1500,6 +1529,19 @@ export function convert(rawPages, model = null) {
     }
     if (waiting?.lines) { lost.splice(0, lost.length, ...lost.filter(q => q.at.y < p.height * 0.2)); delete waiting.lines; }
     if (waiting && lost.length) { const { at, cap } = lost[0]; cap.forEach(n => used.add(n)); const had = regions.findIndex(r => r.at === at); if (had >= 0) regions.splice(had, 1); regions.push({ at, cap, kind: 'figure', ...waiting }); }
+    // A small table with no caption, that the page model sees: rows in cells, with a rule over them and one under them.
+    if (judged) {
+      const said = p.lines.filter(l => !used.has(l) && !l.cap && l.like === 'table' && l.odds[5] > 0.7).sort((a, b) => a.y - b.y || a.x - b.x), groups = [];
+      for (const l of said) { const q = groups.find(g => g.some(o => o.col === l.col && l.y - o.y < o.size * 2)); if (q) q.push(l); else groups.push([l]); }
+      for (const rows of groups) {
+        const x = Math.min(...rows.map(l => l.x)), x2 = Math.max(...rows.map(l => l.x2)), y = Math.min(...rows.map(l => l.high)), y2 = Math.max(...rows.map(l => l.low)), over = body * 1.2;
+        const rules = (p.art || []).filter(a => !a.image && a.y2 - a.y < 3 && a.x2 > x - 4 && a.x < x2 + 4 && a.y > y - over && a.y2 < y2 + over), long = q => q.reduce((w, a) => w + a.x2 - a.x, 0) > (x2 - x) * 0.8;
+        if (new Set(rows.map(l => Math.round(l.y))).size < 3 || rows.filter(l => l.cells > 1).length < 2 || !long(rules.filter(a => a.y < rows[0].y - rows[0].size * 0.5)) || !long(rules.filter(a => a.y > rows.at(-1).y))) continue;
+        const crop = { page: p.no, x: Math.max(0, Math.min(x, ...rules.map(a => a.x)) - 3), x2: Math.min(p.width, Math.max(x2, ...rules.map(a => a.x2)) + 3), y: Math.min(y, ...rules.map(a => a.y)) - 2, y2: Math.max(y2, ...rules.map(a => a.y2)) + 2 };
+        if (p.lines.some(l => !rows.includes(l) && holds(crop, l)) || regions.some(r => r.crop?.page === p.no && shared(r.crop, crop) > 0)) continue;
+        rows.forEach(l => used.add(l)); regions.push({ at: L.find(l => rows.includes(l)) || rows[0], cap: [], kind: 'table', inside: rows.map(l => l.text).join('\n'), crop });
+      }
+    }
     // A table that was cut at the foot of the page before goes on here, with no caption and often with no mark: the rows at the top.
     if (torn && !solo.has(p)) {
       const free = p.lines.filter(l => !used.has(l) && /\S/.test(l.text)).sort((a, b) => a.y - b.y || a.x - b.x), rows = [];
@@ -1710,6 +1752,12 @@ export function convert(rawPages, model = null) {
   let flat = [];
   const fronts = new Set(blocks.filter(b => b.own)); // names and addresses
   for (const b of blocks) { const a = b.after; delete b.after; delete b.last; delete b.first; delete b.own; flat.push(b); if (a) flat.push(...a); }
+  // The sum sign of an equation can be found as an equation of its own. Two that overlap are one.
+  for (let i = flat.length - 1; i > 0; i--) {
+    const [a, b] = [flat[i - 1], flat[i]], c = a.crop, d = b.crop; if (a.type !== 'math' || b.type !== 'math' || !c || !d || c.page !== d.page || Math.min(a.text.replace(/\s/g, '').length, b.text.replace(/\s/g, '').length) > 6) continue;
+    if (Math.min(c.x2, d.x2) <= Math.max(c.x, d.x) || Math.min(c.y2, d.y2) - Math.max(c.y, d.y) < Math.min(c.y2 - c.y, d.y2 - d.y) * 0.4) continue;
+    Object.assign(c, { x: Math.min(c.x, d.x), y: Math.min(c.y, d.y), x2: Math.max(c.x2, d.x2), y2: Math.max(c.y2, d.y2) }); a.text += ' ' + b.text; a.boxes.push(...b.boxes); flat.splice(i, 1);
+  }
   // The caption can stand under the last part of a table that runs over several pages. The parts come in their order, and the first one has the caption.
   for (const end of flat.filter(b => b.type === 'table' && b.text && FROM.test((b.inside || '').split('\n').slice(0, 5).find(t => FROM.test(t)) || ''))) {
     const parts = []; for (let n = end.page - 1; n; n--) { const b = flat.find(b => b.type === 'table' && b.page === n && !b.text && (b.inside || '').split('\n').some(t => ONWARD.test(t))); if (!b) break; parts.unshift(b); if (!b.inside.split('\n').slice(0, 5).some(t => FROM.test(t))) break; }
