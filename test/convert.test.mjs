@@ -202,6 +202,10 @@ test('"Amyloid [1-40]" is a name, not forty citations', () => {
   const c = convert([sheet([...prose({ ...Object.fromEntries(say), 11: 'the peptide amyloid [1-12] was ' + long.slice(31), ...Object.fromEntries(later) }), ...refsOf(n => `[${n}] `, 13)])]);
   assert.equal(folds(c).length, 13); assert.ok(!folds(c).includes('[1-12]')); assert.match(bodyOf(c), /amyloid \[1-12\] was/);
 });
+test('"[0, 1]" is a range, not two citations', () => {
+  const c = convert([sheet([...prose({ ...Object.fromEntries([1, 2, 3, 4].map(n => [2 + n * 2, `as shown [${n}] ` + long.slice(13)])), 11: 'a number in [0, 1] was ' + long.slice(23) }), ...refsOf(n => `[${n}] `, 8)])]);
+  assert.equal(folds(c).length, 4); assert.match(bodyOf(c), /in \[0, 1\] was/);
+});
 test('the numbers after the authors\' names are not citations', () => {
   const c = convert([sheet([[60, 72, 'A study of tutors', 18], [90, 72, ['Ann Lee', ['1', 1], ', Bo Ray', ['2', 1], ' and Cy Fox', ['3', 1]]], ...prose({ 3: [long.slice(0, 40), ['1', 1], ' and more words'], 5: [long.slice(0, 40), ['4', 1], ' and more words'], 7: [long.slice(0, 40), ['5', 1], ' and more words'] }).map(r => [r[0] + 40, ...r.slice(1)]), ...refsOf(n => n + '. ', 8, 520)])]);
   assert.equal(c.blocks.find(b => /Ann Lee/.test(b.text)).cites, undefined); assert.deepEqual(folds(c), ['1', '4', '5']);

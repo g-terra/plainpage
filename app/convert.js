@@ -1835,7 +1835,7 @@ function linkCitations(blocks, refs) {
   for (const b of text) {
     const cites = useRaised ? raised(b) : [], parts = useRound ? listed(b) : null;
     for (const m of (useRound ? [...b.text.matchAll(ROUND)] : [...b.text.matchAll(BRACKET)])) {
-      if (names.has(m[0]) || parts?.has(m.index) || equation(b, m)) continue;
+      if (names.has(m[0]) || parts?.has(m.index) || equation(b, m) || /(?:^|\D)0(?!\d)/.test(m[1]) && !byKey.has('0')) continue; // "[0, 1]" is a range of numbers
       const ids = [];
       for (const part of m[1].split(/[,;]/)) { const [a, z] = part.split(/[‒–−-]/).map(Number); for (let n = a; n <= (z || a) && n - a < 40; n++) if (byKey.has(String(n))) ids.push(byKey.get(String(n))); }
       if (ids.length) cites.push({ s: m.index, e: m.index + m[0].length, ids });
