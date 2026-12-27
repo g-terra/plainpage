@@ -117,7 +117,7 @@ export function joinAccents(items) {
       const letter = first ? next.str[0] : under ? prev.str.at(-1) : '', to = letter && (accented(letter, m[1]) || (/[ˆ˜¯˙]/.test(m[1]) && (first ? next : prev).str.trim().length === 1 ? letter + MARKS[m[1]] : ''));
       if (to) { if (first) next.str = to + next.str.slice(1); else prev.str = prev.str.slice(0, -1) + to; continue; }
     } else {
-      if ((m = it.str.match(STARTS)) && near(it, prev) && LAST.test(prev.str) && it.x < end(prev) - it.size * 0.1) { const to = accented(prev.str.at(-1), m[1]); if (to) { prev.str = prev.str.slice(0, -1) + to; it.str = it.str.slice(1); it.w -= end(prev) - it.x; it.x = end(prev); } }
+      if ((m = it.str.match(STARTS)) && near(it, prev) && LAST.test(prev.str) && it.x < end(prev) - it.size * 0.1) { const to = accented(prev.str.at(-1), m[1]); if (to) { prev.str = prev.str.slice(0, -1) + to; it.str = it.str.slice(1); it.w -= end(prev) - it.x; it.x = end(prev); it.y = prev.y; } }
       if ((m = it.str.match(ENDS)) && near(it, next) && FIRST.test(next.str) && next.x < end(it) - it.size * 0.1) { const to = accented(next.str[0], m[2]); if (to) { next.str = to + next.str.slice(1); it.str = it.str.slice(0, -1); it.w = next.x - it.x; if (/\p{Ll} $/u.test(it.str) && /[ńśźćřňšžčģşţłď]/.test(to)) it.str = it.str.trimEnd(); } }
       if (!it.mono) it.str = it.str.replace(/c¸ (?=[aou])/g, 'ç').replace(/([\p{Lu}\p{Ll}]?)([´`ˆ˜¯˘˙¨˚ˇ¸˛])([\p{Lu}\p{Ll}]?)/gu, (t, a, q, b, at, all) => { if (q === '´' && b === 's' && !/^\p{L}/u.test(all.slice(at + t.length))) return t; const after = b && accented(b, q), before = a && accented(a, q); return after ? a + after : before ? before + b : t; });
     }

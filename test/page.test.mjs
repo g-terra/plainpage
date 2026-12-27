@@ -55,3 +55,8 @@ test('a small number under a raised sign belongs to its letter', () => {
   const items = [row(long, 72, 100), row('in an updated parameter k', 72, 113), row('′', 197, 109, 7), row('3', 197, 117.4, 7), row('. The', 201.5, 113), row(long, 72, 126), row(long + '.', 72, 139)];
   assert.ok(textOf(convert([{ ...sheet, marks: [], parts: [], art: [], items }])).some(t => /parameter k(′3|3′) ?\. The/.test(t)));
 });
+test('small print in the white beside the text stays out of its lines', () => {
+  const side = ['Australia; National Health', 'Research Council of the State', 'The Yulgilbar Foundation; Sir', 'Hospital; Hollywood Private'].map((str, i) => ({ str, x: 40, y: 99 + i * 13, w: 120, size: 7 }));
+  const page = { ...sheet, marks: [], parts: [], art: [], items: [...side, ...Array.from({ length: 30 }, (_, i) => ({ str: long, x: 200, y: 100 + i * 13, w: 350, size: 10 }))] };
+  assert.ok(!textOf(convert([page])).some(t => /Council.*plain running/.test(t) || /plain running.*Council/.test(t)));
+});

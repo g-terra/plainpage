@@ -330,6 +330,7 @@ function makeLines(page, gutter, body, pageNo, split) {
         if (p.block !== it.block && p.block != null && it.block != null) flush();
         else if (split && gap > row.size * (Math.min(p.size, it.size) < Math.max(p.size, it.size) * 0.6 && /\p{L}{2}/u.test(it.str) && /\p{L}{2}/u.test(p.str) ? 0.2 : Math.abs(p.size - it.size) > Math.max(p.size, it.size) * 0.1 && /\p{L}{2}/u.test(it.str) && /\p{L}{2}/u.test(p.str) ? 0.9 : 2.5)) flush();
         else if (zones.length && gap > row.size * 0.9 && zone(p) !== zone(it)) flush();
+        else if (!split && gap > row.size * 2 && Math.abs(p.size - it.size) > Math.max(p.size, it.size) * 0.15 && Math.abs(p.y - it.y) > 0.3 && /\p{L}{3}/u.test(it.str) && /\p{L}{3}|\d{4}/u.test(p.str) && cur.map(i => i.str).join('').replace(/\P{L}/gu, '').length > 11) flush(); // small print in the white beside the text, almost on the same height
         else if (at.some(g => end <= g + 4 && it.x >= g - 4) && gap > row.size * (strips ? 0.3 : 0.6) && (gap > row.size || gap > word * 1.3 || begins(it.x))) flush();
       }
       cur.push(it);
@@ -1416,6 +1417,7 @@ export function convert(rawPages, model = null) {
   }
   const MORE = /^\W*fig(?:ure)?s?\.?\s*([\w.]*\d)\W{0,3}\(?cont(?:inued|['’]?d|\.)\W*/i, figures = [], captioned = [];
   let waiting = null, ahead = null, lastRef = null, torn = null;
+  const reads = new Map(); if (judged) for (const p of all) for (const l of p.lines) if (l.keep && l.link > 0.9 && l.after?.keep) reads.set(l.after, l); // the line that the page model reads before this one
   for (const p of all) {
     const used = new Set(p.ordered.filter(l => l.ref || l.refHead)), L = p.ordered, { colOf, isProse, isHead } = helpers(p);
     // The caption at the foot of the page before stops in the middle of a sentence. It goes on over the first picture here, and is no part of it.
@@ -1434,6 +1436,12 @@ export function convert(rawPages, model = null) {
       text.forEach(l => used.delete(l)); const top = text.filter(l => !rest.some(o => o.y < l.y + 1)), foot = text.filter(l => !rest.some(o => o.y > l.y - 1));
       const y = Math.max(r.crop.y, ...top.map(l => l.low + 1)), y2 = Math.min(r.crop.y2, ...foot.map(l => l.high - 1)); if (rest.length && y2 - y > body * 3) { r.crop.y = y; r.crop.y2 = y2; }
       r.inside = r.inside.split('\n').filter(t => !text.some(l => l.text === t)).join('\n');
+    }
+    // The last rows of a table, just under what was cut out.
+    if (judged) for (const r of regions) if (r.kind === 'table' && r.crop?.page === p.no && !r.crop.as) for (let more; ;) {
+      const c = r.crop, under = l => l.high > c.y2 - l.size * 0.8 && l.high < c.y2 + l.size * 1.2 && l.x < c.x2 && l.x2 > c.x; more = p.ordered.filter(l => !used.has(l) && under(l));
+      if (!more.length || !more.every(l => !l.cap && l.like === 'table' && l.out) || regions.some(o => o !== r && o.crop?.page === p.no && more.some(l => holds(o.crop, l)))) break;
+      more.forEach(l => used.add(l)); c.y2 = Math.max(...more.map(l => l.low)) + 2; r.inside += '\n' + more.map(l => l.text).join('\n');
     }
     if (solo.has(p)) { p.lines.filter(l => !solo.get(p).includes(l)).forEach(l => furniture.push({ page: p.no, text: l.text })); p.lines.forEach(l => used.add(l)); L.forEach(l => used.add(l)); regions.length = lost.length = 0; }
     for (const [at, { cap, ...pic }] of planned) if (L.includes(at) || p.lines.includes(at)) {
@@ -1613,6 +1621,8 @@ export function convert(rawPages, model = null) {
             (done && q.x2 < col.right - body * 4 && l.x <= col.left + body * 4 && !l.full && q.w < col.w * 0.8);
         }
       }
+      // The page model is sure that this line goes on from a line elsewhere: a box of key messages stands between the two.
+      const own = !fresh && reads.get(l), q = cur?.last; if (own && own !== q && (own.page !== q.page || own.col !== q.col || Math.abs(own.y - q.y) > body * 3)) fresh = true;
       if (fresh) start(bullet ? 'item' : 'para', l); else append(l);
       prev = l;
     }
@@ -1623,7 +1633,6 @@ export function convert(rawPages, model = null) {
   // a table or whatever else was printed in between. Join the two halves, and let the rest follow the paragraph.
   const open = b => !b?.own && ['para', 'item'].includes(b?.type) && b.last && (Math.abs(b.last.size - body) < body * 0.08 || pages[b.last.page - 1].runs?.some(k => Math.abs(b.last.size - k) < 0.15) || (b.page === 1 && b.text.length > 150)) && !/[.!?:;]['”"’)\]]*[\d,–-]*$/.test(b.text) && (b.text.length > 60 || b.last !== b.first) && !/^key ?words/i.test(b.text)
     && (b.last.x2 > (Math.abs(b.last.size - body) < body * 0.08 ? pages[b.last.page - 1].cols[b.last.col]?.right ?? 0 : b.boxes.at(-1).x2) - body * 2.5 || /[-\u00ad‐]$/.test(b.text));
-  const before = new Map(); if (judged) for (const p of all) for (const l of p.lines) if (l.keep && l.link > 0.9 && l.after?.keep) before.set(l.after, l); // the line that the page model reads before this one
   // The line ends early, and still the page model is sure that the sentence goes on in the block over there.
   const linked = b => { if (!judged || b?.own || !['para', 'item'].includes(b?.type) || !(b.last?.link > 0.9) || !b.last.keep || !b.last.after?.keep || /[.!?:;]['”"’)\]]*[\d,–-]*$/.test(b.text)) return false; const i = blocks.indexOf(b), j = blocks.findIndex(c => c.first === b.last.after && c !== b); return j > i && blocks[j].type === 'para' && /^[\p{Ll}(\[]/u.test(blocks[j].text) && !blocks.slice(i + 1, j).some(c => c.type === 'math'); };
   for (let i = blocks.length - 1; i >= 0; i--) { // the nearest one before it
@@ -1631,7 +1640,7 @@ export function convert(rawPages, model = null) {
     for (let j = i + 1; j < Math.min(blocks.length, i + 30); j++) {
       const c = blocks[j]; if (c.refs || c.type === 'ref' || (c.first && c.first.page > b.last.page + 2) || (c.type === 'math' && c.page === b.last.page && (/(?:[,:]|\b(?:as|by|is|follows|following))$/.test(b.text) || /^\p{Ll}{3,}\b.*\s(?:where|with|and|for|so|then)$/u.test(c.text)) && !blocks.slice(i + 1, j).some(o => o.type === 'para'))) break; // what follows an equation stays under it
       if (c.type !== 'para' || c.own || !c.first || Math.abs(c.first.size - b.last.size) > body * 0.05) continue;
-      const own = before.get(c.first), then = b.last.link > 0.9 && b.last.after?.keep && b.last.after !== b.last ? b.last.after : null;
+      const own = reads.get(c.first), then = b.last.link > 0.9 && b.last.after?.keep && b.last.after !== b.last ? b.last.after : null;
       if (own && own !== b.last && blocks.some(o => o !== b && o !== c && o.last === own) || then && then !== c.first && blocks.some(o => o !== b && o !== c && o.first === then)) continue;
       const lower = then === c.first && /^[\p{Ll}(\[]/u.test(c.text) || /^[\p{Ll}(\d]/u.test(c.text) && !/^\(?[\da-z][.)]\s/.test(c.text), col = pages[c.first.page - 1].cols[c.first.col], top = pages[c.first.page - 1].ordered.find(l => l.col === c.first.col && Math.abs(l.size - body) < body * 0.08) === c.first;
       if (!lower && !(top && (!col || c.first.x < col.left + body * 0.5) && (c.first.col !== b.last.col || c.first.page !== b.last.page) && !blocks.slice(i + 1, j).some(o => o.type === 'heading' && o.level < 3 && o.page > 1))) { if (top || j === i + 1) break; continue; }
