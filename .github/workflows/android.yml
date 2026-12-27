@@ -62,4 +62,6 @@ jobs:
           rm "$PLAINPAGE_KEYSTORE"
           cp android/app/build/outputs/apk/release/app-release.apk "Plainpage-$PLAINPAGE_VERSION.apk"
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "Plainpage-$PLAINPAGE_VERSION.apk"
-          gh release create "$GITHUB_REF_NAME" "Plainpage-$PLAINPAGE_VERSION.apk" --title "Plainpage $PLAINPAGE_VERSION" --notes "Android app. Download the .apk file on the tablet and open it to install. Installing a newer version over an older one keeps your library."
+          # A tag such as v0.4.2-test1 is a test version: apps already installed are not told about it
+          case "$GITHUB_REF_NAME" in *-*) KIND=--prerelease ;; *) KIND=--latest ;; esac
+          gh release create "$GITHUB_REF_NAME" "Plainpage-$PLAINPAGE_VERSION.apk" "$KIND" --title "Plainpage $PLAINPAGE_VERSION" --notes "Android app. Download the .apk file on the tablet and open it to install. Installing a newer version over an older one keeps your library."
