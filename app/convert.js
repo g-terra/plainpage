@@ -506,6 +506,7 @@ function dropFurniture(pages, body, takes = 0) {
   // "BIBLIOGRAPHY" over every page of a long list is a running title. The first heading stays.
   const tops0 = pages.flatMap(p => { const l = [...p.lines].sort((x, y) => x.y - y.y)[0]; return l && isRefHead(l.text) ? [[p, l]] : []; }), again = new Set(tops0.length > 2 ? tops0.filter(([p, l]) => [1, 2].some(k => pages.find(o => o.no === p.no - k)?.lines.some(q => isRefHead(q.text)))).map(t => t[1]) : []);
   for (const p of pages) p.lines = p.lines.filter((l, _, ls) => {
+    if ((l.odds?.[7] > 0.9 || l.odds?.[0] > 0.95) && l.text.length > 45 && !(count.get(norm(l.text)) > 1) && !again.has(l) && !listed.has(l) && !LEADER.test(l.text)) return true; // the page model is sure: an entry with its web address, or text, at the edge of the page
     // The second line of a caption at the top of a page can be the same on two pages.
     if (count.get(norm(l.text)) < 4 && l.text.length > 30 && ls.some(o => LABEL.test(o.text) && o.y < l.y && l.y - o.y < o.size * 3.5 && Math.abs(o.x - l.x) < 2 && Math.abs(o.size - l.size) < 0.3)) return true;
     if (CAPTION_TEXT.test(l.text) && /\p{L}{3}.*\s\p{Ll}{2}/u.test(l.text.replace(LABEL, '')) && !(count.get(norm(l.text)) > 1)) return true; // "Figure 1. The map (made with a.net)." at the foot of a page
@@ -813,7 +814,9 @@ export function convert(rawPages, model = null) {
   const issue = [], ISSUE = /^(?:\p{Lu}[\p{L}&.,:' –-]{3,70}[\s,.]*)?(?:\((?:19|20)\d\d\)[\s,]*\d{1,4}(?:\s?\(\d{1,3}\))?|(?:19|20)\d\d\s?;\s?\d{1,4}(?:\s?\(\d{1,3}\))?)\s?:\s?[\w]{1,10}(?:\s?[–-]\s?\w{1,10})?\.?$/u;
   for (const l of pages[0].lines.filter(l => ISSUE.test(l.text.trim()) && Math.abs(l.size - body) > body * 0.03)) for (let q = l; q; q = pages[0].lines.find(o => o.y < q.y - 1 && q.y - o.y < q.size * 1.7 && Math.abs(o.x - q.x) < 2 && Math.abs(o.size - q.size) < 0.3 && o.text.length < 40)) issue.unshift(q);
   pages[0].lines = pages[0].lines.filter(l => !issue.includes(l));
-  const furniture = [...issue.map(l => ({ page: 1, text: l.text })), ...dropFurniture(pages, body, judged && model.takes?.furniture)]; for (const i of codes) furniture.push({ page: 1, text: i.str.trim() }); if (archive.length) furniture.push({ page: 1, text: archive.map(i => i.str.trim()).filter(Boolean).join(' ') }); counted?.forEach((q, n) => q.length && furniture.push({ page: n + 1, text: q.map(i => i.str.trim()).join(' ') }));
+  // The journal's own line over the title is no name, when the page model is sure of it.
+  const over = judged && top0 ? top0.who.flat().filter(l => l.like === 'furniture' && l.odds[8] > 0.95 && !PLACE.test(l.text)) : []; if (over.length) top0.who = top0.who.map(s => s.filter(l => !over.includes(l))).filter(s => s.length);
+  const furniture = [...over.map(l => ({ page: 1, text: l.text })), ...issue.map(l => ({ page: 1, text: l.text })), ...dropFurniture(pages, body, judged && model.takes?.furniture)]; for (const i of codes) furniture.push({ page: 1, text: i.str.trim() }); if (archive.length) furniture.push({ page: 1, text: archive.map(i => i.str.trim()).filter(Boolean).join(' ') }); counted?.forEach((q, n) => q.length && furniture.push({ page: n + 1, text: q.map(i => i.str.trim()).join(' ') }));
 
   const vocab = new Set(), whole = new Set();
 
