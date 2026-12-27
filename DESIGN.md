@@ -118,7 +118,12 @@ version number, at most once a day or when the reader taps "Check for updates". 
 89. A line drawn under the title of a table ends the title. Its rules can reach into a wide margin on the left.
 90. A page with one column of text beside captioned pictures has the gutter of the other pages.
 91. A large first letter can be a number ("287 people"). Raised citations on page 1 fold when they stand in running text, not in a list of names.
-92. One font of a publisher holds Greek letters under Latin names. They are read as Greek ("μ", not "m").
+92. Some fonts of publishers say one letter and show another: "b" for β, "¼" for =, or no code at all for − and "fi". The names of the font and the glyph say which sign is meant (`app/letters.js`). What no table knows stays as it is. Small pictures, such as the badge of ORCID, are no letters.
+93. An accent drawn as a glyph of its own goes back onto the letter it stands over ("José", "Ĉ"). "Parkinson´s" and the backtick of code stay.
+94. A line with "=" at the top of a column stays when the model sees an equation there. An equation alone in the middle of its column is a picture.
+95. A brace, its cases and the words in them are one picture. The number at the far right belongs to its equation.
+96. A piece of a row that is set a little higher ("*, Yui Yamaoka") stays in its row.
+97. "(No. 2023-SR-792)" is a permit, not a citation. "ARTICLE INFO" is no heading. The name of the next list starts a paragraph.
 
 ## Layout pass
 A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article

@@ -266,6 +266,10 @@ function makeLines(page, gutter, body, pageNo, split) {
     const row = fits.find(near) || (split && it.str.trim().length < 9 && fits.find(r => Math.abs(r.y - it.y) >= 1.5)) || fits.find(r => Math.abs(r.y - it.y) < 1.5) || (split && fits[0]);
     if (row) row.items.push(it); else rows.push({ y: it.y, size: it.size, items: [it] });
   }
+  // A piece of the row set a little higher: "…, Nobutoshi Nawa2" and "*, Yui Yamaoka". It fills a gap of the row, or goes on at its end.
+  for (const r of rows) for (const q of rows) if (r !== q && r.items.length && q.items.length && q.y !== r.y && Math.abs(q.y - r.y) < r.size * 0.2 && Math.abs(q.size - r.size) < 0.3 && q.items.length <= r.items.length &&
+    q.items.some(o => r.items.some(i => Math.abs(i.x + i.w - o.x) < r.size * 0.4 || Math.abs(o.x + o.w - i.x) < r.size * 0.4)) && !q.items.some(o => r.items.some(i => i.x < o.x + o.w - 1 && i.x + i.w > o.x + 1))) { r.items.push(...q.items); q.items = []; }
+  for (let i = rows.length - 1; i >= 0; i--) if (!rows[i].items.length) rows.splice(i, 1);
   // A caption beside a table or picture is no part of its rows.
   const zones = partsOf(page, ['picture', 'table']), zone = i => zones.findIndex(q => i.x + i.w / 2 > q.x && i.x + i.w / 2 < q.x2 && i.y > q.y && i.y - i.size < q.y2);
   const lines = [], strips = page.strips;
@@ -457,9 +461,10 @@ function dropFurniture(pages, body) {
     if (again.has(l)) { removed.push({ page: p.no, text: l.text }); return false; }
     // Printed contents pages (dotted leaders) are replaced by the reader's own contents list.
     if (listed.has(l) || LEADER.test(l.text)) { removed.push({ page: p.no, text: l.text, toc: true }); return false; }
-    if (p.no === 1 && (l.y < p.height * 0.4 || /^(?:a1{6}|(?:doi:? ?)?10\.\d|OPEN ACCESS$)/i.test(l.text)) && (BADGE.test(l.text.trim()) || isBadge(l.text))) { removed.push({ page: 1, text: l.text }); return false; }
+    if (p.no === 1 && (l.y < p.height * 0.4 || /^(?:a1{6}|(?:doi:? ?)?10\.\d|OPEN ACCESS$)/i.test(l.text)) && (BADGE.test(l.text.trim()) || isBadge(l.text) || /^articleinfo$/i.test(l.text.replace(/\s/g, '')))) { removed.push({ page: 1, text: l.text }); return false; }
     if (l.y > p.height * 0.88 && /(?:©|ª|copyright|\(c\)) ?(?:19|20)\d\d.*(?:published by|the author|elsevier|springer|wiley)|^this is an open access article under the cc by/i.test(l.text) && l.text.length < 220 && !p.lines.some(o => o.y > l.y + 2 && o.w > p.width * 0.3 && Math.abs(o.size - body) < body * 0.06 && !/open access|©|creativecommons/i.test(o.text))) { removed.push({ page: p.no, text: l.text }); return false; }
     if (/^\d{1,2}\s*\|/.test(l.text) && KNOWN.test(l.text.replace(/^\d+\s*\|\s*/, '')) && !(count.get(norm(l.text)) > 1)) return true; // "1 | Introduction" at the top of a page
+    if (/[=≈≤≥]/.test(l.text) && !(count.get(norm(l.text)) > 1) && partsOf(p, ['formula'], 0.35).some(q => holds(q, l))) return true; // an equation at the top of a column
     // Addresses of the journal and the like under or over the text, in other type than the text.
     if ((l.y > p.height * 0.89 || l.y < p.height * 0.08) && (Math.abs(l.size - body) > body * 0.06 || /\|\s*\d+$|^\d+\s*\|/.test(l.text)) && l.text.length < 130 && /(https?:|www\.|doi|\b[\w-]+\.(?:org|com|net)\b|©|\bvol(?:ume|\.)?:?\s*\d|\bissue\b|\bISSN\b|\|\s*\d+$|^\d+\s*\|)/i.test(l.text) && !p.lines.some(o => o.y > l.y + 2 && Math.abs(o.size - body) < body * 0.06 && l.y > p.height / 2)) { removed.push({ page: p.no, text: l.text }); return false; }
     if (!edge(l, p) || CAPTION_TEXT.test(l.text) || (LABEL.test(l.text) && /^\p{Lu}/u.test(l.text.replace(LABEL, '').trim()) && !(count.get(norm(l.text)) > 2))) return true; // "Table 2" at the top of a page is a label, not a header
@@ -899,7 +904,7 @@ export function convert(rawPages, model = null) {
       const joins = n.col === l.col || (wide && n.col === 1) || (n.full && l.col === 1 && !beside(l));
       if (!joins) { if (wide) break; continue; }
       const like = bare ? n.size >= l.size * 0.8 && n.size < Math.max(body * 1.05, l.size + 0.5, n.bold ? l.size * 1.35 : 0) : Math.abs(n.size - q.size) <= 0.7;
-      if (n.cap || n.cells > 2 || !(like || legend) || (!(FIGCAP.test(l.text) && l.size < body * 0.93) && !legend && q.w < Math.max(...cap.map(c => c.w)) * 0.75 && /\.$/.test(q.text) && cap.length > 1)) break;
+      if (n.cap || n.cells > (/\bDOI:? ?10\.\d/.test(n.text) ? 4 : 2) || !(like || legend) || (!(FIGCAP.test(l.text) && l.size < body * 0.93) && !legend && q.w < Math.max(...cap.map(c => c.w)) * 0.75 && /\.$/.test(q.text) && cap.length > 1)) break;
       // A line drawn under a title ends it: what follows is the table.
       if ((!legend || TABCAP.test(l.text)) && !bare && (p.art || []).some(a => a.y2 - a.y < 2 && a.x2 - a.x > 40 && a.x < q.x2 && a.x2 > q.x && a.y > q.y + q.size * 0.3 && a.y2 < n.y - n.size * 0.5)) break;
       if (n.full) wide = true; n.legend = legend; cap.push(n);
@@ -1227,11 +1232,22 @@ export function convert(rawPages, model = null) {
     };
     // The number of an equation stands far to its right, outside what the pass marks: "… + ε (1)".
     const under = (q, l) => holds(q, l) || q.score >= 0.5 && /[=¼≤≥≈∼<>].*[(ð]\s?\d{1,3}[a-z]?\s?[)Þ]\s*$/.test(l.text) && l.y - l.size * 0.35 > q.y && l.y - l.size * 0.35 < q.y2 && l.x > q.x - 12 && l.x < q.x2 && q.x2 - l.x > l.w * 0.5;
+    // "k = RT/n²F²ARC" in the middle of its column, with white on both sides.
+    const alone = l => !(p.art || []).some(a => a.image && l.x > a.x && l.x2 < a.x2 && l.y > a.y && l.y < a.y2) && !/\b(?:CI|SD|SE)\b|%/.test(l.text) && /^[^\s=(]{1,14}(?: ?\([^()]{1,8}\))? ?[=≈] ?\S/.test(l.text) && !plainWords({ text: l.text.replace(/^[^=≈]*/, '') }) && l.x > colOf(l).left + body * 1.5 && l.x2 < colOf(l).right - body * 1.5 && Math.abs(l.x + l.x2 - colOf(l).left - colOf(l).right) < colOf(l).w * 0.12;
+    // "Y = 0.5 − 0.09A + 0.001B      (6)": readable type, but with the number of an equation at the right.
+    const NO = /^\(\d{1,3}[a-z]?\)$/, counted = l => /^\S[^=]{0,40}[=≈].*[−+×÷/∕·⋅∑]/.test(l.text) && !/[.;]\s/.test(l.text) && l.text.split('=')[0].trim().split(/\s+/).length < 5 && !plainWords({ text: l.text.replace(/^[^=≈]*/, '') }) && (p.ordered.some(o => NO.test(o.text.trim()) && Math.abs(o.y - l.y) < 2 && o.x > l.x2 && o.col === l.col) || l.items.some((i, k) => k && NO.test(i.str.trim()) && k === l.items.length - 1 && i.x - Math.max(...l.items.slice(0, k).map(o => o.x + o.w)) > body * 1.2));
     const loose = p.ordered.filter(piece), sums = [], sum = (ls, q) => { const r = cover(q || { x: 1e9, x2: 0, y: 1e9, y2: 0 }, ls); return { ls, col: ls[0].col, ...r }; };
-    for (const q of partsOf(p, ['formula'], 0.4).sort((a, b) => a.y - b.y)) { const ls = loose.filter(l => !sums.some(s => s.ls.includes(l)) && under(q, l)); if (ls.length && (q.score >= 0.5 || ls.some(l => l.math))) sums.push(sum(ls, q)); }
+    for (const q of partsOf(p, ['formula'], 0.4).sort((a, b) => a.y - b.y)) { const ls = loose.filter(l => !sums.some(s => s.ls.includes(l)) && under(q, l)); if (ls.length && (q.score >= 0.5 || ls.some(l => l.math || alone(l)))) sums.push(sum(ls, q)); }
     // A full line in the middle of a sentence is text, however many signs it has: "FOV=233×233×120 mm, VR=2.875 mm".
     const inText = l => { const k = p.ordered.indexOf(l), a = p.ordered[k - 1], b = p.ordered[k + 1], next = (u, v) => u && v && u.col === v.col && v.y > u.y && v.y - u.y < body * 1.6 && Math.abs(u.size - v.size) < 0.3; return l.w > colOf(l).w * 0.95 && next(a, l) && next(l, b) && isProse(a) && !/[.:;]$/.test(a.text) && /^\p{Ll}/u.test(b.text) && isProse(b) && !/^(?:where|with|and|for|so|then|is|are)\b/.test(b.text); };
-    for (const l of loose) if (!inText(l) && (LOST.test(l.text) || l.math && (l.x > colOf(l).left + body || !plainWords(l))) && !sums.some(s => s.ls.includes(l))) sums.push(sum([l]));
+    for (const l of loose) if (!inText(l) && (LOST.test(l.text) || alone(l) || counted(l) || l.math && (l.x > colOf(l).left + body || !plainWords(l))) && !sums.some(s => s.ls.includes(l))) sums.push(sum([l]));
+    // "X = { 1, with probability p / 0, with probability 1 − p": the brace holds the cases, and the words in them belong to it.
+    for (const l of p.ordered.filter(l => !used.has(l) && /(?:^|=\s?)[{⎧⎨⎩](?:\s*\(\d{1,3}[a-z]?\))?$/.test(l.text.trim()))) {
+      const br = l.items.find(i => /[{⎧⎨⎩]\s*$/.test(i.str)), edge = br ? br.x + br.w : l.x2;
+      const rows = p.ordered.filter(o => o !== l && !used.has(o) && !o.cap && o.x > edge - 2 && o.x < edge + body * 2 && Math.abs(o.y - l.y) < body * 3.2), lead = p.ordered.filter(o => o !== l && !used.has(o) && /^\S{1,20}(?: \S{1,8}){0,3}\s?=/.test(o.text) && o.x < l.x && Math.abs(o.y - l.y) < body * 3.2 && !prose(o));
+      if (rows.length < 2 || !lead.length && !/=/.test(l.text)) continue;
+      const ls = [l, ...lead, ...rows], old = sums.filter(s => s.ls.some(o => ls.includes(o))); sums.push(sum([...new Set([...ls, ...old.flatMap(s => s.ls)])])); for (const s of old) s.ls = [];
+    }
     for (let again = true; again;) {
       again = false;
       for (const s of sums) for (const l of loose) if (s.ls.length && l.col === s.col && !s.ls.includes(l) && l.high < s.y2 + body * 0.3 && l.low > s.y - body * 0.3) {
@@ -1241,7 +1257,10 @@ export function convert(rawPages, model = null) {
     for (const s of sums) if (s.ls.length) {
       // A few loose signs beside a line of text are part of that line, not an equation.
       const all = s.ls.map(l => l.text).join(''); if (all.length < 9 && !/[=<>≤≥≈∼]/.test(all) && !partsOf(p, ['formula'], 0.4).some(q => s.ls.some(l => holds(q, l)))) continue;
-      const group = p.ordered.filter(l => s.ls.includes(l)), col = colOf(group[0]), wide = group.some(l => l.across), near = p.ordered.filter(l => (l.col === s.col || wide && l.x < s.x2) && !group.includes(l));
+      // Its number, at the far right. On a page with one column of text it may stand where a second column would be.
+      const no = p.ordered.filter(l => !used.has(l) && !s.ls.includes(l) && /^\(\d{1,3}[a-z]?\)$/.test(l.text.trim()) && l.x > s.x2 && mid(l) > s.y - 2 && mid(l) < s.y2 + 2 && !p.ordered.some(o => o !== l && !s.ls.includes(o) && o.x2 > s.x2 && o.y > s.y - body && o.y - o.size < s.y2 + body * 0.3 && o.x > (p.gutter || 0) - 4));
+      const far = no.length === 1 && p.gutter && s.col === 1 && no[0].x > p.gutter; if (no.length === 1) { s.ls.push(no[0]); s.x2 = Math.max(s.x2, no[0].x2 + 3); }
+      const group = p.ordered.filter(l => s.ls.includes(l)), col = colOf(group[0]), wide = far || group.some(l => l.across), near = p.ordered.filter(l => (l.col === s.col || wide && l.x < s.x2) && !group.includes(l));
       // The bar and foot of a fraction reach further than its letters. Leave room, but not into the lines around it.
       const top = Math.max(s.y - body * 0.6, ...near.filter(l => l.y < s.y + body * 0.5).map(l => Math.min(s.y, l.low))), foot = Math.min(s.y2 + body * 0.6, ...near.filter(l => l.y - l.size > s.y2 - body * 0.5).map(l => Math.max(s.y2, l.high)));
       group.push(...loose.filter(l => !s.ls.includes(l) && !used.has(l) && l.col === s.col && !sums.some(o => o !== s && o.ls.includes(l)) && mid(l) > top - 3 && mid(l) < foot + 3 && l.text.replace(/\s/g, '').length < 12));
@@ -1472,7 +1491,7 @@ export function convert(rawPages, model = null) {
       const bullet = BULLET.test(l.text) && !/^[a-z]\s/.test(l.text) && !midway;
       let fresh = !cur || !['para', 'item'].includes(cur.type);
       if (!fresh) {
-        const q = cur.last, done = /[.!?:]['”"’)\]]*\d{0,2}$/.test(q.text);
+        const q = cur.last, done = /[.!?:]['”"’)\]]*\d{0,2}$/.test(q.text) && !/\((?:e\.g|i\.e)\.$/.test(q.text);
         const jumped = q.page !== l.page || q.col !== l.col;
         const qcol = pages[q.page - 1].cols[q.col] || col;
         const short = SHORTS.test(l.text) && Math.abs(q.size - l.size) > 0.2; // the short forms used in a table, in small print under it
@@ -1483,6 +1502,7 @@ export function convert(rawPages, model = null) {
             (cur.type === 'para' && indent > body * 0.7 && !(single && !done)) ||
             (cur.type === 'para' && !single && indent < -body * 0.7) ||
             (cur.type === 'item' && done && q.x2 < col.right - body * 1.5) ||
+            (/^\p{Lu}[^.;,]*$/u.test(l.text) && l.text.length < 40 && q.x2 < col.right - body * 4 && l.x < cur.first.x + 2 && !/[-,]$/.test(q.text) && /^[•◦▪‣·*]/.test(p.ordered[p.ordered.indexOf(l) + 1]?.text || '')) || // the name of the next list
             (done && q.x2 < col.right - body * 4 && l.x <= col.left + body * 4 && !l.full && q.w < col.w * 0.8);
         }
       }
@@ -1701,6 +1721,7 @@ function linkCitations(blocks, refs) {
       if (a.e < z.s && /^\s*[‒–−-]\s*$/.test(b.text.slice(a.e, z.s)) && /\]$/.test(b.text.slice(a.s, a.e)) && b.text[z.s] === '[' && to > from && to - from < 40) { a.ids.push(...refs.slice(from + 1, to).map(r => r.id), ...z.ids); a.e = z.e; cites.splice(i--, 1); }
     }
     for (const m of b.text.matchAll(/\(([^()]*?\b(?:19|20)\d{2}[a-z]?[^()]*?)\)/g)) {
+      if (/^(?:no|nr|number|approval|protocol|grant|permit|irb)\b/i.test(m[1])) continue; // "(No. 2023-SR-792)" is the number of a permit
       const said = m[1].split(';'), from = Math.max(0, said.findIndex(s => YEAR.test(s))), parts = said.slice(from), ids = []; // "(BIC; Raftery, 1996)" keeps its first words
       for (const s of parts) { const y = s.match(/(?:19|20)\d{2}/)?.[0], who = s.match(/\p{Lu}[\p{L}'’-]+/u)?.[0]; const r = y && who && (/^\p{Lu}{3,}$/u.test(who) && low.find(r => r.t.includes(y) && initials(r.id).startsWith(who)) || low.find(r => r.t.slice(0, 160).includes(fold(who)) && r.t.includes(y)) || (/\p{Lu}[\p{L}'’-]+ (?:et al\.?,?|(?:and|&) \p{Lu}[\p{L}'’-]+,?) (?:19|20)\d{2}[a-z]?\s*$/u.test(s) && low.find(r => r.t.startsWith(fold(who)) && Math.abs((r.t.match(/\b(?:19|20)\d{2}\b/) || [0])[0] - y) < 5))); if (r) ids.push(r.id); }
       const known = ids.length === parts.length || ids.length >= parts.length / 2 && parts.every(s => YEAR.test(s)); // one of them may be spelt otherwise in the list

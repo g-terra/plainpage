@@ -5,7 +5,7 @@ export const JOURNAL = /\bjournal\b|^(plos|bmc|frontiers in|medicine®?$|nature\
 const SORT = /^(?:(?:open access|original|research|review|brief|short|regular|full(?: length)?|invited|systematic|clinical|case|edge|technical|methods?|data|mini|rapid|meeting|perspectives?|resource|tools?|new|science|special|topical)\s*(?:and|&)?\s*)*(?:articles?|papers?|reports?|communications?|reviews?|studies|stud(?:y|ies) protocol|protocols?|letters?|editorials?|commentar(?:y|ies)|notes?|research|advances?|resources?|perspectives?)$/i;
 // "RESEARCH ARTICLE OPEN ACCESS", "Open Access Original Article": the kind of paper beside the badge.
 export const isBadge = t => { const s = t.replace(/\bopen access\b/i, ' ').trim(); return s !== t.trim() && (!s || SORT.test(s) || /^(?:original|case|review|research|short)$/i.test(s)); };
-const STOP = /^(?:(?:graphical |visual )?abstract|in brief|a\s?b\s?s\s?t\s?r\s?a\s?c\s?t|summary|resumo|introduction|1\.?\s+introduction|background|synopsis|highlights|key ?words?|key points|significance|objectives?|aims?|purpose|article info(?:rmation)?|importance)\b[\s.:—-]*/i;
+const STOP = /^(?:(?:graphical |visual )?abstract|in brief|a\s?b\s?s\s?t\s?r\s?a\s?c\s?t|summary|resumo|introduction|1\.?\s+introduction|background|synopsis|highlights|key ?words?|key points|significance|objectives?|aims?|purpose|article\s*info(?:rmation)?|importance)\b[\s.:—-]*/i;
 const DATES = /^(?:received|accepted|published|revised|submitted|doi|https?:|©|copyright|\*?\s*correspond(?:ence|ing)|open access|how to cite|e-?mail)\b/i;
 const count = t => t.trim().split(/\s+/).length;
 const raisedAt = l => l.marks.some(m => m.t === 'sup' && m.s === 0);

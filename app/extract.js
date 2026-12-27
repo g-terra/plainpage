@@ -1,3 +1,4 @@
+import { meant, joinAccents } from './letters.js';
 // Where pictures and drawings sit on the page. Operator numbers are fixed by pdf.js (OPS): save 10, restore 11, transform 12,
 // clip 29 30, text 31 to 44, form begin/end 74/75, group begin/end 76/77, images 83 85 86 88, constructPath 91.
 const IMAGES = new Set([83, 85, 86, 88]);
@@ -45,7 +46,8 @@ export function drawn(ops, vp) {
 export async function extractPage(page) {
   let vp = page.getViewport({ scale: 1 }), turn = 0;
   const [content, ops, notes] = await Promise.all([page.getTextContent(), page.getOperatorList(), page.getAnnotations().catch(() => [])]);
-  mendLigatures(content.items, glyphsOf(ops, page));
+  const { glyphs, swap } = glyphsOf(ops, page); mendLigatures(content.items, glyphs);
+  for (const it of content.items) { const to = it.str && swap[it.fontName]; if (to) it.str = it.str.replace(/[^]/gu, c => to[c] ?? c); }
   const way = it => { const [x, y] = times([...vp.transform.slice(0, 4), 0, 0], it.transform); return Math.abs(y) <= Math.abs(x) * 0.1 ? 'level' : Math.abs(x) <= Math.abs(y) * 0.1 ? (y < 0 ? 'up' : 'down') : 'slant'; };
   const n = { level: 0, up: 0, down: 0, slant: 0 }; for (const it of content.items) if (it.str?.trim() && it.transform) n[way(it)] += it.str.length;
   if (Math.max(n.up, n.down) > Math.max(150, n.level * 1.5)) { turn = n.up > n.down ? 90 : 270; vp = page.getViewport({ scale: 1, rotation: (vp.rotation + turn) % 360 }); }
@@ -59,15 +61,11 @@ export async function extractPage(page) {
     if (!(id in names)) { try { names[id] = page.commonObjs.get(id)?.name || ''; } catch { names[id] = ''; } }
     return names[id];
   };
-  const items = [];
+  let items = [];
   // Some PDFs store symbols with no readable code. Show a visible box, never drop them silently.
   // Adobe's older fonts keep some digits in a private range, always in the same places.
   const digits = s => s.replace(/[\uF638-\uF641\uF643-\uF64C\uF730-\uF739]/g, c => { const n = c.charCodeAt(0); return n >= 0xF730 ? n - 0xF730 : n >= 0xF643 ? n - 0xF643 : n - 0xF638; }).replace(/\uF6DC/g, '1');
   const readable = s => digits(s).replace(/[\uE000-\uF8FF\u0000-\u0008\u000B-\u001F\uFFFD]/g, '▯');
-  // This italic font of maths has no digits. It keeps the Greek capitals in their places, but the PDF still calls them digits.
-  // Another one, which Frontiers uses, shows Greek letters and gives the Latin ones of the old Symbol font for them: "m" for "μ".
-  const latin = 'abcdefghiklmnopqrstuwxyzDFGLPQSWXY', symbol = 'αβχδεφγηικλμνοπθρστυωξψζΔΦΓΛΠΘΣΩΞΨ';
-  const greek = (s, font) => /RMTMI$/.test(font) ? s.replace(/\d/g, d => 'ΓΔΘΛΞΠΣΥΦΨ'[d]) : /AdvOT2f02755f/.test(font) ? s.replace(/[a-zA-Z]/g, c => symbol[latin.indexOf(c)] || c) : s;
   for (const it of content.items) {
     if (!it.str || !it.str.trim() || way(it) !== 'level') continue;
     const [, , c, d, e, f] = it.transform;
@@ -76,12 +74,13 @@ export async function extractPage(page) {
     const font = fontName(it.fontName), mid = x + it.width / 2;
     items.push({
       link: jumps.some(r => mid >= r[0] && mid <= r[2] && y - 2 >= r[1] - 1 && y - 2 <= r[3] + 1),
-      str: greek(readable(it.str), font), x, y, w: it.width, size: Math.hypot(c, d) || it.height,
+      str: readable(it.str), x, y, w: it.width, size: Math.hypot(c, d) || it.height,
       bold: /bold|black|heavy|semib|demi|CMBX/i.test(font), italic: /ital|obli|CMTI/i.test(font),
       mono: /mono|courier|consol|CMTT|menlo/i.test(font) || content.styles[it.fontName]?.fontFamily === 'monospace',
       math: /MTMI|CMMI|CMSY|CMEX|MSAM|MSBM|math|MTExtra/i.test(font),
     });
   }
+  items = joinAccents(items);
   // A picture over the whole page is its background, or a scan. On a page with hardly a word it is what the page shows.
   if (over && items.reduce((n, i) => n + i.str.trim().length, 0) < 80) art.push(over);
   const aside = turn ? null : sideways(page, vp, content.items, n, way, readable);
@@ -110,25 +109,36 @@ function sideways(page, vp, all, n, way, readable) {
 // its first letter, so "This finding" comes out as "Tis fnding". The name is part of the PDF: it gives the letters back.
 const JOINED = /^[A-Za-z](?:_[A-Za-z])+$/;
 function glyphsOf(ops, page) {
-  const out = [], fonts = {}; let font = null, any = false;
+  const out = [], fonts = {}, signs = {}; let font = null, any = false;
   ops.fnArray.forEach((f, i) => {
     const a = ops.argsArray[i];
-    if (f === 37) { const id = a[0]; if (!(id in fonts)) { let o = null; try { o = page.commonObjs.get(id); } catch { /* not loaded */ } fonts[id] = (o?.differences || []).some?.(n => JOINED.test(n || '')) ? o.differences : null; } font = fonts[id]; }
-    else if (f === 44 && Array.isArray(a[0])) for (const c of a[0]) if (c?.unicode) { const name = font?.[c.originalCharCode], want = name && JOINED.test(name) ? name.replace(/_/g, '') : null; any ||= !!want; out.push({ u: c.unicode.normalize('NFKC').replace(/\s/g, ''), want }); }
+    if (f === 37) { const id = a[0]; if (!(id in fonts)) { let o = null; try { o = page.commonObjs.get(id); } catch { /* not loaded */ } fonts[id] = o && { id, name: o.name || '', names: o.differences || [], known: {} }; } font = fonts[id]; }
+    else if (f === 44 && Array.isArray(a[0])) for (const c of a[0]) if (c?.unicode) {
+      const name = font?.names[c.originalCharCode] || '', key = c.originalCharCode + c.unicode;
+      let want = JOINED.test(name) ? name.replace(/_/g, '') : null;
+      if (want === null && font) {
+        if (!(key in font.known)) font.known[key] = meant(font.name, name, c.unicode, c.originalCharCode);
+        want = font.known[key] ?? null; const s = (signs[font.id] ||= {}), o = s[c.unicode] ||= new Set(); o.add(want);
+      }
+      out.push({ u: c.unicode.normalize('NFKC').replace(/\s/g, ''), raw: c.unicode, want, font: font?.id });
+    }
   });
-  return any ? out.filter(g => g.u || g.want) : [];
+  // One code, one sign: the text is changed font by font. Where one code stands for several signs, the place in the text decides.
+  const swap = {}; for (const [id, s] of Object.entries(signs)) for (const [u, set] of Object.entries(s)) if (set.size === 1 && !set.has(null)) (swap[id] ||= {})[u] = [...set][0];
+  for (const g of out) { if (g.want !== null && swap[g.font]?.[g.raw] !== undefined) g.want = null; any ||= g.want !== null; }
+  return { glyphs: any ? out.filter(g => g.u || g.want) : [], swap };
 }
 // Walk along the glyphs and the text they became, and put the letters back where a joined glyph lost some.
 export function mendLigatures(items, glyphs) {
   if (!glyphs.length) return;
   const at = []; items.forEach((it, n) => { for (let k = 0; k < (it.str || '').length; k++) if (it.str[k].trim()) at.push([n, k]); });
   const text = at.map(([n, k]) => items[n].str[k]).join(''), edits = [];
-  const ahead = (g, n = 5) => { let t = ''; for (let j = g; j < glyphs.length && t.length < n && !glyphs[j].want; j++) t += glyphs[j].u; return t.slice(0, n); };
+  const ahead = (g, n = 5) => { let t = ''; for (let j = g; j < glyphs.length && t.length < n && (glyphs[j].want ?? null) === null; j++) t += glyphs[j].u; return t.slice(0, n); };
   let p = 0;
   for (let g = 0; g < glyphs.length && p < text.length; g++) {
     const { u, want } = glyphs[g];
-    if (want) {
-      if (text.startsWith(want, p)) { p += want.length; continue; }
+    if (want !== null && want !== undefined) {
+      if (want && text.startsWith(want, p)) { p += want.length; continue; }
       const next = ahead(g + 1, 3), k = [u.length, 1, 2, 3, 0].find(k => next ? text.startsWith(next, p + k) : k === u.length && text.startsWith(u, p));
       if (k !== undefined && at[p] && (k === 0 || at[p + k - 1]?.[0] === at[p][0])) edits.push({ n: at[p][0], s: at[p][1], e: k ? at[p + k - 1][1] + 1 : at[p][1], want });
       p += k ?? u.length; continue;

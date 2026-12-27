@@ -321,3 +321,27 @@ test('a list of short forms in two columns is read row by row', () => {
   const c = convert([sheet([...run(60, 22), [370, 40, 'Abbreviations', 11, B], ...rows(40, 390, list.slice(0, 4)), ...rows(310, 390, list.slice(4)), ...run(470, 20)])]), t = c.blocks.map(b => b.text).join(' ');
   let at = -1; for (const [a, b] of list) { const n = t.indexOf(`${a} ${b}`); assert.ok(n > at, a); at = n; }
 });
+test('an equation at the top of a column stays and is a picture', () => {
+  const eq = [[45, 392, 'ket = RT/nFARC', 10]], c = convert([sheet(two(60, 50)), { ...sheet([...run(60, 50, 50, S), ...eq, ...run(75, 48, 310, S)]), parts: [{ kind: 'formula', score: 0.45, x: 388, x2: 468, y: 32, y2: 49 }] }]);
+  assert.deepEqual(kinds(c, 'math'), ['ket = RT/nFARC']);
+});
+test('a brace, its cases and the number of the equation are one picture', () => {
+  const c = convert([sheet([...run(60, 20), [342, 120, 'X =', 10], [342, 142, '{', 10], [335, 155, '1, with probability p', 10], [349, 155, '0, with probability 1 − p', 10], [342, 520, '(2)', 10], ...run(375, 20)])]), m = kinds(c, 'math');
+  assert.equal(m.length, 1); assert.match(m[0], /1, with probability p/); assert.match(m[0], /0, with/); assert.match(m[0], /\(2\)/); assert.doesNotMatch(paras(c).join(' '), /\(2\)|probability/);
+});
+test('names set a little higher stay in their row', () => {
+  const c = convert([sheet([[60, 72, 'What tutors do all day long', 18, B], [90, 72, [['Ann B. Lee'], ['1', 1], [', Carl Dorn'], ['2', 1]], 11], [88.3, 193, '*, Eva Fox', 11], [88.3, 252, 'and Bo Berg', 11], [120, 72, [['1', 1], ['Department of Reading, University of Leeds, Leeds, UK']], 9], ...run(170, 40)])]);
+  assert.match(paras(c)[0], /^Ann B\. Lee1, Carl Dorn.*Eva Fox/);
+});
+test('the number of a permit is no citation', () => {
+  const c = convert([sheet([...run(60, 10), [203, 72, 'The board agreed (No. 2023-SR-792) before the start (Lee 2020).'], [240, 72, 'References', 12, B], [260, 72, 'Lee A, Smith D (2020) A title of a study. Journal 1:4'], [273, 72, 'Moor B (2021) A title of a study. Journal 1:5'], [286, 72, 'Nunn C (2022) A title of a study. Journal 1:6']])]);
+  assert.deepEqual(c.blocks.flatMap(b => (b.cites || []).map(m => b.text.slice(m.s, m.e))), ['(Lee 2020)']);
+});
+test('"A R T I C L E  I N F O" is no heading', () => {
+  const c = convert([sheet([[60, 72, 'What tutors do all day long', 18, B], ...people(90), [150, 72, 'A R T I C L E I N F O', 9, B], ...run(190, 40)])]);
+  assert.doesNotMatch([...kinds(c, 'heading'), ...paras(c)].join(' '), /A ?R ?T ?I ?C ?L ?E/);
+});
+test('the name of the next list stands apart from the list before it', () => {
+  const c = convert([sheet([...run(60, 10), [203, 72, 'Physical'], [216, 72, '• Tests can hurt.'], [229, 72, '• Results can be wrong (e.g. blood)'], [242, 72, 'Social'], [255, 72, '• Days off school.'], ...run(280, 20)])]);
+  assert.ok(c.blocks.some(b => b.text === 'Social')); assert.ok(kinds(c, 'item').some(t => /blood\)$/.test(t)));
+});
