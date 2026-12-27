@@ -21,3 +21,12 @@ test('no letter is lost with the page model', () => {
   const page = { ...sheet, marks: [], parts: [], items: rows.map(([y, str, size = 10]) => ({ str, x: 72, y, w: str.length * size * 0.5, size })) }, all = c => c.blocks.filter(b => !b.made).map(b => b.text).join('').replace(/[\s-]/g, '').length;
   assert.equal(all(convert([page], model)), all(convert([page])));
 });
+test('an equation that is stored as a picture is shown where it stands', () => {
+  const items = [[100, long + '.'], [113, long], [126, 'The size was found with this formula:'], [200, 'where n is the number of people in the study and e the allowed error of the result.'], [213, long + '.']].map(([y, str]) => ({ str, x: 72, y, w: str.length * 5, size: 10 }));
+  const page = { ...sheet, items, marks: [], parts: [{ kind: 'formula', score: 0.8, x: 100, y: 150, x2: 260, y2: 175 }], art: [{ x: 90, y: 148, x2: 300, y2: 178, image: true }] };
+  const blocks = convert([page]).blocks.flatMap(b => [b, ...(b.after || [])]), at = blocks.findIndex(b => b.type === 'math'); assert.ok(at > 0 && blocks[at].crop.y < 150 && /formula:$/.test(blocks[at - 1].text) && /^where/.test(blocks[at + 1].text));
+});
+test('words in a wide side margin are not glued to the line of text beside them', () => {
+  const page = () => ({ ...sheet, marks: [], parts: [], art: [], items: Array.from({ length: 30 }, (_, i) => ({ str: long, x: 166, y: 80 + i * 13, w: 380, size: 10 })).concat([{ str: 'of the four groups.', x: 28, y: 210, w: 70, size: 8 }]) });
+  const text = convert([page(), page(), page()]).blocks.filter(b => b.type === 'para').map(b => b.text).join(' '); assert.ok(!/groups\. This is a line/.test(text));
+});

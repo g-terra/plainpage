@@ -50,7 +50,7 @@ function bodySize(pages) {
 
 // What the layout pass saw (layout.js). It only says where a table, picture or equation stands, never what it says, and it can
 // be wrong or missing. So it supports the rules below: it may claim loose pieces of text for a picture, never whole lines of prose.
-const saysMath = l => l.like === 'math' && l.odds?.[10] > 0.7, saysCaption = l => l.like === 'caption' && l.odds?.[4] > 0.7; // the page model is sure
+const saysMath = l => l.like === 'math' && l.odds?.[10] > 0.7, saysCaption = l => l.like === 'caption' && l.odds?.[4] > 0.5; // the page model is sure
 const partsOf = (p, kinds, least = 0.5) => (p.parts || []).filter(q => kinds.includes(q.kind) && q.score >= least);
 const holds = (q, l, slack = 12) => { const x = (l.x + l.x2) / 2, y = l.y - l.size * 0.35; return x > q.x && x < q.x2 && y > q.y && y < q.y2 && l.x > q.x - slack && l.x2 < q.x2 + slack; };
 const shared = (a, b) => Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y, b.y));
@@ -258,6 +258,16 @@ function proseGutter(page) {
 }
 
 // Join pieces that share a baseline into lines; small raised pieces become superscripts.
+// Some journals print captions in a wide side margin, and the text beside it. Where does the text begin on most pages?
+function textEdge(pages, body) {
+  const edges = pages.map(p => { const m = new Map(); for (const i of p.items) if (Math.abs(i.size - body) < body * 0.06 && i.str.trim()) { const k = Math.round(i.x); m.set(k, (m.get(k) || 0) + 1); } const top = [...m].sort((a, b) => b[1] - a[1])[0]; return top?.[1] > 9 && top[0] > p.width * 0.2 && top[0] < p.width * 0.42 ? top[0] : null; });
+  const known = edges.filter(Boolean).sort((a, b) => a - b), x = known[known.length >> 1]; return known.length > 2 && known.filter(e => Math.abs(e - x) < 2).length > pages.length * 0.6 ? x : null;
+}
+// What stands left of that edge on a row of the text is no part of the row.
+function besideText(p, edge) {
+  if (!edge) return [];
+  const at = p.items.filter(i => i.str.trim() && Math.abs(i.x - edge) < 2.5); return p.items.filter(i => i.str.trim() && i.x + i.w < edge - i.size * 0.6 && at.some(o => Math.abs(o.y - i.y) < 1.5));
+}
 function makeLines(page, gutter, body, pageNo, split) {
   const rows = [], reach = it => split && !/\p{L}{2}/u.test(it.str) && it.str.trim().length < 9 ? 1.9 : 0.8;
   const HAT = /^\s*[▯ˆˇ˜¯˙^~]\s*$/, late = i => HAT.test(i.str) ? 1 : 0; // an accent has to find its letter
@@ -755,7 +765,7 @@ export function convert(rawPages, model = null) {
   // Pages in three columns are read by the white around their blocks, like the first page.
   const thirds = rawPages.map((p, n) => p.turn ? null : threeColumns(p, body)), three = thirds.filter(Boolean).length > 1;
   if (three) thirds.forEach((t, n) => { if (!t && n && !rawPages[n].turn) thirds[n] = threeColumns(rawPages[n], body, thirds.find(Boolean)); });
-  const pages = rawPages.map((p, n) => {
+  const side = textEdge(rawPages, body), pages = rawPages.map((p, n) => {
     if (three && thirds[n]) { p = { ...(n ? inBlocks(p) : p), no: n + 1, thirds: thirds[n], gutter: null, strips: null }; return { ...p, lines: makeLines(p, null, body, n + 1) }; }
     let gutter = sure[n] || first[n];
     // A list that hangs in the right column can pass for the column itself.
@@ -768,7 +778,7 @@ export function convert(rawPages, model = null) {
     if (!gutter && known.length > 1) gutter = [...new Set(known)].find(g => { const [over, l, r] = cross(p, g), few = l < r ? a => a.x2 < g + 3 : a => a.x > g - 3; return over < 0.06 && Math.max(l, r) > 0.6 && Math.min(l, r) > 0.01 && (p.art || []).some(a => few(a) && a.x2 - a.x > p.width * 0.15 && a.y2 - a.y > body * 5); }) || null;
     let strips = n >= rawPages.length * 0.3 ? numberColumns(p) : null; if (strips?.xs.length === 1 && gutter && strips.y2 - strips.y > p.height * 0.5 && Math.abs(gutter - strips.xs[0]) < 14) { gutter = strips.xs[0]; strips = null; }
     if (strips?.xs.length === 1 && !gutter && cross(p, strips.xs[0])[0] < 0.2) { gutter = strips.xs[0]; strips = null; }
-    p = { ...p, no: n + 1, gutter, strips }; return { ...p, lines: makeLines(p, gutter, body, n + 1) };
+    p = { ...p, no: n + 1, gutter, strips }; const beside = gutter ? [] : besideText(p, side); return { ...p, lines: beside.length ? [...makeLines({ ...p, items: p.items.filter(i => !beside.includes(i)) }, null, body, n + 1), ...makeLines({ ...p, items: beside }, null, body, n + 1)] : makeLines(p, gutter, body, n + 1) };
   });
   if (chars < rawPages.length * 40) return { scanned: true, title: '', blocks: [], sections: [], refs: [] };
   // What the page model says of every printed line. `out` is no running text, wherever the rules would show it. `keep` is running text, also where they would fold it away.
