@@ -110,7 +110,7 @@ export function weigh(M, order, X, pages) {
 export function judge(model, lines, pages, body) {
   if (model.trees) return judgeLines(model, lines, pages, body);
   const { order, X } = measure(lines, pages, body), { P, next } = weigh(model, order, X, pages), K = KINDS.length;
-  order.forEach((l, i) => { let best = 0; for (let c = 1; c < K; c++) if (P[i * K + c] > P[i * K + best]) best = c; l.sure = P[i * K] + P[i * K + 1] + P[i * K + 2]; l.like = KINDS[best]; l.after = order[next[i]]; });
+  order.forEach((l, i) => { let best = 0; for (let c = 1; c < K; c++) if (P[i * K + c] > P[i * K + best]) best = c; l.sure = P[i * K] + P[i * K + 1] + P[i * K + 2]; l.like = KINDS[best]; l.odds = P.subarray(i * K, i * K + K); l.after = order[next[i]]; });
 }
 
 let loaded = null; // once for each start of the app

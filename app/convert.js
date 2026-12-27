@@ -50,6 +50,7 @@ function bodySize(pages) {
 
 // What the layout pass saw (layout.js). It only says where a table, picture or equation stands, never what it says, and it can
 // be wrong or missing. So it supports the rules below: it may claim loose pieces of text for a picture, never whole lines of prose.
+const saysMath = l => l.like === 'math' && l.odds?.[10] > 0.7, saysCaption = l => l.like === 'caption' && l.odds?.[4] > 0.7; // the page model is sure
 const partsOf = (p, kinds, least = 0.5) => (p.parts || []).filter(q => kinds.includes(q.kind) && q.score >= least);
 const holds = (q, l, slack = 12) => { const x = (l.x + l.x2) / 2, y = l.y - l.size * 0.35; return x > q.x && x < q.x2 && y > q.y && y < q.y2 && l.x > q.x - slack && l.x2 < q.x2 + slack; };
 const shared = (a, b) => Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y, b.y));
@@ -393,7 +394,7 @@ function markCaptions(p, body, prev) {
     const m = l.text.match(LABEL); l.cap = false;
     if (m && (ONWARD.test(l.text) || FROM.test(l.text) && p.lines.some(o => o !== l && !FROM.test(o.text) && CAPTION_TEXT.test(o.text) && o.text.match(LABEL)?.[0] === m[0]))) continue;
     if (SKETCH.test(l.text) && partsOf(p, ['picture'], 0.4).some(q => q.y2 - q.y > body * 5 && l.x < q.x2 && l.x2 > q.x - p.width * 0.2 && (Math.abs(q.y - l.y) < body * 6 || Math.abs(l.y - l.size - q.y2) < body * 3))) { l.cap = true; continue; }
-    if (!m) continue;
+    if (!m) continue; if (saysCaption(l)) { l.cap = true; continue; }
     const bold = l.marks.some(k => k.t === 'b' && k.s === 0 && k.e >= m[0].length), rest = l.text.slice(m[0].length).trim();
     // "Figure 4.7(c) shows" and "Fig. 4.3.7 and Fig. 4.3.8 represent" are sentences: the full stop belongs to the number.
     const part = rest.match(/^((?:\.\d+)*)[a-z]?(?:\s?\([a-z](?:\s?[-–,&]\s?[a-z])*\))*(?=\s|$)/)?.[0] || '', said = rest.slice(part.length).trim();
@@ -456,7 +457,12 @@ function printedLists(pages) {
 }
 
 // Running headers/footers: text in the page margins that repeats, or a bare page number.
-function dropFurniture(pages, body) {
+function dropFurniture(pages, body, takes = 0) {
+  if (takes) { // the page model decides. Only printed lists of contents are still found by rule.
+    const listed = printedLists(pages), removed = [];
+    for (const p of pages) p.lines = p.lines.filter(l => { const toc = listed.has(l) || LEADER.test(l.text), gone = toc || l.like === 'furniture' && l.odds[8] > takes; if (gone) removed.push({ page: p.no, text: l.text, ...(toc ? { toc: true } : {}) }); return !gone; });
+    return removed;
+  }
   const norm = t => t.toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
   // Pages with wide margins print the running title lower: the first or last line, the same words at the same height on three
   // pages. A number at either end goes up with the pages.
@@ -765,12 +771,24 @@ export function convert(rawPages, model = null) {
     p = { ...p, no: n + 1, gutter, strips }; return { ...p, lines: makeLines(p, gutter, body, n + 1) };
   });
   if (chars < rawPages.length * 40) return { scanned: true, title: '', blocks: [], sections: [], refs: [] };
-  const printed = model && pages.every(p => p.marks) ? pages.flatMap(p => p.lines) : null; // every line, for the line model
+  // What the page model says of every printed line. `out` is no running text, wherever the rules would show it. `keep` is running text, also where they would fold it away.
+  const marginLines = margins.map((items, n) => items.length ? makeLines({ ...rawPages[n], items }, null, body, n + 1).sort((a, b) => a.y - b.y || a.x - b.x).map(l => Object.assign(l, { margin: true })) : []);
+  pages.forEach(p => orderLines(p)); // every line gets its column, also those that are taken out below
+  const judged = !!model && pages.every(p => p.marks); if (judged) {
+    const printed = [...pages.flatMap(p => p.lines), ...marginLines.flat(), ...(top0 ? [...top0.title, ...top0.who.flat(), ...top0.foot.flat()] : [])];
+    judge(model, printed, pages, body); for (const l of printed) { l.out = 1 - l.sure > model.takeOut && l.like !== 'math'; l.keep = l.sure > model.bringBack; }
+    // Captions that stand in the side margin go back to the page, beside their pictures.
+    pages.forEach((p, n) => {
+      if (!partsOf(p, ['table', 'picture'], 0.4).length) return; let run = null;
+      for (const l of marginLines[n]) { if (!saysCaption(l)) run = null; else if (LABEL.test(l.text)) run = l; else if (run && (l.y - run.y > l.size * 2.6 || Math.abs(l.x - run.x) > l.size)) run = null; if (run) { run = l; l.margin = false; p.lines.push(l); } }
+      marginLines[n] = marginLines[n].filter(l => l.margin); orderLines(p);
+    });
+  }
   // "The Lancet Regional Health - Americas 2025;46: 101109" on page one is the address of the article, wherever it stands.
   const issue = [], ISSUE = /^(?:\p{Lu}[\p{L}&.,:' –-]{3,70}[\s,.]*)?(?:\((?:19|20)\d\d\)[\s,]*\d{1,4}(?:\s?\(\d{1,3}\))?|(?:19|20)\d\d\s?;\s?\d{1,4}(?:\s?\(\d{1,3}\))?)\s?:\s?[\w]{1,10}(?:\s?[–-]\s?\w{1,10})?\.?$/u;
   for (const l of pages[0].lines.filter(l => ISSUE.test(l.text.trim()) && Math.abs(l.size - body) > body * 0.03)) for (let q = l; q; q = pages[0].lines.find(o => o.y < q.y - 1 && q.y - o.y < q.size * 1.7 && Math.abs(o.x - q.x) < 2 && Math.abs(o.size - q.size) < 0.3 && o.text.length < 40)) issue.unshift(q);
   pages[0].lines = pages[0].lines.filter(l => !issue.includes(l));
-  const furniture = [...issue.map(l => ({ page: 1, text: l.text })), ...dropFurniture(pages, body)]; for (const i of codes) furniture.push({ page: 1, text: i.str.trim() }); if (archive.length) furniture.push({ page: 1, text: archive.map(i => i.str.trim()).filter(Boolean).join(' ') }); counted?.forEach((q, n) => q.length && furniture.push({ page: n + 1, text: q.map(i => i.str.trim()).join(' ') }));
+  const furniture = [...issue.map(l => ({ page: 1, text: l.text })), ...dropFurniture(pages, body, judged && model.takes?.furniture)]; for (const i of codes) furniture.push({ page: 1, text: i.str.trim() }); if (archive.length) furniture.push({ page: 1, text: archive.map(i => i.str.trim()).filter(Boolean).join(' ') }); counted?.forEach((q, n) => q.length && furniture.push({ page: n + 1, text: q.map(i => i.str.trim()).join(' ') }));
 
   const vocab = new Set(), whole = new Set();
 
@@ -843,22 +861,16 @@ export function convert(rawPages, model = null) {
     words.forEach((w, i) => { vocab.add(w); if (!(i === 0 && split) && !(i === words.length - 1 && cut)) whole.add(w); }); split = cut;
   } }
 
-  margins.forEach((items, n) => {
-    if (!items.length) return;
-    let q = null; const lines = makeLines({ ...rawPages[n], items }, null, body, n + 1).sort((a, b) => a.y - b.y || a.x - b.x); printed?.push(...lines.map(l => Object.assign(l, { margin: true })));
+  marginLines.forEach(lines => {
+    if (!lines.length) return; let q = null;
     for (const l of lines) {
       if (q && l.y - q.y < q.size * 1.9 && Math.abs(l.size - q.size) < 0.6) append(l); else { if (cur) notes.push(cur); cur = null; start('note', l, { side: true }); } q = l;
     }
     notes.push(cur); cur = null;
   });
 
-  // What the page model is sure of. `out` is no running text, wherever the rules would show it. `keep` is running text, also where they would fold it away.
-  if (printed) {
-    if (top0) printed.push(...top0.title, ...top0.who.flat(), ...top0.foot.flat());
-    judge(model, printed, pages, body); for (const l of printed) { l.out = 1 - l.sure > model.takeOut && l.like !== 'math'; l.keep = l.sure > model.bringBack; }
-  }
   markRefs(all, body);
-  if (printed) { // an entry of the list that is no reference. A long list with numbers or labels, and with years in most entries is surer than the model.
+  if (judged) { // an entry of the list that is no reference. A long list with numbers or labels, and with years in most entries is surer than the model.
     const entries = all.flatMap(p => p.ordered.flatMap((l, i) => { if (l.ref !== 'open') return []; let z = i + 1; while (p.ordered[z]?.ref === 'more') z++; return [p.ordered.slice(i, z)]; }));
     const labelled = e => e[0].refNo || KEYED.test(e[0].text), numbered = entries.filter(labelled), firm = numbered.length > 9 && numbered.filter(e => e.some(l => /\b(?:19|20)\d\d\b/.test(l.text))).length > numbered.length * 0.7;
     for (const entry of entries) if (entry.every(l => l.keep) && !(firm && labelled(entry))) entry.forEach(l => { l.ref = null; l.refStart = false; });
@@ -931,11 +943,12 @@ export function convert(rawPages, model = null) {
     for (const n of p.lines.filter(n => n.y > l.y + 1).sort((a, b) => a.y - b.y || a.x - b.x)) {
       // Raised and lowered letters of a caption stand on heights of their own.
       if (n.size < l.size * 0.8 && n.text.length < 9 && l.text.length > 30 && !n.cap) { bits.push(n); continue; }
+      if (n.keep && saysCaption(l) && Math.abs(n.x - l.x) > n.size * 2) continue; // running text beside the caption
       if (n.x2 < l.x && !l.full) continue; // stands in the column before it
       const q = cap[cap.length - 1], bare = cap.length === 1 && l.text.replace(LABEL, '').trim() === '';
       if (n.x > Math.max(...cap.map(c => c.x2)) + n.size * 0.9 && !n.full && n.col === l.col && (n.y - q.y < q.size * 0.95 || p.lines.some(o => o.y > n.y - 0.5 && o.y < q.y + q.size * 1.85 && Math.abs(o.x - l.x) < 2 && Math.abs(o.size - l.size) < 0.4 && o.y > q.y + 1))) continue; // stands beside the caption
       // The legend can go on in smaller print after a little white: "OPG: orthopantomogram".
-      const legend = !bare && n.size <= l.size + 0.2 && (n.size < body * 0.9 || n.size < l.size * 0.8) && Math.abs(n.x - l.x) < 2 && n.y - q.y < l.size * 2.6 && n.cells < 3 && !n.cap && (FIGCAP.test(l.text) || /^\p{Lu}[\p{L}\d-]{1,12}:/u.test(n.text) || cap.at(-1).legend);
+      const legend = saysCaption(n) && saysCaption(l) && !n.cap && n.cells < 3 && Math.abs(n.x - l.x) < 3 && n.y - q.y < l.size * 2.6 || !bare && n.size <= l.size + 0.2 && (n.size < body * 0.9 || n.size < l.size * 0.8) && Math.abs(n.x - l.x) < 2 && n.y - q.y < l.size * 2.6 && n.cells < 3 && !n.cap && (FIGCAP.test(l.text) || /^\p{Lu}[\p{L}\d-]{1,12}:/u.test(n.text) || cap.at(-1).legend);
       if (n.y - q.y > Math.max(q.size, bare ? n.size : 0) * (p.airy ? 2.7 : 1.85) && !legend) break;
       if (p.airy && cap.length > 1 && n.y - q.y > (cap[1].y - l.y) * 1.12) break;
       // The head of the table: it stands where the pass sees the table begin, under the caption and away from its left edge.
@@ -1190,6 +1203,12 @@ export function convert(rawPages, model = null) {
       lines.forEach(n => used.add(n));
       regions.push({ at: lines[0], before: lines[0] ? null : at, inside: lines.map(n => n.text).join('\n'), kind: 'figure', cap: [], crop: { page: p.no, x: Math.max(0, Math.min(q.x, ...inIt.map(a => a.x), ...lines.map(n => n.x)) - 3), x2: Math.min(p.width, Math.max(q.x2, ...inIt.map(a => a.x2), ...lines.map(n => n.x2)) + 3), y: Math.max(0, Math.min(q.y, ...inIt.map(a => a.y), ...lines.map(n => n.high)) - 2), y2: Math.min(p.height, Math.max(q.y2, ...inIt.map(a => a.y2), ...lines.map(n => n.low)) + 2) } });
     }
+    // An equation that is stored as a picture has no letters. It is shown where it stands.
+    for (const q of partsOf(p, ['formula'], 0.5)) {
+      const image = (p.art || []).find(a => a.image && shared(a, q) > area(q) * 0.6 && a.y2 - a.y < body * 12), c = image; if (!c || p.lines.some(n => shared({ x: n.x, x2: n.x2, y: n.y - n.size * 0.7, y2: n.y }, c) > 0) || regions.some(r => r.crop?.page === p.no && shared(r.crop, c) > 0)) continue;
+      const at = p.ordered.find(n => n.y > c.y2 && (!n.col || !p.gutter || n.col === ((c.x + c.x2) / 2 < p.gutter ? 1 : 2))); if (!at || used.has(at)) continue;
+      regions.push({ at: null, before: at, inside: '', kind: 'math', text: '', cap: [], crop: { page: p.no, x: Math.max(0, c.x - 3), x2: Math.min(p.width, c.x2 + 3), y: Math.max(0, c.y - 2), y2: Math.min(p.height, c.y2 + 2) } });
+    }
     for (const r of regions) if (r.kind !== 'math' && r.crop?.page === p.no && !r.crop.turn) trim(p, r, used, others);
     return { regions, lost };
   };
@@ -1262,6 +1281,7 @@ export function convert(rawPages, model = null) {
       if (!used.has(l) && !l.cap && fraction(l)) return true;
       if (used.has(l) || l.cap || l.bold || (l.mono && /[\p{L}\d]{2}/u.test(l.text)) || prose(l) || titleLines.includes(l)) return false;
       if (/^[▯\s()[\]{}⎛-⎳]+$/.test(l.text) && partsOf(p, ['formula'], 0.5).some(q => l.x > q.x - 3 && l.x2 < q.x2 + 3 && l.y > q.y - 2 && l.y < q.y2)) return true; // the large brackets of the equation reach up to the line above
+      if (saysMath(l)) return true;
       if (/^(where|with|and|for|thus|hence)\b/i.test(l.text) || sentences.some(o => o.col === l.col && l.x < o.x2 && l.x2 > o.x && mid(l) > o.y - o.size && mid(l) < o.y + o.size * 0.45)) return false;
       const words = l.size < body * 0.85 ? 0 : l.text.split(/\s+/).filter(t => /^\p{Lu}?\p{Ll}{3,}[.,:;]?$/u.test(t) && !/(ffi){2}/.test(t)).length; // a long root sign reads as "ffiffiffi"
       // The short last line of a paragraph: "exponent [76]."
@@ -1279,7 +1299,7 @@ export function convert(rawPages, model = null) {
     for (const q of partsOf(p, ['formula'], 0.4).sort((a, b) => a.y - b.y)) { const ls = loose.filter(l => !sums.some(s => s.ls.includes(l)) && under(q, l)); if (ls.length && (q.score >= 0.5 || ls.some(l => l.math || alone(l)))) sums.push(sum(ls, q)); }
     // A full line in the middle of a sentence is text, however many signs it has: "FOV=233×233×120 mm, VR=2.875 mm".
     const inText = l => { const k = p.ordered.indexOf(l), a = p.ordered[k - 1], b = p.ordered[k + 1], next = (u, v) => u && v && u.col === v.col && v.y > u.y && v.y - u.y < body * 1.6 && Math.abs(u.size - v.size) < 0.3; return l.w > colOf(l).w * 0.95 && next(a, l) && next(l, b) && isProse(a) && !/[.:;]$/.test(a.text) && /^\p{Ll}/u.test(b.text) && isProse(b) && !/^(?:where|with|and|for|so|then|is|are)\b/.test(b.text); };
-    for (const l of loose) if (!inText(l) && (LOST.test(l.text) || alone(l) || counted(l) || l.math && (l.x > colOf(l).left + body || !plainWords(l))) && !sums.some(s => s.ls.includes(l))) sums.push(sum([l]));
+    for (const l of loose) if (!inText(l) && (saysMath(l) || LOST.test(l.text) || alone(l) || counted(l) || l.math && (l.x > colOf(l).left + body || !plainWords(l))) && !sums.some(s => s.ls.includes(l))) sums.push(sum([l]));
     // "X = { 1, with probability p / 0, with probability 1 − p": the brace holds the cases, and the words in them belong to it.
     for (const l of p.ordered.filter(l => !used.has(l) && /(?:^|=\s?)[{⎧⎨⎩](?:\s*\(\d{1,3}[a-z]?\))?$/.test(l.text.trim()))) {
       const br = l.items.find(i => /[{⎧⎨⎩]\s*$/.test(i.str)), edge = br ? br.x + br.w : l.x2;
@@ -1373,13 +1393,13 @@ export function convert(rawPages, model = null) {
     for (const q of listed) { const pic = pics.find(o => o.key && o.key === q.key && !solo.has(o.p)); if (pic) give(q, pic); }
     const open = listed.filter(q => q.list && !planned.has(q.at) && !twice(q)), free = pics.filter(o => !o.key && open.length && !solo.has(o.p) && o.p.no > open[0].p.no); if (open.length && open.length === free.length && open.every((q, i) => free[i].p.no > q.p.no)) open.forEach((q, i) => give(q, free[i]));
   }
-  const MORE = /^\W*fig(?:ure)?s?\.?\s*([\w.]*\d)\W{0,3}\(?cont(?:inued|['’]?d|\.)\W*/i, figures = [];
+  const MORE = /^\W*fig(?:ure)?s?\.?\s*([\w.]*\d)\W{0,3}\(?cont(?:inued|['’]?d|\.)\W*/i, figures = [], captioned = [];
   let waiting = null, ahead = null, lastRef = null, torn = null;
   for (const p of all) {
     const used = new Set(p.ordered.filter(l => l.ref || l.refHead)), L = p.ordered, { colOf, isProse, isHead } = helpers(p);
     const before = new Set(used), { regions, lost } = regionsOf(p, used);
     // Text that a picture or a table took in. When it stands at the edge, the picture ends there.
-    if (printed) for (const r of regions) if (r.kind !== 'math' && r.crop?.page === p.no) {
+    if (judged) for (const r of regions) if (r.kind !== 'math' && r.crop?.page === p.no) {
       const table = r.kind === 'table' && (p.parts || []).filter(q => q.kind === 'table' && q.score >= 0.4 && Math.min(q.y2, r.crop.y2) - Math.max(q.y, r.crop.y) > 9 && Math.min(q.x2, r.crop.x2) - Math.max(q.x, r.crop.x) > 9), marked = l => table && table.some(q => l.y - l.size * 0.3 > q.y && l.y - l.size * 0.3 < q.y2 && l.x < q.x2 && l.x2 > q.x), inside = p.ordered.filter(l => used.has(l) && !before.has(l) && !l.cap && !r.cap.includes(l) && holds(r.crop, l)), text = inside.filter(l => l.keep && !marked(l)), rest = inside.filter(l => !text.includes(l)); if (!text.length || text.includes(r.at) || (table && !table.length && text.length > inside.length * 0.4)) continue;
       text.forEach(l => used.delete(l)); const top = text.filter(l => !rest.some(o => o.y < l.y + 1)), foot = text.filter(l => !rest.some(o => o.y > l.y - 1));
       const y = Math.max(r.crop.y, ...top.map(l => l.low + 1)), y2 = Math.min(r.crop.y2, ...foot.map(l => l.high - 1)); if (rest.length && y2 - y > body * 3) { r.crop.y = y; r.crop.y2 = y2; }
@@ -1464,6 +1484,7 @@ export function convert(rawPages, model = null) {
         if (reg.cap.length) { start('caption', reg.cap[0]); reg.cap.slice(1).forEach(append); }
         const fig = cur || { page: l.page, text: '', marks: [], boxes: [] }; cur = null;
         fig.type = reg.kind; fig.crop = reg.crop; fig.inside = reg.inside; if (reg.goesOn) fig.goesOn = true; delete fig.last; delete fig.first;
+        if (reg.cap.length) captioned.push({ fig, end: reg.cap.at(-1) });
         if (reg.kind === 'figure') figures.push({ key: fig.text.match(/^\W*fig(?:ure)?s?\.?\s*([\w.]*\d)/i)?.[1], fig });
         if (held && /[.!?:]['”"’)\]]*$/.test(held.text)) { blocks.push(held, fig); } else if (held) { cur = held; (cur.after ||= []).push(fig); } else blocks.push(fig);
         prev = null; continue;
@@ -1489,6 +1510,11 @@ export function convert(rawPages, model = null) {
       // The words of the "Keywords" are read whole: what follows them directly, in the same print, stays with them.
       const topic = cur || blocks.at(-1), words = topic?.last && (/^key ?words?\b/i.test(unspaced(topic.text)) || /\sKEY ?WORDS\s/.test(topic.text) || cur && /^key ?words?\W*$/i.test(unspaced(blocks.at(-1)?.text || ''))) && topic.text.length < 500 && topic.last.page === l.page && (topic.last.col === l.col || Math.abs(topic.last.x - l.x) < 6) && l.y > topic.last.y - 1 && l.y - topic.last.y < Math.max(l.size, topic.last.size) * (topic.type === 'heading' ? 2.6 : 1.7) && (topic.type === 'heading' || Math.abs(topic.last.size - l.size) < 0.6) && !(l.bold && l.w < colOf(l).w * 0.6);
       if (l.out && !words && !(small && raised && p.no > 1 && !l.keep && !l.mono && /^\d/.test(l.text) && lastly())) { // a footnote is read whole, below
+        // A caption that the page or the column cut in the middle goes on here.
+        // Or the page of the picture has only the title, and "Figure 1. A, …" on the next page explains it.
+        const label = t => t.match(LABEL)?.[0].toLowerCase().replace(/\W/g, ''), again = l.like === 'caption' && captioned.at(-1) && label(l.text) && label(l.text) === label(captioned.at(-1).fig.text);
+        const told = l.like === 'caption' && (!LABEL.test(l.text) || again) && captioned.at(-1), beside = told && l.page === told.end.page && l.y > told.end.y && l.y - told.end.y < l.size * 2;
+        if (told && l.page - told.end.page < 2 && (again || Math.abs(l.size - told.end.size) < 0.6) && (again || told.on && beside || !/[.!?]['”"’)\]]*$/.test(told.fig.text))) { const held = cur; cur = told.fig; cur.last = told.end; append(l); delete cur.last; cur = held; told.end = l; told.on = true; continue; }
         if (l.like === 'furniture') { furniture.push({ page: l.page, text: l.text }); continue; }
         const held = cur, last = notes.at(-1), goesOn = last?.aside === l.like && last.last.page === l.page && last.last.col === l.col && Math.abs(last.last.size - l.size) < 0.6 && l.y > last.last.y - 1 && l.y - last.last.y < l.size * 2;
         cur = goesOn ? last : null; if (goesOn) append(l); else { start('note', l, { side: true, aside: l.like }); notes.push(cur); } cur = held; continue;
