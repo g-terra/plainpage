@@ -793,7 +793,8 @@ export function convert(rawPages, model = null) {
   pages.forEach(p => orderLines(p)); // every line gets its column, also those that are taken out below
   const judged = !!model && pages.every(p => p.marks); if (judged) {
     const printed = [...pages.flatMap(p => p.lines), ...marginLines.flat(), ...(top0 ? [...top0.title, ...top0.who.flat(), ...top0.foot.flat()] : [])];
-    judge(model, printed, pages, body); for (const l of printed) { l.out = 1 - l.sure > model.takeOut && l.like !== 'math'; l.keep = l.sure > model.bringBack; }
+    judge(model, printed, pages, body);
+    for (const l of printed) { l.out = 1 - l.sure > model.takeOut && l.like !== 'math'; l.keep = l.sure > model.bringBack; }
     // Captions that stand in the side margin go back to the page, beside their pictures.
     pages.forEach((p, n) => {
       if (!partsOf(p, ['table', 'picture'], 0.4).length) return; let run = null;
@@ -869,6 +870,8 @@ export function convert(rawPages, model = null) {
     // A manuscript is often set with double line spacing.
     p.airy = wide.length > 5 && wide.length > gaps.length * 2; p.pitch = p.airy ? median(wide) : gaps.length > 3 ? median(gaps) : body * 1.2;
     markSteps(p); markCaptions(p, body, pages[p.no - 2]);
+    // A faint mark over half the page, with two captions and with running text in it, is no picture and no table.
+    if (judged) p.parts = p.parts?.filter(q => !(['picture', 'table'].includes(q.kind) && q.score < 0.6 && p.lines.filter(l => l.cap && holds(q, l)).length > 1 && p.lines.filter(l => l.keep && l.cells < 2 && holds(q, l)).length > 5));
     all.push(p);
   }
 
@@ -1425,7 +1428,8 @@ export function convert(rawPages, model = null) {
     const before = new Set(used), { regions, lost } = regionsOf(p, used);
     // Text that a picture or a table took in. When it stands at the edge, the picture ends there.
     if (judged) for (const r of regions) if (r.kind !== 'math' && r.crop?.page === p.no) {
-      const table = r.kind === 'table' && (p.parts || []).filter(q => q.kind === 'table' && q.score >= 0.4 && Math.min(q.y2, r.crop.y2) - Math.max(q.y, r.crop.y) > 9 && Math.min(q.x2, r.crop.x2) - Math.max(q.x, r.crop.x) > 9), marked = l => table && table.some(q => l.y - l.size * 0.3 > q.y && l.y - l.size * 0.3 < q.y2 && l.x < q.x2 && l.x2 > q.x), inside = p.ordered.filter(l => used.has(l) && !before.has(l) && !l.cap && !r.cap.includes(l) && holds(r.crop, l)), text = inside.filter(l => l.keep && !marked(l)), rest = inside.filter(l => !text.includes(l)); if (!text.length || text.includes(r.at) || (table && !table.length && text.length > inside.length * 0.4)) continue;
+      const table = r.kind === 'table' && (p.parts || []).filter(q => q.kind === 'table' && q.score >= 0.4 && Math.min(q.y2, r.crop.y2) - Math.max(q.y, r.crop.y) > 9 && Math.min(q.x2, r.crop.x2) - Math.max(q.x, r.crop.x) > 9), marked = l => table && table.some(q => l.y - l.size * 0.3 > q.y && l.y - l.size * 0.3 < q.y2 && l.x < q.x2 && l.x2 > q.x), inside = p.ordered.filter(l => used.has(l) && !before.has(l) && !l.cap && !r.cap.includes(l) && holds(r.crop, l)), text = inside.filter(l => l.keep && !marked(l)), rest = inside.filter(l => !text.includes(l)); if (!text.length || text.includes(r.at) && !rest.length || (table && !table.length && text.length > inside.length * 0.4)) continue;
+      if (text.includes(r.at)) r.at = rest[0];
       text.forEach(l => used.delete(l)); const top = text.filter(l => !rest.some(o => o.y < l.y + 1)), foot = text.filter(l => !rest.some(o => o.y > l.y - 1));
       const y = Math.max(r.crop.y, ...top.map(l => l.low + 1)), y2 = Math.min(r.crop.y2, ...foot.map(l => l.high - 1)); if (rest.length && y2 - y > body * 3) { r.crop.y = y; r.crop.y2 = y2; }
       r.inside = r.inside.split('\n').filter(t => !text.some(l => l.text === t)).join('\n');
@@ -1556,7 +1560,7 @@ export function convert(rawPages, model = null) {
         const held = cur; cur = null; start('note', l); used.add(l);
         for (let j = i + 1; j < L.length && L[j].col === l.col && L[j].size < body * 0.92; j++) {
           if (used.has(L[j])) continue;
-          if (L[j].mono || isPlace(L[j]) || KNOWN.test(L[j].text)) break; // the reference list can follow the authors' addresses
+          if (L[j].mono || isPlace(L[j]) || KNOWN.test(L[j].text) || L[j].sure > 0.9) break; // the reference list can follow the authors' addresses
           if (isRaised(L[j]) || /^(\d{1,2}|[*†‡§¶])\s*\p{L}/u.test(L[j].text)) { notes.push(cur); cur = null; start('note', L[j]); } else append(L[j]);
           used.add(L[j]);
         }
