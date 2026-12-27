@@ -1365,9 +1365,11 @@ export function convert(rawPages, model = null) {
       // Or one that fills the top of a page with text below it.
       const big = [...art.filter(a => a.image), ...partsOf(p, ['picture'], 0.4), ...partsOf(p, ['table'], 0.4).filter(q => q.score < 0.7 && area(q) > p.width * p.height * 0.5)].filter(a => area(a) > p.width * p.height * 0.2 && area(a) < p.width * p.height * 0.85 && p.lines.filter(l => isProse(l) && l.y > a.y + body && l.y - l.size < a.y2 - body && l.x < a.x2 && l.x2 > a.x).length < 4).sort((a, b) => area(b) - area(a))[0];
       if (!big) return null;
-      const lines = p.lines.filter(l => !l.cap && l.x > big.x - body * 2 && l.x2 < big.x2 + body * 2 && l.y > big.y - body && l.y < big.y2 + body * 0.5);
+      let lines = p.lines.filter(l => !l.cap && l.x > big.x - body * 2 && l.x2 < big.x2 + body * 2 && l.y > big.y - body && l.y < big.y2 + body * 0.5);
+      // The last lines of the text over it stay text.
+      const rest = judged ? lines.filter(l => !l.keep) : [], over = rest.length ? lines.filter(l => l.keep && rest.every(o => o.y > l.y)) : []; lines = lines.filter(l => !over.includes(l));
       if (lines.filter(sentence).length > 5) return null;
-      return { lines, inside: lines.map(l => l.text).join('\n'), crop: { page: p.no, x: Math.max(0, Math.min(big.x, ...lines.map(l => l.x)) - 3), x2: Math.min(p.width, Math.max(big.x2, ...lines.map(l => l.x2)) + 3), y: Math.max(0, Math.min(big.y, ...lines.map(l => l.high)) - 2), y2: Math.max(big.y2, ...lines.map(l => l.low)) + 2 } };
+      return { lines, inside: lines.map(l => l.text).join('\n'), crop: { page: p.no, x: Math.max(0, Math.min(big.x, ...lines.map(l => l.x)) - 3), x2: Math.min(p.width, Math.max(big.x2, ...lines.map(l => l.x2)) + 3), y: Math.max(0, Math.min(big.y, ...lines.map(l => l.high)) - 2, ...over.map(l => l.low + 1)), y2: Math.max(big.y2, ...lines.map(l => l.low)) + 2 } };
     }
     if (!art.length || p.lines.filter(sentence).length > 5) return null;
     const r = { x: Math.min(...art.map(a => a.x)), x2: Math.max(...art.map(a => a.x2)), y: Math.min(...art.map(a => a.y)), y2: Math.max(...art.map(a => a.y2)) };
