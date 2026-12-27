@@ -217,3 +217,64 @@ test('an equation with signs the PDF does not name is shown as a picture', () =>
   const c = convert([sheet([...fill(20), [345, 72, 'Rate of scavenging (%) = 1 ▯ (A1 ▯ A2)/A0 × 100% (2)', 10, { math: true }], ...fill(25, 370)]), sheet(fill(50))]);
   assert.equal(kinds(c, 'math').length, 1);
 });
+
+// Manuscripts: double line spacing, titles in the size of the text, captions in a list and pictures at the end.
+const airy = (y, n, t = L) => run(0, n, 72, t).map(([, x, s], i) => [y + i * 24, x, s]), image = (x, y, x2, y2) => ({ x, y, x2, y2, image: true });
+const people = y => [[y, 72, [['Ann B. Lee'], ['1', 1], [', Carl Dorn'], ['2', 1], [', and Gil Hart'], ['2', 1]]]];
+test('a manuscript has its title in the size of the text, right over the names', () => {
+  const c = convert([sheet([[60, 72, 'Sleep loss changes how young adults read long texts on'], [84, 72, 'paper and on a screen'], ...people(120), ...airy(240, 18)]), sheet(airy(60, 26))]);
+  assert.equal(c.title, 'Sleep loss changes how young adults read long texts on paper and on a screen'); assert.equal(c.blocks.filter(b => /Carl Dorn/.test(b.text)).length, 1);
+});
+test('"Title:" before the title of a manuscript is not part of it', () => {
+  const c = convert([sheet([[60, 72, 'Title: Sleep loss changes how young adults read'], ...people(100), ...airy(240, 18)]), sheet(airy(60, 26))]);
+  assert.equal(c.title, 'Sleep loss changes how young adults read'); assert.match(c.stats.removed.map(r => r.text).join(), /Title:/);
+});
+test('with double line spacing a heading needs no extra white over it, and its second line stays with it', () => {
+  const c = convert([sheet(airy(60, 26)), sheet([...airy(60, 8), [252, 72, 'The first group read more slowly than the second one after', 10, B], [276, 72, 'a night without sleep', 10, B], ...airy(300, 17)])]);
+  assert.deepEqual(kinds(c, 'heading'), ['The first group read more slowly than the second one after a night without sleep']);
+});
+test('captions in a list get the pictures at the end of the manuscript', () => {
+  const caps = [['Figure 1. How the first group slept before the test.', 90], ['Figure 2. How the second group slept before the test.', 160], ['Figure 3. The time that both groups took to read.', 230]].map(([t, y]) => [y, 72, t]);
+  const pages = [{ ...sheet(run(60, 50)), art: [] }, { ...sheet([[60, 72, 'Figure legends', 10, B], ...caps]), art: [] }, ...[1, 2, 3].map(() => ({ ...sheet([[30, 72, 'A']]), art: [image(60, 60, 540, 500)] }))];
+  const at = c => c.blocks.filter(b => b.type === 'figure').map(b => [b.text.slice(0, 8), b.crop.page]);
+  assert.deepEqual(at(convert(pages)), [['Figure 1', 3], ['Figure 2', 4], ['Figure 3', 5]]);
+  pages[2].items = sheet([[30, 72, 'Figure 3']]).items; pages[3].items = sheet([[30, 72, 'Figure 1']]).items; pages[4].items = sheet([[30, 72, 'Figure 2']]).items; // the numbers win over the order
+  assert.deepEqual(at(convert(pages)).sort(), [['Figure 1', 4], ['Figure 2', 5], ['Figure 3', 3]]);
+});
+test('a caption with nothing drawn over or under it stays as text', () => {
+  const pages = [{ ...sheet([...run(60, 20), [360, 72, 'Figure 1. How the first group slept before the test.'], ...run(520, 15)]), art: [] }], c = convert(pages);
+  assert.deepEqual(kinds(c, 'figure'), []); assert.match(c.blocks.map(b => b.text).join(' '), /Figure 1\. How the first group/);
+});
+test('"Figure 1 (Continued)" goes on with the caption of the page before', () => {
+  const c = convert([{ ...sheet([[330, 72, 'Figure 1. How the first group slept before the', 8], ...run(400, 25)]), art: [image(60, 60, 540, 320)] }, { ...sheet([[60, 72, 'Figure 1 (Continued)', 8, B], [70, 72, 'test, and how long both groups read.', 8], ...run(120, 40)]), art: [] }]);
+  const f = c.blocks.filter(b => b.type === 'figure'); assert.equal(f.length, 1); assert.match(f[0].text, /before the test, and how long both groups read\.$/);
+});
+test('a table cut at the foot of the page goes on at the top of the next', () => {
+  const rows = (y, n) => Array.from({ length: n }, (_, i) => [72, 220, 400].map((x, k) => [y + i * 12, x, `cell ${i}${'abc'[k]}`, 8])).flat(), line = y => ({ x: 70, x2: 480, y, y2: y });
+  const c = convert([{ ...sheet([...run(60, 38), [590, 72, 'Table 1. The groups before the test', 8, B], ...rows(620, 14)]), art: [line(605), line(785)], parts: [{ kind: 'table', score: 0.8, x: 70, x2: 480, y: 606, y2: 786 }] }, { ...sheet([...rows(60, 12), ...run(250, 35)]), art: [line(200)], parts: [] }]);
+  assert.deepEqual(c.blocks.filter(b => b.type === 'table').map(b => b.crop.page), [1, 2]); assert.doesNotMatch(c.blocks.filter(b => b.type !== 'table').map(b => b.text).join(' '), /cell/);
+});
+test('line numbers on part of the pages are taken out, also when they start again', () => {
+  const page = (y, from) => sheet(Array.from({ length: 25 }, (_, i) => [[y + i * 27, 60 - String(from + i).length * 5, String(from + i)], [y + i * 27, 72, L]]).flat()), bare = sheet(run(60, 40));
+  for (const step of [25, 0]) { const c = convert([0, 1, 2, 3].map(k => page(60, 1 + k * step)).concat(Array.from({ length: 6 }, () => bare))); assert.doesNotMatch(c.blocks.map(b => b.text).join(' '), /\d/); }
+});
+test('the notice of a preprint server at the foot of the page is no text', () => {
+  const c = convert([sheet([...run(60, 40), [760, 72, 'NOTE: This preprint reports new research that has not been certified by peer review and should not be used.', 8]])]);
+  assert.doesNotMatch(c.blocks.map(b => b.text).join(' '), /certified/); assert.match(c.stats.removed.map(r => r.text).join(), /certified/);
+});
+test('an equation whose number stands far to the right is one picture', () => {
+  const eq = [[333, 150, 'a = b + c + d old + e H + f old H + g X', 10], [333, 540, '(1)', 10]], c = convert([{ ...sheet([...run(60, 20), ...eq, ...run(360, 25)]), art: [], parts: [{ kind: 'formula', score: 0.8, x: 148, x2: 350, y: 322, y2: 336 }] }]), m = kinds(c, 'math');
+  assert.equal(m.length, 1); assert.match(m[0], /\(1\)$/);
+});
+test('"(1) …" to "(3) …" in paragraphs of their own count the results and name no references', () => {
+  const c = convert([sheet([...run(60, 4), [125, 72, 'Results: (1) The first group read more slowly than all of the others.'], [151, 72, '(2) The second group read as fast as before.'], [177, 72, '(3) Both groups slept well after the test.'], ...run(210, 4), [275, 72, 'This was shown before (1, 2) and later (3), also in schools (4–10, 11) and at home (12–16).'], [300, 72, 'References', 12, B], ...Array.from({ length: 16 }, (_, i) => [320 + i * 13, 72, `${i + 1}. Lee A. A title of a study. Journal, 2020.`])])]);
+  assert.deepEqual(c.blocks.flatMap(b => (b.cites || []).map(m => b.text.slice(m.s, m.e))), ['(1, 2)', '(3)', '(4–10, 11)', '(12–16)']);
+});
+test('"(Kar et al. 2016a; Lee et al. 2020)" is hidden whole', () => {
+  const c = convert([sheet([...run(60, 10), [203, 72, 'It was shown before (Kar et al. 2016a; Lee et al. 2020) in full.'], [240, 72, 'References', 12, B], ...['Kar S, Smith D (2016a) A title of a study. Journal 1:2', 'Kar S, Smith D (2016b) A title of a study. Journal 1:3', 'Lee A, Smith D (2020) A title of a study. Journal 1:4', 'Moss B, Smith D (2021) A title of a study. Journal 1:5', 'Nash C, Smith D (2022) A title of a study. Journal 1:6'].map((t, i) => [260 + i * 13, 72, t])])]);
+  assert.deepEqual(c.blocks.flatMap(b => (b.cites || []).map(m => b.text.slice(m.s, m.e))), ['(Kar et al. 2016a; Lee et al. 2020)']);
+});
+test('a footnote of a later page never lands between the addresses', () => {
+  const c = convert([sheet([[60, 72, 'What tutors do all day long', 18], [90, 72, [['Ann B. Lee'], ['1', 1], [', Carl Dorn'], ['2', 1]]], [110, 72, [['1', 1], [' Department of Reading, University of Leeds, Leeds, UK']], 9], [122, 72, [['2', 1], [' Department of Sleep, University of York, York, UK']], 9], ...run(170, 40)]), sheet([...run(60, 50), [740, 72, [['1', 1], ' This note says more about the tables of the test.'], 7]])]);
+  const at = c.blocks.findIndex(b => /This note says more/.test(b.text)), body = c.blocks.findIndex(b => b.text.startsWith('words')); assert.ok(at > body);
+});

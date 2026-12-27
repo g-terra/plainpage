@@ -1,15 +1,22 @@
 // The top of the first page: title, authors and their addresses. Journals set these in large, narrow or ragged lines, with
 // their own notes beside them, so they are read here as pieces that stand together and not as lines of running text.
 
-const JOURNAL = /\bjournal\b|^(plos|bmc|frontiers in|medicine®?$|nature\b.{0,20}$|scientific reports$)/i;
+export const JOURNAL = /\bjournal\b|^(plos|bmc|frontiers in|medicine®?$|nature\b.{0,20}$|scientific reports$)/i;
 const SORT = /^(?:(?:open access|original|research|review|brief|short|regular|full(?: length)?|invited|systematic|clinical|case|edge|technical|methods?|data|mini|rapid|meeting|perspectives?|resource|tools?|new|science|special|topical)\s*(?:and|&)?\s*)*(?:articles?|papers?|reports?|communications?|reviews?|studies|stud(?:y|ies) protocol|protocols?|letters?|editorials?|commentar(?:y|ies)|notes?|research|advances?|resources?|perspectives?)$/i;
 const STOP = /^(?:(?:graphical |visual )?abstract|in brief|a\s?b\s?s\s?t\s?r\s?a\s?c\s?t|summary|resumo|introduction|1\.?\s+introduction|background|synopsis|highlights|key ?words?|key points|significance|objectives?|aims?|purpose|article info(?:rmation)?|importance)\b[\s.:—-]*/i;
 const DATES = /^(?:received|accepted|published|revised|submitted|doi|https?:|©|copyright|\*?\s*correspond(?:ence|ing)|open access|how to cite|e-?mail)\b/i;
 const count = t => t.trim().split(/\s+/).length;
 const raisedAt = l => l.marks.some(m => m.t === 'sup' && m.s === 0);
 
+// A manuscript set with double line spacing has more room between the lines of one piece.
+let air = 1;
+const airOf = lines => {
+  const ls = lines.filter(l => l.w > 90).sort((a, b) => a.y - b.y), gaps = ls.slice(1).map((l, i) => (l.y - ls[i].y) / l.size).filter(g => g > 0.8 && g < 2.7);
+  return gaps.length > 7 && gaps.filter(g => g > 1.85).length > gaps.length * 0.7 ? 1.4 : 1;
+};
 // Lines of one kind that go on below each other.
 function stack(lines, near = 1.75, like = 0.12) {
+  near *= air;
   // Two long columns side by side, as the white between them tells, never share a line.
   const at = l => l.items?.[0]?.block, tall = b => b !== undefined && lines.filter(l => at(l) === b).length > 7, apart = (a, b) => at(a) !== at(b) && tall(at(a)) && tall(at(b));
   const out = [];
@@ -28,15 +35,28 @@ const words = s => s.reduce((n, l) => n + count(l.text), 0), textOf = s => s.map
 
 export const areNames = s => names(textOf(s));
 
+// A manuscript prints its title like the text, or in bold: the first lines of the page, right over the names. "Title:" can stand before it.
+const TITLE = /^title(?: page)?\s*:?\s*$/i, NAMED = /^title\s*:\s*(?=\S)/i, PEOPLE = /^(?:authors?|author list|affiliations?|running (?:title|head)|short title|key ?words?|abstract|correspond\p{L}*)\b/iu;
+const isPeople = l => PEOPLE.test(l.text) || (names(l.text) || /^\p{Lu}[\p{L}.'’-]+(?: \p{Lu}[\p{L}.'’-]*){1,3}\W*$/u.test(l.text)) && (/,|&|\band\b/.test(l.text) || l.marks.some(m => m.t === 'sup'));
+function plainTitle(p, lines, body) {
+  const people = isPeople, ls = lines.filter(l => l.size > body * 0.9 && l.y < p.height * 0.5 && /\S/.test(l.text)).sort((a, b) => a.y - b.y || a.x - b.x), named = ls.findIndex(l => NAMED.test(l.text)), word = ls.findIndex(l => TITLE.test(l.text));
+  let i = named >= 0 ? named : word >= 0 ? word + 1 : ls.findIndex(l => /\p{L}{3}/u.test(l.text) && l.w > p.width * 0.25 && !DATES.test(l.text) && !SORT.test(l.text.trim()) && !JOURNAL.test(l.text)); const first = ls[i]; if (!first || first.y > p.height * 0.4) return null;
+  const out = [first]; for (const l of ls.slice(i + 1)) { const q = out.at(-1); if (l.y - q.y < 2) { if (Math.abs(l.size - q.size) < 0.6 && !people(l)) out.push(l); continue; } if (people(l) || Math.abs(l.size - first.size) > first.size * 0.08 || l.y - q.y > first.size * 2.8 || out.length > 1 && l.y - q.y > (out[1].y - first.y) * 1.3 + 1 || STOP.test(l.text) || out.length > 5) break; out.push(l); }
+  const next = ls.slice(ls.indexOf(out.at(-1)) + 1, ls.indexOf(out.at(-1)) + 4), n = words(out), t = textOf(out); if (people(first) || n < 4 || n > 45 || /[a-z]{3}\. \p{Lu}\p{Ll}/u.test(t) || STOP.test(first.text)) return null;
+  return named >= 0 || word >= 0 || next.some(people) ? out : null;
+}
+
 export function readFront(p, lines, body, ABOUT) {
+  air = airOf(lines);
   const high = lines.filter(l => l.y < p.height * 0.62 && l.size > body * 0.98 && /\p{L}/u.test(l.text)), all = stack(high.filter(l => !SORT.test(l.text.trim()) || l.size < body * 1.02));
   const fit = s => words(s) >= 3 && textOf(s).length > 14 && !(JOURNAL.test(textOf(s)) && words(s) < 13) && !STOP.test(s[0].text) && !/^\s*(doi|https?|vol(ume)?)\b/i.test(textOf(s)) && s.length < 9;
   const large = all.filter(s => s[0].size > body * 1.12 && fit(s)).sort((a, b) => b[0].size - a[0].size);
   // The largest type wins; a longer text in nearly the same size beats a short one.
   let title = large[0] && (large.find(s => s[0].size > large[0][0].size * 0.72 && words(s) >= 5 && words(large[0]) < 5) || large[0]);
   if (!title) { title = all.find(s => fit(s) && words(s) >= 5 && s.every(l => l.bold) && s[0].y < p.height * 0.35 && s[0].size >= body); }
+  if (!title || title.some(l => NAMED.test(l.text) || TITLE.test(l.text)) || title[0].size < body * 1.12) { const own = plainTitle(p, lines, body); if (own && (!title || title.some(l => own.includes(l) || NAMED.test(l.text) || TITLE.test(l.text)))) title = own; }
   if (!title) return null;
-  for (const l of high) { const q = title.at(-1); if (!title.includes(l) && Math.abs(l.size - q.size) < q.size * 0.05 && l.bold === q.bold && l.y > q.y && (l.y - q.y < q.size * 1.6 || l.y - q.y < q.size * 2.2 && Math.abs(l.x - q.x) < 2) && l.x < q.x2 && l.x2 > q.x) title.push(l); } // "…: a / case report"
+  for (const l of high) { const q = title.at(-1); if (!title.includes(l) && Math.abs(l.size - q.size) < q.size * 0.05 && l.bold === q.bold && l.y > q.y && (l.y - q.y < q.size * 1.6 * air || l.y - q.y < q.size * 2.2 && Math.abs(l.x - q.x) < 2 || l.y - q.y < q.size * 2.7 && !isPeople(l) && !STOP.test(l.text) && !SORT.test(l.text.trim())) && l.x < q.x2 && l.x2 > q.x) title.push(l); } // "…: a / case report"
   // One word far to the right, over the first line, names the section of the journal.
   while (title.length > 1 && count(title[0].text) < 3 && title[0].x > p.width * 0.55 && title[1].x < p.width * 0.4) title = title.slice(1);
   // A second line in smaller type under the title belongs to it, when it is no list of names.
@@ -85,14 +105,16 @@ export function readFoot(p, lines, body, ABOUT, PLACE) {
   const DAYS = /^(?:(?:received|revised|accepted|published):?\s*|\p{Lu}\p{L}+ \d{1,2}, \d{4}\s*)+$/iu;
   const large = stack(lines.filter(l => l.size >= body * 0.945 && l.size < body * 1.06 && l.y > p.height * 0.86), 1.7, 0.08).filter(s => DAYS.test(textOf(s)) || /^\W*(?:©|copyright|\p{L}{1,3}is (?:article|work|is an open))/iu.test(textOf(s)) && /licen[sc]e|open[- ]access|rights reserved/i.test(textOf(s)));
   // "*Correspondence: …" and right under it "1 Department of …": two pieces.
-  const parted = s => { const i = ABOUT.test(s[0].text) ? s.findIndex((l, i) => i && raisedAt(l) && /^\s*1\s?\p{Lu}/u.test(l.text)) : -1; return i > 0 ? [s.slice(0, i), s.slice(i)] : [s]; };
+  // Under the addresses: "* Correspondence to …", "# … contributed equally", and the licence.
+  const TALK = /^[\s*∗†‡§¶#✉]*(?:correspond(?:ence\b|ing\b)|e-?mails?(?: address(?:es)?)?\s*:|(?:these|both) authors|(?:doi|https?)\b|©|(?:\p{Lu}[\p{L}.'’-]*[\s,]+(?:and\s+)?){2,20}contributed equally|equal(?:ly)? contribut)/iu;
+  const parted = s => { const t = s.findIndex((l, i) => i && TALK.test(l.text)); if (t > 0 && !TALK.test(s[0].text) && !ABOUT.test(textOf(s.slice(0, t))) && PLACE.test(textOf(s.slice(0, t)))) return [s.slice(0, t), s.slice(t)]; const i = ABOUT.test(s[0].text) ? s.findIndex((l, i) => i && raisedAt(l) && /^\s*1\s?\p{Lu}/u.test(l.text)) : -1; return i > 0 ? [s.slice(0, i), s.slice(i)] : [s]; };
   for (const s of [...stack(lines.filter(l => l.size < body * 0.945 && l.y > p.height * 0.25), 1.7, 0.08).flatMap(parted), ...large]) {
     const t = textOf(s), legal = LEGAL.test(t), start = s[0].text.replace(/^[\s*†‡§¶#✉▯\d,a-e]{0,4}(?=\s|\p{Lu}|$)/u, ''), n = words(s), top = s[0].y;
     if (n < 3 && !/^corresponding authors?:?$/i.test(t) || /^(?:fig|tab|scheme|chart|abstract|keywords?|references?)/i.test(t) || /^\s*\[?\(?1[\].)]/.test(t) && n > 60 || STOP.test(t)) continue;
     const place = (t.match(new RegExp(PLACE, 'gi')) || []).length, marked = raisedAt(s[0]) || /^[*†‡§¶#✉]/.test(s[0].text), about = ABOUT.test(t) || DAYS.test(t);
     if (!(place && (n / place < 30 || marked) || about && (n < 90 || legal || DATES.test(start)) || marked && top > p.height * 0.6 && n < 60)) continue;
     if (n > (legal ? 400 : 220) || s.filter(l => l.cells > 2).length > s.length * 0.4) continue;
-    out.push({ lines: s, place: place > 0 && !legal && n / place < 25 && !/^\W*CONTACT\b/.test(t) && !/\bcorrespond|\bto cite\b|\bcite this\b|\bet al\b/i.test(t.slice(0, 90)) && !DATES.test(start) });
+    out.push({ lines: s, place: place > 0 && !legal && n / place < 25 && !/^\W*CONTACT\b/.test(t) && !/\bcorrespond|\bcontributed equally|\bto cite\b|\bcite this\b|\bet al\b/i.test(t.slice(0, 90)) && !DATES.test(start) });
   }
   // "Corresponding Author:" in bold, and the name and address under it.
   for (const o of out) if (o.place && out.some(q => q !== o && /^corresponding authors?\W*$/i.test(textOf(q.lines).trim()) && o.lines[0].y > q.lines[0].y && o.lines[0].y - q.lines.at(-1).y < o.lines[0].size * 2 && Math.abs(o.lines[0].x - q.lines[0].x) < 3)) o.place = false;

@@ -97,6 +97,16 @@ version number, at most once a day or when the reader taps "Check for updates". 
 68. Contents, lists of figures and lists of tables in a book are left out whole, also entries of many lines: at least three lines of a page end at the same edge with dots and a page number. The Contents menu replaces them.
 69. "BIBLIOGRAPHY" at the top of each page of a long list is a running title. The first one stays as the heading.
 70. A footnote can go on at the foot of the next page without a number, or after "Footnote 2 (continued)". A numbered footnote is read whole, even when the line model is sure of only some of its lines.
+71. Manuscripts can be set with double line spacing. The white between their lines is then the measure for headings, captions and titles: a heading needs no extra white over it, only that the paragraph above has ended.
+72. A manuscript can print its title in the size of the text. It is then the first lines of page 1, right over the names. "Title:" before it is taken out.
+73. Manuscripts list their captions and print each picture on a page of its own near the end. A picture goes to the caption with its number; without numbers they go in order, but only when there are as many pictures as captions.
+74. White under a caption is no picture. The caption stays as text. "Figure 2 (continued)" goes on with the caption before it, and "See legend on next page" takes the caption from there.
+75. A table that reaches the foot of a page goes on with the rows at the top of the next page, also without a caption or a mark of the layout pass.
+76. Line numbers are taken out also when only part of the pages have them, or when they start again on each page. They begin near the front, go on from page to page and stand beside nearly every line. A numbered list does not.
+77. An equation number far to the right belongs to the equation that the layout pass marked.
+78. Under the addresses at the foot of page 1, lines about correspondence, equal contributions or the licence are notes. So is the name of the journal between the title and the names. The notice of a preprint server is taken out.
+79. "(1) …", "(2) …" count the parts of a text also when each has a paragraph of its own. A footnote of a later page never goes to a name or an address.
+80. The words after "Keywords" are read whole, also when the line model is sure that they are no running text.
 
 ## Layout pass
 A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article

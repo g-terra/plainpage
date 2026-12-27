@@ -6,14 +6,14 @@ const overlap = (a, b) => ({ x: Math.max(a.x, b.x), x2: Math.min(a.x2, b.x2), y:
 // Walk through the drawing commands of a page. `art` is every picture and drawing, cut to the part that shows. `runs` is every
 // piece of text with `shown`: false when a window (a form's edge or a clipping path) cuts it away, as in a figure cropped by its author.
 export function drawn(ops, vp) {
-  const whole = { x: 0, y: 0, x2: vp.width, y2: vp.height }, art = [], runs = [];
+  const whole = { x: 0, y: 0, x2: vp.width, y2: vp.height }, art = [], runs = []; let over = null;
   let g = { m: [1, 0, 0, 1, 0, 0], clip: whole, lead: 0, font: 0, chars: 0, words: 0, wide: 1 }, path = null, tm = null, line = null; const stack = [];
   const push = () => stack.push({ ...g }), pop = () => { g = stack.pop() || g; };
   const place = (x, y) => vp.convertToViewportPoint(g.m[0] * x + g.m[2] * y + g.m[4], g.m[1] * x + g.m[3] * y + g.m[5]);
   const rect = (x1, y1, x2, y2) => { const pts = [[x1, y1], [x2, y1], [x1, y2], [x2, y2]].map(q => place(...q)), xs = pts.map(q => q[0]), ys = pts.map(q => q[1]); return { x: Math.min(...xs), x2: Math.max(...xs), y: Math.min(...ys), y2: Math.max(...ys) }; };
   const add = (r, image) => {
     const b = { ...overlap(r, g.clip), image };
-    if ([b.x, b.x2, b.y, b.y2].every(Number.isFinite) && b.x2 >= b.x && b.y2 >= b.y && (b.x2 - b.x) * (b.y2 - b.y) < vp.width * vp.height * 0.8) art.push(b);
+    if ([b.x, b.x2, b.y, b.y2].every(Number.isFinite) && b.x2 >= b.x && b.y2 >= b.y) { if ((b.x2 - b.x) * (b.y2 - b.y) < vp.width * vp.height * 0.8) art.push(b); else if (image) over = b; }
   };
   const next = (x, y) => { line = times(line || [1, 0, 0, 1, 0, 0], [1, 0, 0, 1, x, y]); tm = line; };
   const show = glyphs => {
@@ -36,7 +36,7 @@ export function drawn(ops, vp) {
     else if (f === 40) next(a[0], a[1]); else if (f === 41) { g.lead = a[1]; next(a[0], a[1]); } else if (f === 42) tm = line = [...(a.length === 1 ? a[0] : a)]; else if (f === 43) next(0, g.lead);
     else if (f === 44) show(a[0]);
   });
-  return { art, runs };
+  return { art, runs, over };
 }
 
 // pdf.js page -> plain {width,height,items}. y is measured from the top of the page to the baseline.
@@ -49,7 +49,7 @@ export async function extractPage(page) {
   const way = it => { const [x, y] = times([...vp.transform.slice(0, 4), 0, 0], it.transform); return Math.abs(y) <= Math.abs(x) * 0.1 ? 'level' : Math.abs(x) <= Math.abs(y) * 0.1 ? (y < 0 ? 'up' : 'down') : 'slant'; };
   const n = { level: 0, up: 0, down: 0, slant: 0 }; for (const it of content.items) if (it.str?.trim() && it.transform) n[way(it)] += it.str.length;
   if (Math.max(n.up, n.down) > Math.max(150, n.level * 1.5)) { turn = n.up > n.down ? 90 : 270; vp = page.getViewport({ scale: 1, rotation: (vp.rotation + turn) % 360 }); }
-  const { art, runs } = drawn(ops, vp), cut = runs.filter(r => !r.shown), seen = runs.filter(r => r.shown);
+  const { art, runs, over } = drawn(ops, vp), cut = runs.filter(r => !r.shown), seen = runs.filter(r => r.shown);
   // How far off the nearest of these pieces of text is, up or down. A hidden line can lie almost on a line that shows.
   const off = (rs, x, y) => Math.min(Infinity, ...rs.filter(r => Math.abs(r.a[1] - y) < 0.6 && x >= Math.min(r.a[0], r.b[0]) - 0.6 && x < Math.max(r.a[0], r.b[0]) - 0.1).map(r => Math.abs(r.a[1] - y)));
   // Links that jump inside the document mark real citations.
@@ -80,6 +80,8 @@ export async function extractPage(page) {
       math: /MTMI|CMMI|CMSY|CMEX|MSAM|MSBM|math|MTExtra/i.test(font),
     });
   }
+  // A picture over the whole page is its background, or a scan. On a page with hardly a word it is what the page shows.
+  if (over && items.reduce((n, i) => n + i.str.trim().length, 0) < 80) art.push(over);
   const aside = turn ? null : sideways(page, vp, content.items, n, way, readable);
   return { width: vp.width, height: vp.height, items, art, ...(turn && { turn }), ...(aside && { aside }) };
 }
