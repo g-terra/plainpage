@@ -8,7 +8,7 @@ test('another file is refused', () => { const b = new Uint8Array(buffer.slice(0)
 test('words become the same numbers as in training', () => assert.deepEqual([...words('Fig. 2 shows 1,204 cells', 8192)], JSON.parse(readFileSync('test/fixtures/page-words.json'))));
 test('the network gives the same scores as in training', () => {
   const e = JSON.parse(readFileSync('test/fixtures/page-net.json')), o = run(model, Float32Array.from(e.x), Uint16Array.from(e.w), Float32Array.from(e.g), e.n);
-  o.kind.forEach((v, i) => assert.ok(Math.abs(v - e.kind[i]) < 0.15, `kind ${i}: ${v} for ${e.kind[i]}`)); for (let i = 0; i < e.n; i++) assert.equal(o.next.slice(i * e.n, (i + 1) * e.n).indexOf(Math.max(...o.next.slice(i * e.n, (i + 1) * e.n))), e.next[i]);
+  o.kind.forEach((v, i) => assert.ok(Math.abs(v - e.kind[i]) < 0.15, `kind ${i}: ${v} for ${e.kind[i]}`)); for (let i = 0; i < e.n; i++) if (e.next[i] >= 0) /* -1: two lines almost level, so rounding decides */ assert.equal(o.next.slice(i * e.n, (i + 1) * e.n).indexOf(Math.max(...o.next.slice(i * e.n, (i + 1) * e.n))), e.next[i]);
 });
 test('the fast way of counting gives the same scores as the plain one', () => {
   const e = JSON.parse(readFileSync('test/fixtures/page-net.json')), go = on => { useFast(on); const o = run(model, Float32Array.from(e.x), Uint16Array.from(e.w), Float32Array.from(e.g), e.n); return [...o.kind, ...o.next].filter(Number.isFinite); };
