@@ -8,7 +8,7 @@ import { searchDoc, around } from './search.js';
 import { createNotebook } from './notebook.js';
 import { pressureOf, segment, finish, drawStroke, lift } from './ink.js';
 import { addMark, touching, remap } from './marks.js';
-import { readShare, partsOf, isDone, partShare, dayKey, addDone, lastWeek, streakOf, mayAsk } from './goals.js';
+import { readShare, partsOf, isDone, partShare, dayKey, addDone, lastWeek, streakOf } from './goals.js';
 
 import { pack, unpack, mergeDoc, mergeDays } from './transfer.js';
 import { addPage, sumOf, paceOf, back, calendar, dropDays, dropArticle, mergeLog } from './log.js';
@@ -344,7 +344,7 @@ async function turnNow(d) {
   const before = rec.seen, was = stamp(), ms = clock.read(); if (d > 0) markRead();
   await (orig ? moveLeaf(d) : move(d));
   if (!orig || was.leaf !== leaf) { if (d > 0) logPage(was, orig ? 0 : stamp().at, ms); clock.start(); }
-  if (set.goals && rec.seen !== before) { const P = allParts(), fresh = P.filter(p => !isDone(p, before) && isDone(p, rec.seen)); if (fresh.length) partDone(P, fresh); }
+  if (set.goals && rec.seen !== before) { const n = allParts().filter(p => !isDone(p, before) && isDone(p, rec.seen)).length; if (n) countParts(n); }
 }
 function move(d) {
   hidePick(); found = null;
@@ -528,17 +528,9 @@ function streakRow() {
   return el('p', { className: 'streak' }, icon('flame'), el('span', {}, el('b', { textContent: now ? `${days(now)} in a row` : 'Start a new streak today' }), el('br'), (now && !today ? 'Reach today’s goal to add another day. ' : '') + `Your longest: ${days(best)}.`));
 }
 const todayText = () => { const n = today(); return n >= set.daily ? `Today: ${count(n, 'part')} read. Goal reached ★` : `Today: ${n} of ${count(set.daily, 'part')}.`; };
-let cameBack = true; addEventListener('visibilitychange', () => { if (!document.hidden) cameBack = true; });
-function partDone(P, fresh) {
-  const { days, newStar } = addDone(getDays(), dayKey(new Date()), fresh.length, set.daily); localStorage.setItem('plainpage-days', JSON.stringify(days));
-  const all = P.every(p => isDone(p, rec.seen)), now = Date.now();
-  if (!all) { // the end of an article is told once anyway; after any other part the reader is left in peace
-    if (!mayAsk(+localStorage.getItem('plainpage-asked') || 0, cameBack, now)) return;
-    cameBack = false; localStorage.setItem('plainpage-asked', now);
-  }
-  openSheet(all ? 'You finished this article' : newStar ? '★ Today’s goal reached' : 'Part done', el('p', { textContent: `You finished “${fresh.at(-1).title}”.` }), pathOf(P), el('p', { textContent: todayText() }), ...(newStar ? [streakRow(), weekRow()] : []),
-    el('div', { className: 'row' }, el('button', { className: 'btn primary', textContent: all ? 'Close' : 'Keep reading', onclick: () => sheet.close() }), el('button', { className: 'btn', textContent: all ? 'Library' : 'Stop here', onclick: () => { sheet.close(); showLibrary(); } })));
-}
+// Finished parts are counted silently. Nothing about goals opens by itself while an article is open: the reader finds
+// them in the library, under Reading goals and in My reading.
+const countParts = n => localStorage.setItem('plainpage-days', JSON.stringify(addDone(getDays(), dayKey(new Date()), n, set.daily)));
 function goalSheet() {
   const reading = !$('#reader').hidden;
   const change = (k, v) => { set[k] = v; parts = null; applySettings(); if (reading) go(); else drawToday(); goalSheet(); };
