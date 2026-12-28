@@ -198,11 +198,11 @@ faults around and removed almost none, because the page model compares a line wi
 - Library: search covers titles, article text and notes. The list is turned in pages, as many articles as fit, never scrolled.
 - One bar holds the three places: Library, Activity, Settings, each an icon with its word. It is at the bottom of a phone and at the top of anything
   wider than 700 px. It is away while setting up and in an article. The interface uses Rubik; an article keeps the typeface the reader chose.
-- "Add files" opens the file picker at once, because that is what people do most. The arrow beside it holds the rest: a folder, a backup, recently removed.
+- "Add files" opens the file picker at once, because that is what people do most. The arrow beside it adds a folder.
   A browser on a phone cannot pick folders, so the folder is not offered there.
 - Each row of the library has one main action, by its state: Read, Resume or Reread. Reread starts at the front and counts as a new pass. "More" holds
   the rest: marks, notebook, reset position, remove. The article read last stands first, on a tint, unless the reader sorts by title.
-- Removing can be undone at once, and for 7 days from Recently removed. Then the copy and its notes are deleted.
+- Removing can be undone at once, and for 7 days from Recently removed (Settings, Back up or restore). Then the copy and its notes are deleted.
 - One PDF opens at once, several go to the library. A folder is read with the folders inside it, and its files are counted before anything is added.
   After adding, a short report says what was added, already there, or could not be read, with the reason. Google
   Drive is reported not to offer whole folders to other apps, so there the reader selects all files in the folder.
