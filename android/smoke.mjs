@@ -37,7 +37,7 @@ if (job === 'main') {
   await tap('I will do it later'); assert.equal(await run("return document.querySelector('#hello').hidden"), true); await wait(300); shot('1-library');
   assert.match(await run("try { await fetch('https://example.com/'); return 'reached' } catch (e) { return 'blocked' }"), /blocked/);
   // The update check: a real answer from GitHub, and only Android may ask
-  await tap('Settings'); await tap('About Plainpage'); if (await run("return [...document.querySelectorAll('#updates button')].some(b=>b.textContent.startsWith('Check'))")) await tap('Check for updates'); await until("/available|newest|Could not/.test(document.querySelector('#appver').textContent)", 'update check answers'); await wait(300);
+  await tap('Settings'); await tap('About Plainpage'); await until("document.querySelector('#updates button')", 'the update part'); await run("[...document.querySelectorAll('#updates button')].find(b=>b.textContent.startsWith('Check'))?.click()"); /* the answer may be there already */ await until("/available|newest|Could not/.test(document.querySelector('#appver').textContent)", 'update check answers'); await wait(300);
   const up = await run("return [document.querySelector('#appver').textContent, /is available/.test(document.querySelector('#settings').textContent)]"); console.log('update check:', up); assert.match(up[0], /^Version \d+\.\d+\.\d+ of Plainpage is available/); assert.equal(up[1], true); shot('1b-update');
   await tap('Get the update'); await tap('Not now');
   await run("plainpageOpen('/sample.pdf','sample.pdf')"); await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'sample opens');
