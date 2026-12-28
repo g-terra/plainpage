@@ -4,7 +4,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms)), sh = c => execSync(c, { 
 const [t] = await (await fetch('http://localhost:9222/json')).json(), ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
 let id = 0; const open = new Map(); ws.onmessage = m => { const d = JSON.parse(m.data); open.get(d.id)?.(d); };
 const run = async code => { const n = ++id; ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression: `(async()=>{${code}})()`, awaitPromise: true, returnByValue: true } })); const r = await new Promise(ok => open.set(n, ok)); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails.exception)); return r.result.result.value; };
-const tap = t => run(`const b=[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&(b.getAttribute('aria-label')||b.textContent).startsWith(${JSON.stringify(t)})); if(!b) throw new Error('no button ${t}'); b.click();`);
+// Opening a page or a window reads the library first, so a button may come a moment later
+const tap = async t => { for (let i = 0; i < 20; i++) { if (await run(`const b=[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&(b.getAttribute('aria-label')||b.textContent).startsWith(${JSON.stringify(t)})); b?.click(); return !!b`)) return; await wait(250); } throw new Error(`no button ${t}`); };
 const until = async (code, what) => { for (let i = 0; i < 60; i++) { if (await run('return ' + code)) return; await wait(500); } throw new Error('timed out: ' + what + ' / ' + await run("return document.querySelector('#status').textContent + ' / ' + document.querySelector('#sheetbody').textContent")); };
 // CSS position on the page -> pixel on the screen
 const origin = () => { const x = sh('adb shell dumpsys window displays'); return +(x.match(/statusBars[^\n]*?frame=\[0,0\]\[\d+,(\d+)\]/)?.[1] || 0); };
