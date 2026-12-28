@@ -15,7 +15,7 @@ import { addPage, sumOf, paceOf, back, calendar, dropDays, dropArticle, mergeLog
 import { hidden, ownedNotes, unnumbered } from './chips.js';
 import { newer } from './update.js';
 import { icon } from './icons.js';
-import { PICTURE, SIZES, COLOURS } from './welcome.js';
+import { PICTURE, COLOURS } from './welcome.js';
 import { unitsOf } from './units.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
 
@@ -728,13 +728,15 @@ function slider(name, key, show, done = () => {}) {
   inp.oninput = () => live(+inp.value); inp.onchange = done;
   return el('div', { className: 'slide' }, el('div', { className: 'slidename' }, el('b', { textContent: name }), val), el('div', { className: 'track' }, step(-1), inp, step(1)));
 }
-const percent = v => v + '%';
+// The spacing settings, the same while setting up and in an article.
+const spacing = done => [slider('Text size', 'size', String, done), slider('Letter and word spacing', 'letters', v => v ? String(v) : 'None', done), slider('Line spacing', 'lines', v => (v / 10).toFixed(1), done), slider('Margins', 'margin', v => v + '%', done)];
+const EDGES = [['both', 'Even on both sides'], ['left', 'Even on the left']];
 function textSheet() {
   const group = (name, key, opts) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'row' }, ...opts.map(([v, t]) => { const b = el('button', { className: 'btn', textContent: t, onclick: () => change(key, v) }); b.setAttribute('aria-pressed', set[key] === v); if (key === 'font') b.style.fontFamily = v; return b; })));
   const change = async (k, v) => { set[k] = v; if (k === 'chips') for (const c of ['cites', 'notes']) if (set[c] !== 'hide') set[c] = v; applySettings(); await document.fonts.load(`20px ${set.font}`); await document.fonts.load(`bold 20px ${set.font}`); relayout(); const y = sheet.scrollTop; textSheet(); sheet.scrollTop = y; };
   openSheet('Text size and spacing', el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Move a slider and watch this text change.' })),
-    slider('Text size', 'size', String, relayout), slider('Letter and word spacing', 'letters', v => v ? String(v) : 'None', relayout), slider('Line spacing', 'lines', v => (v / 10).toFixed(1), relayout), slider('Margins', 'margin', percent, relayout),
-    group('Text edges', 'edges', [['both', 'Even on both sides'], ['left', 'Even on the left']]), group('Letters', 'font', [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['OpenDyslexic', 'OpenDyslexic']]), group('Page colour', 'paper', [['white', 'White'], ['cream', 'Cream'], ['blue', 'Pale blue']]), group('Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]), group('References and footnotes', 'chips', [['fold', 'Small buttons'], ['full', 'Printed in full']]));
+    ...spacing(relayout),
+    group('Text edges', 'edges', EDGES), group('Letters', 'font', [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['OpenDyslexic', 'OpenDyslexic']]), group('Page colour', 'paper', [['white', 'White'], ['cream', 'Cream'], ['blue', 'Pale blue']]), group('Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]), group('References and footnotes', 'chips', [['fold', 'Small buttons'], ['full', 'Printed in full']]));
 }
 function noteSheet(id, fresh) {
   hidePick();
@@ -815,12 +817,12 @@ function welcome(n) {
       el('p', { textContent: 'Your articles stay calm in every colour: black text on a plain page.' }), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(3) })));
   } else if (n === 3) {
     const pickOne = (title, key, opts) => {
-      const all = opts.map(([name, v]) => { const b = el('button', { className: 'btn', textContent: key === 'size' ? 'Aa' : name, onclick: () => { set[key] = v; applySettings(); show(); } }); if (key === 'size') { b.ariaLabel = name; b.style.fontSize = v + 'px'; } else if (key === 'font') b.style.fontFamily = v; return [b, v]; });
-      const show = () => { for (const [b, v] of all) b.setAttribute('aria-pressed', set[key] === v); }, box = el('div', { className: 'pick ' + key }, ...all.map(x => x[0])); show(); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title);
+      const all = opts.map(([name, v]) => { const b = el('button', { className: 'btn', textContent: name, onclick: () => { set[key] = v; applySettings(); show(); } }); if (key === 'font') b.style.fontFamily = v; return [b, v]; });
+      const show = () => { for (const [b, v] of all) b.setAttribute('aria-pressed', set[key] === v); }, box = el('div', { className: 'pick' }, ...all.map(x => x[0])); show(); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title);
       return el('div', {}, el('b', { textContent: title }), box);
     };
-    kids.push(head('Now the text', 'Pick what is easiest for you to read. You can change it later.'), el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line.' })),
-      pickOne('Text size', 'size', SIZES), pickOne('Letters', 'font', ['Atkinson', 'Lexend'].map(f => [f, f])), slider('Margins', 'margin', percent), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(4) })));
+    kids.push(head('Now the text', 'Pick what is easiest for you to read. You can change it later.'), el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Move a slider and watch this text change.' })),
+      el('div', { className: 'set' }, ...spacing(), pickOne('Letters', 'font', ['Atkinson', 'Lexend'].map(f => [f, f])), pickOne('Text edges', 'edges', EDGES.map(([v, name]) => [name, v]))), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(4) })));
   } else {
     const way = (ic, title, text, onclick, cls = '') => el('button', { className: 'btn way ' + cls, onclick }, icon(ic), el('span', {}, el('b', { textContent: title }), el('span', { textContent: text })));
     kids.push(head('You are ready' + you, 'What would you like to read first?'), el('div', { className: 'ways' }, way('add', 'Add my own PDF', 'Choose an article from this device', () => $('#file').click(), 'primary'),

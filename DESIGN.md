@@ -189,7 +189,7 @@ faults around and removed almost none, because the page model compares a line wi
 - One section at a time, in pages, not scrolling (scrolling smears on e-ink).
 - Spacing comes first, font second: research supports spacing more than special fonts.
 - "One paragraph at a time" hides everything else. A title is never alone on a page: it comes with the text under it.
-- A new installation starts with four short screens: welcome and name, the colours, the text (size, letters, margins), the first article (an own PDF,
+- A new installation starts with four short screens: welcome and name, the colours, the text (the spacing sliders, letters, text edges), the first article (an own PDF,
   the sample, or later). OpenDyslexic is offered only in Text and spacing. Every answer can be left out. The screens never come back, and nobody who
   already has articles sees them. Settings can add or change the name.
 - Colour schemes: yellow (at first), green, pink, blue, or black and white. Chosen while setting up, changed in Settings. A scheme is a light field
