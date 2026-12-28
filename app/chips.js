@@ -16,6 +16,9 @@ export function addressesIn(b) {
   const cuts = b.marks.filter(m => m.t === 'sup' && m.s > 0 && /[\s.,;|]$/.test(b.text.slice(0, m.s)) && /^\s*[\p{L}\d]/u.test(b.text.slice(m.e))).map(m => m.s), at = [0, ...cuts, b.text.length];
   return at.slice(1).map((e, i) => b.text.slice(at[i], e).replace(/[\s,;|]+$/, '').trim()).filter(Boolean).map(t => { const k = t.match(/^(?:\d{1,2}(?!\d)|[*∗†‡§¶#✉])\.?\s*(?=\S)/u)?.[0] || ''; return { key: k.trim(), text: t.slice(k.length) }; });
 }
+// What the sheet about the authors says for one address paragraph: its addresses, then the footnotes that hang on it. The paragraph
+// is not on the page, so its footnotes can be read nowhere else.
+export const detailsIn = (blocks, id) => [...addressesIn(blocks[id]), ...(blocks[id].notes || []).map(n => ({ key: n.key, text: unnumbered(blocks[n.id]) }))];
 // A footnote opened from its own button needs no number: "1Growth mindset" reads as "Growth mindset". The raised number is
 // marked in the text, so "8" and "33% analyzing" are told apart even when they are printed without a space.
 export function unnumbered(b) {
