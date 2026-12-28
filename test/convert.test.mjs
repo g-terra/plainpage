@@ -301,3 +301,11 @@ test('the letters of the parts stay whole at the top of a figure', () => {
   const art = [{ x: 72, x2: 480, y: 112, y2: 300, image: true }], page = { ...sheet([[108, 74, 'A', 14, B], [108, 280, 'B', 14, B], [320, 72, 'Figure 1. Two parts of one drawing.', 8], ...prose({}, 20).map(r => [r[0] + 270, ...r.slice(1)])]), art };
   const f = convert([page]).blocks.find(b => b.type === 'figure'); assert.ok(f.crop.y <= 108 - 14 * 0.72);
 });
+test('a footnote under the first page opens from its place in the text, also beside the addresses', () => {
+  const L = { link: true }, half = long.slice(0, 40);
+  const body = [[260, 72, [half, ['1', 1, L], ' and then more words follow on']], [273, 72, [half, ['2', 1, L], [',', 1], ['1', 1], ' and then more words follow']], [286, 72, [half + '.', ['2', 1], ' And then more words follow']], [299, 72, [half, ['1', 1, L], ' and then more words follow on']], ...Array.from({ length: 20 }, (_, i) => [312 + i * 13, 72, long]), [572, 72, long + '.']];
+  const foot = [[690, 72, [['1', 1], 'Load is the effort that is used in the memory.'], 8.5], [701, 72, [['2', 1], 'Growth is the belief that a skill can be learned.'], 8.5], [730, 72, [['1', 1], 'Department of Physics, Harvard University, Cambridge, USA. email: ann@example.org'], 8]];
+  const c = convert([sheet([[90, 72, 'A title that names what this study found', 20, { bold: true }], [130, 72, ['Ann Lee', ['1', 1], ' & Bob Ray', ['1', 1]], 11], ...body, ...foot]), sheet([[90, 72, 'References', 12, { bold: true }], [110, 72, '1. Author A. A title. 2020.', 9], [123, 72, '2. Author B. A title. 2021.', 9]])]);
+  const b = c.blocks.find(x => x.notes); assert.deepEqual(b?.notes.map(n => [n.key, c.blocks[n.id].text.slice(0, 7)]), [['1', '1Load i'], ['2', '2Growth']]);
+  assert.deepEqual(b.cites.map(x => b.text.slice(x.s, x.e)), ['1', '2', '1']); assert.ok(!c.blocks.some(x => x.made));
+});
