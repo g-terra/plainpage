@@ -201,7 +201,7 @@ faults around and removed almost none, because the page model compares a line wi
 - Text runs even to both edges, or only to the left (Text size and spacing). Lines too narrow for a few words always stay
   even on the left, because stretching them would leave holes. Words are never hyphenated.
 - The saved place stays put when the layout changes, for example when the notebook opens and closes.
-- One Menu button: six large buttons, two choices, then on and off switches. No animation, no grey text, large touch targets.
+- One Menu button: five large buttons, two choices, then on and off switches. No animation, no grey text, large touch targets.
 - Icons stand alone only where they are common (close, arrows, full screen, bin). Everything else keeps its words.
 
 ## Original page
@@ -215,13 +215,13 @@ faults around and removed almost none, because the page model compares a line wi
 - Progress counts text the reader has turned past. Jumping ahead does not count; references and back matter are left out.
 - The footer bar covers the whole article and says how many pages are left to the end. It never shows a time: reading
   speed is personal.
-- My reading opens from the library and the menu. A calendar square fills by size, not grey, because greys are hard to tell
+- My reading opens from the library only. A calendar square fills by size, not grey, because greys are hard to tell
   apart on e-ink. A page counts when it is turned. Pages turned faster than 800 words a minute are skipped; below 15 the page
   counts but its time does not. The clock stops in menus and while the app is out of sight.
 - Reading goals are optional and off at first. Short, medium or long parts end between paragraphs, and the
-  footer then has a second bar for the current part. Both bars follow the page on screen, so going back empties them. A finished part fills a square; reaching the daily goal gives a star.
+  footer then has a second bar for the current part. Both bars follow the page on screen, so going back empties them. Reaching the daily goal gives a star.
 - Goals never interrupt reading. Parts and stars are counted silently, also at the end of an article. The result waits in the
-  library, under Reading goals in the menu and in My reading. An earlier version asked after a part whether to go on; on a real tablet that was distracting.
+  library and in My reading. Reading goals are set in Settings; the menu of an article holds neither goals nor My reading. An earlier version asked after a part whether to go on; on a real tablet that was distracting.
 - Days in a row on which the goal was reached make a streak. Today is open until it ends, stars and the longest streak are
   always kept, and nothing reminds or warns. No animation (e-ink).
 
