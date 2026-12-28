@@ -5,6 +5,8 @@ import { blocksOf } from './regions.js';
 import { areNames, readNames, isBadge, readFront, readFoot, readSide, JOURNAL } from './front.js';
 import { isRefHead, KEYED, markRefs, numberColumns } from './refs.js';
 import { judge } from './page.js';
+import { hyphenStays } from './words.js';
+import { look, namesBack } from './look.js';
 
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 const RUN_IN = /\p{L}{3}[.:?!][\])”"]?\s+[“"(\[]?[\p{L}\d]/u; // "Statistics. We used": the heading stands in the line of the text
@@ -699,7 +701,14 @@ function falseSpaces(pages) {
   });
 }
 
+// Build the article, look back at the printed pages, and build it once more where something is missing.
 export function convert(rawPages, model = null) {
+  const { seen, ...first } = build(rawPages, model); if (!seen) return first;
+  const before = look(seen); if (!before.areas.length) return first;
+  const { seen: again, ...second } = build(rawPages, model, before.areas), after = look(again);
+  return after.missing < before.missing && after.text > before.text * 0.97 - 200 && after.gone < before.gone + 80 ? { ...second, stats: { ...second.stats, looked: before.missing - after.missing } } : first;
+}
+function build(rawPages, model, areas = []) {
   rawPages = falseSpaces(rawPages).map(p => closeLetters(printedOnce(p)));
   if (hasCover(rawPages)) return withCover(rawPages, model);
   const body = bodySize(rawPages), chars = rawPages.reduce((s, p) => s + p.items.reduce((a, i) => a + i.str.length, 0), 0);
@@ -841,6 +850,13 @@ export function convert(rawPages, model = null) {
   const judged = !!model && pages.every(p => p.marks); if (judged) {
     const printed = [...pages.flatMap(p => p.lines), ...marginLines.flat(), ...(top0 ? [...top0.title, ...top0.who.flat(), ...top0.foot.flat()] : [])];
     judge(model, printed, pages, body);
+    // A sentence of the text that is not over goes on in the next line of its column, whatever that line looks like: "respond-", "ents."
+    if (!model.trees) for (const p of pages) for (const c of new Set(p.lines.map(l => l.col))) { const col = p.lines.filter(l => l.col === c && /\S/.test(l.text)).sort((a, b) => a.y - b.y); let step = 0, saved = null;
+      col.forEach((l, i) => { const q = col[i - 1], gap = q ? l.y - q.y : 0; if (!q || gap < 1) return; const last = step; step = gap;
+        if (l.odds[0] > 0.5 || !['caption', 'furniture', 'note', 'other'].includes(l.like) || !(q.odds[0] > 0.5 && q.sure > 0.7) || Math.abs(q.size - l.size) > 0.15 || q.bold !== l.bold || q.italic !== l.italic || Math.abs(l.size - body) > body * 0.08) return;
+        if (l.x > q.x + 2 || l.x < q.x - q.size * 2.5 || !(gap < l.size * 1.4 || last && Math.abs(gap - last) < 1) || /[.!?:;]['”"’)\]]*[\d,–-]*$/.test(q.text) && saved !== q || !(/^\p{Ll}/u.test(l.text) || /^(?:fig|tab)\p{L}*\.?\s?\d+\w?[)\],;]/iu.test(l.text) || saved === q && !LABEL.test(l.text))) return;
+        const n = l.odds.indexOf(Math.max(...l.odds)), o = l.odds[0]; l.odds[0] = l.odds[n]; l.odds[n] = o; l.sure = Math.max(0.9, l.sure); l.like = 'body'; saved = l; });
+    }
     for (const l of printed) { l.out = 1 - l.sure > model.takeOut && l.like !== 'math'; l.keep = l.sure > model.bringBack; }
     // A block of small print is judged as a whole: where some lines are surely a note or part of a caption, the less sure lines with them are too.
     for (const p of pages) { const seen = new Set(); for (const l of [...p.lines].sort((a, b) => a.y - b.y)) {
@@ -882,8 +898,9 @@ export function convert(rawPages, model = null) {
     if (last && last.page === n.page && n.y >= last.y - 2 && n.x < last.x2 && n.x2 > last.x) { last.x = Math.min(last.x, n.x); last.x2 = Math.max(last.x2, n.x2); last.y2 = Math.max(last.y2, n.y2); }
     else b.boxes.push(n);
   };
-  const start = (type, l, extra = {}) => { close(); cur = { type, page: l.page, text: l.text, marks: l.marks.map(m => ({ ...m })), boxes: [box(l)], last: l, first: l, ...extra }; };
+  const start = (type, l, extra = {}) => { close(); cur = { type, page: l.page, text: l.text, marks: l.marks.map(m => ({ ...m })), boxes: [box(l)], last: l, first: l, ls: [l], ...extra }; };
   const append = l => {
+    cur.ls.push(l);
     let t = cur.text, add = l.text, sep = ' ';
     if (cur.last.tail && l.lead) {   // a letter-by-letter address running on from the line above
       const cutBy = l.lead.raw - l.lead.text.length;
@@ -897,7 +914,8 @@ export function convert(rawPages, model = null) {
       const joined = (m[1] + n[0]).toLowerCase(), hyph = (m[1] + '-' + n[0]).toLowerCase();
       const [h, k] = [m[1].split('-').at(-1), n[0]].map(w => w.toLowerCase());
       const two = !vocab.has(joined) && (/^(small|large|rank|self|well)$/.test(h) && k.length > 2 && !/^ish/.test(k) || (ROMAN.test(h) && ROMAN.test(k)) || (h.length > 3 && k.length > 2 && whole.has(h) && whole.has(k) && !/^(under|over|inter|super|trans|counter|through|with|some|every|there|where|fore|after)$/.test(h)));
-      const keep = !/\u00ad$/.test(t) && (two || (/^\p{Lu}/u.test(n[0]) && !(/^\p{Lu}{2,}$/u.test(m[1]) && /^\p{Lu}{2,}$/u.test(n[0]))) || (vocab.has(hyph) && !vocab.has(joined)));
+      const likely = two || /^\p{Lu}/u.test(n[0]) && !(/^\p{Lu}{2,}$/u.test(m[1]) && /^\p{Lu}{2,}$/u.test(n[0]));
+      const keep = !/\u00ad$/.test(t) && hyphenStays(m[1], n[0], { joined: vocab.has(joined), hyphened: vocab.has(hyph), likely });
       if (!keep) t = t.slice(0, -1); sep = '';
     } else if (/[–—/]$/.test(t)) sep = '';
     if (t.length < cur.text.length) cur.marks.forEach(k => { k.e = Math.min(k.e, t.length); });
@@ -1519,7 +1537,16 @@ export function convert(rawPages, model = null) {
         const held = cur; cur = open.fig; cur.last = open.end; append(l); delete cur.last; cur = held; open.end = l; open.on = true; used.add(l);
       }
     }
+    // What the look back found: these lines belong to a picture or to its caption.
+    const mine = areas.filter(a => a.crop.page === p.no).map(a => ({ ...a, ls: p.lines.filter(l => !l.ref && !l.refHead && holds(a.crop, l, 1e4) && !a.cap.some(c => c.page === p.no && c.text === l.text && Math.abs(c.y - l.y) < 0.1)) })), told = areas.filter(a => a.cap.some(c => c.page === p.no)).map(a => ({ a, cap: a.cap.map(c => p.lines.find(l => c.text === l.text && Math.abs(c.y - l.y) < 0.1 && Math.abs(c.x - l.x) < 0.1)).filter(Boolean) })).filter(t => t.cap.length);
+    for (const a of mine) a.ls.forEach(l => used.add(l)); for (const t of told) t.cap.forEach(l => used.add(l));
     const before = new Set(used), { regions, lost } = regionsOf(p, used);
+    if (areas.length) {
+      const cut = c => ({ page: c.page, x: Math.max(0, c.x - 3), x2: Math.min(all[c.page - 1].width, c.x2 + 3), y: Math.max(0, c.y - 2), y2: Math.min(all[c.page - 1].height, c.y2 + 2) });
+      for (let i = regions.length; i--;) if (regions[i].crop?.page === p.no && mine.some(a => shared(a.crop, regions[i].crop) > Math.min(area(a.crop), area(regions[i].crop)) * 0.3)) { const [r] = regions.splice(i, 1); const t = r.cap.filter(l => !told.some(t => t.cap.includes(l))); if (t.length) furniture.push({ page: p.no, text: t.map(l => l.text).join(' ') }); }
+      for (const { a, cap } of told) { const at = L.find(l => cap.includes(l)); if (at) regions.push({ at, cap, kind: a.kind, crop: cut(a.crop), inside: all[a.crop.page - 1].lines.filter(l => holds(a.crop, l, 1e4)).map(l => l.text).join('\n') }); }
+      for (const a of mine) if (!a.cap.length) { const at = L.find(l => a.ls.includes(l)); if (at) regions.push({ at, cap: [], kind: a.kind, crop: cut(a.crop), inside: a.ls.map(l => l.text).join('\n') }); }
+    }
     // Text that a picture or a table took in. When it stands at the edge, the picture ends there.
     if (judged) for (const r of regions) if (r.kind !== 'math' && r.crop?.page === p.no) {
       const table = r.kind === 'table' && (p.parts || []).filter(q => q.kind === 'table' && q.score >= 0.4 && Math.min(q.y2, r.crop.y2) - Math.max(q.y, r.crop.y) > 9 && Math.min(q.x2, r.crop.x2) - Math.max(q.x, r.crop.x) > 9), marked = l => table && table.some(q => l.y - l.size * 0.3 > q.y && l.y - l.size * 0.3 < q.y2 && l.x < q.x2 && l.x2 > q.x), inside = p.ordered.filter(l => used.has(l) && !before.has(l) && !l.cap && !r.cap.includes(l) && holds(r.crop, l)), wordy = l => (l.text.match(/\p{L}{3,}/gu) || []).length > 1, text = inside.filter(l => l.keep && !marked(l) && (wordy(l) || inside.some(n => n.keep && wordy(n) && Math.abs(n.y - l.y) < l.size * 1.8 && n.x < l.x2 && n.x2 > l.x))) /* "(e) (f)" and "MSE" are labels, whatever the model says */, rest = inside.filter(l => !text.includes(l)); if (!text.length || text.includes(r.at) && !rest.length || (table && !table.length && text.length > inside.length * 0.4)) continue;
@@ -1773,7 +1800,7 @@ export function convert(rawPages, model = null) {
       if (own && own !== b.last && blocks.some(o => o !== b && o !== c && o.last === own) || then && then !== c.first && blocks.some(o => o !== b && o !== c && o.first === then)) continue;
       const lower = then === c.first && /^[\p{Ll}(\[]/u.test(c.text) || /^[\p{Ll}(\d]/u.test(c.text) && !/^\(?[\da-z][.)]\s/.test(c.text), col = pages[c.first.page - 1].cols[c.first.col], top = pages[c.first.page - 1].ordered.find(l => l.col === c.first.col && Math.abs(l.size - body) < body * 0.08) === c.first;
       if (!lower && !(top && (!col || c.first.x < col.left + body * 0.5) && (c.first.col !== b.last.col || c.first.page !== b.last.page) && !blocks.slice(i + 1, j).some(o => o.type === 'heading' && o.level < 3 && o.page > 1))) { if (top || j === i + 1) break; continue; }
-      const had = b.boxes.map(x => ({ ...x })); cur = b; append({ ...c.first, text: c.text, marks: c.marks, tail: false, lead: null }); b.boxes = [...had, ...c.boxes]; b.last = c.last; if (c.after) (b.after ||= []).push(...c.after); cur = null;
+      const had = b.boxes.map(x => ({ ...x })); cur = b; append({ ...c.first, text: c.text, marks: c.marks, tail: false, lead: null }); b.ls.pop(); b.ls.push(...c.ls); b.boxes = [...had, ...c.boxes]; b.last = c.last; if (c.after) (b.after ||= []).push(...c.after); cur = null;
       blocks.splice(j, 1); i++; break;
     }
   }
@@ -1839,6 +1866,7 @@ export function convert(rawPages, model = null) {
     const front = flat.filter(b => b.type === 'para' && b.page === 1), word = front.find(b => /^key ?words?\W*$/i.test(b.text.trim())), words = word && notes.find(n => under(word, n)); if (words) { notes.splice(notes.indexOf(words), 1); join(word, words); }
     const listed = notes.find(n => /^key ?words?\b.*[;,].*[^.]$/i.test(n.text)), more = listed && front.find(b => under(listed, b) && !/[.!?:]/.test(b.text) && (/[;,]/.test(b.text) || b.text.length < 60)); if (more) { flat.splice(flat.indexOf(more), 1); join(listed, more); }
   }
+  if (judged && !model.trees) namesBack(flat, notes)?.forEach(b => fronts.add(b));
   const loose = placeNotes(flat, notes, fronts);
   if (loose.length) {
     const at = flat.findIndex(b => b.refs);
@@ -1864,12 +1892,13 @@ export function convert(rawPages, model = null) {
     b.boxes = b.boxes.map(back);
     if (b.crop && pages[b.crop.page - 1].turn) { const { x, x2, y, y2 } = b.crop; b.crop = { ...back(b.crop), turn: pages[b.crop.page - 1].turn, as: { x, x2, y, y2 } }; }
   }
+  const seen = judged && !model.trees ? { blocks: flat.map(({ type, text, crop, ls }) => ({ type, text, crop, ls })), pages, lines: [...pages.flatMap(p => p.lines), ...marginLines.flat()], body } : null; for (const b of flat) delete b.ls;
   flat.forEach((b, i) => { b.id = i; });
   for (const b of flat) if (b.notes) b.notes = b.notes.map(({ note, ...n }) => ({ ...n, id: note.id })).sort((a, z) => a.s - z.s);
 
   const refs = flat.filter(b => b.type === 'ref').map(b => ({ id: b.id, key: b.no ? String(b.no) : (b.text.match(/^\[(\w{1,6})\]/) || b.text.match(KEYED))?.[1] || null, text: b.text }));
   linkCitations(flat, refs);
-  return { title, blocks: flat, sections: makeSections(flat, title), refs, stats: { pages: pages.length, twoColumn: pages.filter(p => p.gutter).length, removed: furniture, pictures: flat.filter(b => b.crop).length } };
+  return { seen, title, blocks: flat, sections: makeSections(flat, title), refs, stats: { pages: pages.length, twoColumn: pages.filter(p => p.gutter).length, removed: furniture, pictures: flat.filter(b => b.crop).length } };
 }
 
 // Move each figure or table to just after the first paragraph that mentions it.
