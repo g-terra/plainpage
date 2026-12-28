@@ -291,3 +291,13 @@ test('the pieces of a fraction become one picture with its number', () => {
   const marked = [{ ...page, parts: [{ kind: 'formula', score: 0.8, x: 145, y: 290, x2: 245, y2: 324 }] }], c = convert(marked), m = c.blocks.filter(b => b.type === 'math');
   assert.equal(m.length, 1); assert.match(m[0].text, /\(1\)/); assert.ok(m[0].crop.y <= 290 && m[0].crop.y2 >= 323); assert.deepEqual(lost(marked, c), {});
 });
+test('a very narrow space of its own stands after "Table" and "Fig.", but not in a name', () => {
+  const it = (str, x, w, o = {}) => ({ str, x, y: 80, w, size: 10, ...o }), row = (a, b, gap) => ({ width: 595, height: 842, items: [it(a, 72, 100), it(b, 172 + gap, 200, { spaced: true }), ...sheet(prose({}, 20).slice(1)).items] });
+  const says = (a, b, gap = 0.8) => convert([row(a, b, gap)]).blocks.map(b => b.text).join('\n');
+  assert.match(says('three challenges (Supplementary Table', '1). First, it was trained'), /Table 1\)/); assert.match(says('in the data (Extended Data Fig.', '4). We saw the same'), /Fig\. 4\)/);
+  assert.match(says('the kinetics of the gene CD', '8 in all of the cells'), /CD8/);
+});
+test('the letters of the parts stay whole at the top of a figure', () => {
+  const art = [{ x: 72, x2: 480, y: 112, y2: 300, image: true }], page = { ...sheet([[108, 74, 'A', 14, B], [108, 280, 'B', 14, B], [320, 72, 'Figure 1. Two parts of one drawing.', 8], ...prose({}, 20).map(r => [r[0] + 270, ...r.slice(1)])]), art };
+  const f = convert([page]).blocks.find(b => b.type === 'figure'); assert.ok(f.crop.y <= 108 - 14 * 0.72);
+});
