@@ -233,8 +233,8 @@ faults around and removed almost none, because the page model compares a line wi
 - The saved place stays put when the layout changes, for example when the notebook opens and closes.
 - The bar in an article has three buttons: Library, Text and Tools. Text opens the four sliders, all on one sheet. Letters, page colour and formatting are one
   step further. Tools is one list with a word on every row. The article is laid out again when the sheet closes, so e-ink flashes once.
-- Above the text stands the place: the printed page of a PDF, the chapter of a book. Below it the share of the text before this page, counted in words, so a
-  change of size does not change it. The number of pages left is in Tools.
+- Above the text stands the place: the printed page of a PDF, the chapter of a book. Below it the number of pages left. A percentage was tried
+  there and taken back: pages say more. The share of the text is in Tools, counted in words.
 - After a jump from Contents, a search or a note, "Back to my place" stands in the footer. It goes away when it is used or after four turned pages.
 - On the last page Next becomes Finish. Only Finish makes an article finished; leaving early keeps it at 99% or less.
 - Icons stand alone only where they are common (close, arrows, full screen, bin). Everything else keeps its words.

@@ -149,6 +149,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:34px;heigh
 #leaf{position:relative;align-self:flex-start;flex:none}#leaf canvas{display:block;mix-blend-mode:multiply}#over{position:absolute;inset:0;overflow:hidden}#over .hl{position:absolute;box-sizing:content-box;padding:0;mix-blend-mode:multiply}#over .key,#over .pick{border-bottom-width:2px}#over .found{mix-blend-mode:normal}#over .pin{position:absolute;margin:0;font-size:14px}
 #reader{position:fixed;inset:0;background:var(--paper);color:var(--ink);display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #reader header{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;padding:0 var(--rim)}#reader header>i{flex:1;height:var(--top)}#reader header .btn{min-height:var(--hit)}#libBtn,#prev{margin-left:-14px}#next{margin-right:-14px;flex-direction:row-reverse}#next.primary{margin-right:0}
+/* An empty line keeps its height, or the first page would be laid out for a taller screen. */
+#where::before{content:"\200b"}
 #where{flex:0 0 100%;margin:0;padding-block:12px 4px;border-top:1.35px solid var(--line);font:400 16px/22px Rubik,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #reader{--rim:32px;--top:84px;--hit:56px;--foot:96px}
 #reader footer{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;align-items:center;gap:12px;margin:0 var(--rim);height:var(--foot);border-top:1.35px solid var(--line);touch-action:none}
@@ -208,5 +210,5 @@ blockquote{margin:0;padding-left:14px;border-left:6px solid}
 
 @media (max-width:767px){#zoom{display:none}.quick{grid-template-columns:repeat(2,minmax(0,1fr))}.parts .btn{flex-direction:column;gap:4px;padding:8px 4px}#reader{--rim:18px;--top:66px;--hit:48px;--foot:82px}#reader header{gap:0 6px}#where{padding-block:10px 0;font-size:14px;line-height:20px}#reader header .btn,#exitFull{padding-inline:12px}#progress{font-size:15px;line-height:20px}#reader footer{gap:4px}.btn.icon{min-width:48px}.turn{min-width:88px;padding-inline:12px}#page{padding-inline:16px}#stage.compare{flex-direction:column}#stage.compare #original{border-right:0;border-bottom:2px solid}}
 @media (max-width:359px),(max-height:600px){#reader{--rim:14px;--foot:64px}#reader header{gap:0}#reader header .btn{padding-inline:9px}#aside{min-height:44px}#aside:not([hidden]){margin:0}#progress:has(#aside:not([hidden])) #count{display:none}}
-@media (max-width:767px){#count .roomy{display:none}#flow :is(h1,h2) .whole{white-space:normal}}
+@media (max-width:767px){#flow :is(h1,h2) .whole{white-space:normal}}
 #sheetbody .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0;margin-top:8px}

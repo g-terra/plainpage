@@ -299,10 +299,11 @@ async function load(id, hit, stay) {
   // Only a PDF has an original page to show. Pictures of the other files come out of the file when they are needed.
   if (rec.kind && compare) setCompare(false, true); dropPictures(); pdf = rec.kind ? null : await openPdf(bytes); parts = ['epub', 'docx'].includes(rec.kind) ? openZip(bytes) : null;
   mainNav(); $('#reader').hidden = false; document.title = rec.title;
-  await document.fonts.ready;
+  await loadFonts(); // before the first page is laid out: letters that arrive later would change the number of pages
   applyChrome();
   if (hit) goTo(hit); else showSection(Math.min(rec.pos.sec, rec.data.sections.length - 1), rec.pos.block, false, rec.pos.at);
 }
+const loadFonts = () => Promise.all([set.font, 'Atkinson'].flatMap(f => ['', 'bold '].map(w => document.fonts.load(`${w}20px ${f}`, 'aąő')))).catch(e => console.warn(e));
 // Open the page that holds a search hit and outline the words.
 let found = null;
 function goTo(h) { found = h; const i = rec.data.sections.findIndex(s => h.block >= s.from && h.block <= s.to); showSection(i, h.block); openHidden(h.block); }
@@ -421,7 +422,7 @@ function render(block, last, at, keep) {
   if (!last && block != null) { const n = flow.querySelector(`[data-b="${block}"]`); const f = found?.block === block && flow.querySelector('.found'), t = f || n; if (t) page = Math.min(pages - 1, Math.max(0, Math.floor((((f ? null : edgeOf(n, at)) ?? t.getBoundingClientRect().left) - flow.getBoundingClientRect().left + flow.scrollLeft + 5) / step))); }
   countPages(W, H); go(keep); drawPictures(drawn);
 }
-// How many pages every section takes at this size, so the Tools sheet can say how many are left. The other sections are laid out
+// How many pages every section takes at this size, so the footer can say how many are left. The other sections are laid out
 // out of sight, a little at a time, and the result is kept until the size or a setting changes.
 let counts = null, countKey = '';
 function countPages(W, H) {
@@ -435,24 +436,22 @@ function countPages(W, H) {
     const t = performance.now(); $('#page').append(box);
     while (jobs.length && performance.now() - t < 40) { const [i, j, list] = jobs.shift(); box.replaceChildren(...list.map(b => blockNode(b, W, H))); out[i][j] = Math.max(1, Math.round((box.scrollWidth + gap) / (W + gap))); }
     box.remove(); if (jobs.length) return setTimeout(some, 10);
-    counts = out;
+    counts = out; sayPages();
   };
   setTimeout(some, 60);
 }
-// The footer says how far this page is in the text, counted in words, so a change of size does not change it. After a jump it
-// offers the way back, and with one paragraph at a time the way to the full page.
+// The footer says how many pages are left; it is empty for the moment it takes to count them. After a jump it offers the way back, and with one paragraph at a time the way to the full page.
 const share = () => rec.done ? 1 : Math.min(0.99, readShare(rec.data, rec.seen)); // only Finish makes it 100
 let atEnd = false, wayBack = null, turned = 0;
 const allWords = () => rec.data.blocks.reduce((n, b) => n + wordsIn(b), 0), through = () => atEnd ? 100 : Math.min(99, Math.round(stamp().at / (allWords() || 1) * 100));
 function sayPages() {
   if (orig) $('#count').textContent = `Page ${leaf} of ${pdf.numPages}`;
   else if (one) { const n = rec.data.sections.map((_, i) => units(i).length), sum = a => a.reduce((x, y) => x + y, 0); $('#count').textContent = `Paragraph ${sum(n.slice(0, sec)) + para + 1} of ${sum(n)}`; }
-  else $('#count').replaceChildren(`${through()}%`, el('span', { className: 'roomy', textContent: ' through the text' }));
+  else $('#count').textContent = pagesLeft();
   const b = $('#aside'); b.hidden = !wayBack && !one; b.textContent = wayBack ? 'Back to my place' : 'Show full page';
 }
-// How many pages are left, for the Tools sheet. Empty while they are still being counted.
 function pagesLeft() {
-  if (orig || !counts) return ''; const sum = a => a.reduce((x, n) => x + n, 0), n = sum(counts.flat()) - 1 - sum(counts.slice(0, sec).flat()) - sum(counts[sec].slice(0, one ? para : 0)) - page;
+  if (!counts) return ''; const sum = a => a.reduce((x, n) => x + n, 0), n = sum(counts.flat()) - 1 - sum(counts.slice(0, sec).flat()) - sum(counts[sec].slice(0, one ? para : 0)) - page;
   return n > 0 ? `${count(n, 'page')} to the end` : 'Last page';
 }
 // The place above the text: the printed page of a PDF, the chapter of a book. The heading is not repeated where it stands on the page.
@@ -822,7 +821,7 @@ const listOf = rows => el('ul', { className: 'list' }, ...rows.map(([t, fn, cur]
 
 function menu() {
   hidePick(); const n = new Set(rec.marks.map(m => m.id)).size, then = fn => () => { sheet.close(); fn(); }, S = rec.data.sections[sec];
-  openSheet('Reading tools', dots([orig ? $('#count').textContent : `${through()}% through the text`, pagesLeft()].filter(Boolean), 'quiet'), rowsOf([
+  openSheet('Reading tools', dots([orig ? $('#count').textContent : `${through()}% through the text`], 'quiet'), rowsOf([
     ...(full ? [['library', 'Library', then(showLibrary)], ['unfull', 'Exit full screen', then(toggleFull)]] : []),
     wayBack && ['undo', 'Back to my place', then(aside)],
     ['contents', 'Contents', contents, '', S.title === 'Start' ? '' : S.title], ['search', 'Find in item', () => searchSheet(sought)], ['marks', 'Marks and notes', notes, '', n ? count(n, 'mark') : ''],
@@ -878,7 +877,7 @@ function slider(name, key, show, done = () => {}) {
 const spacing = done => [slider('Text size', 'size', String, done), slider('Letter and word spacing', 'letters', v => v ? String(v) : 'None', done), slider('Line spacing', 'lines', v => (v / 10).toFixed(1), done), slider('Margins', 'margin', v => v + '%', done)];
 const EDGES = [['both', 'Even on both sides'], ['left', 'Even on the left']];
 // The article is laid out again when the sheet closes, not at every step: a page of e-ink would flash each time.
-let stale = false; sheet.addEventListener('close', () => { if (stale) { stale = false; relayout(); } });
+let stale = false; sheet.addEventListener('close', () => { if (stale) { stale = false; loadFonts().then(relayout); } });
 const later = () => { stale = true; };
 const preview = () => el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Change a setting and watch this text.' }));
 function textSheet() {
@@ -896,7 +895,7 @@ function moreText() {
   upTo(textSheet);
 }
 function choose(title, groups) {
-  const change = async (k, v) => { set[k] = v; applySettings(); later(); const y = sheet.scrollTop; choose(title, groups); sheet.scrollTop = y; await Promise.all(['', 'bold '].map(w => document.fonts.load(`${w}20px ${set.font}`))); };
+  const change = async (k, v) => { set[k] = v; applySettings(); later(); const y = sheet.scrollTop; choose(title, groups); sheet.scrollTop = y; await loadFonts(); };
   openSheet(title, preview(), ...groups.map(([name, key, opts]) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'row' }, ...opts.map(([v, t]) => { const b = el('button', { className: 'btn', textContent: t, onclick: () => change(key, v) }); b.setAttribute('aria-pressed', set[key] === v); if (key === 'font') b.style.fontFamily = v; return b; })))),
     el('button', { className: 'btn primary full', textContent: 'Done', onclick: moreText }));
   upTo(moreText); applySettings();
