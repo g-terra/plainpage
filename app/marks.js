@@ -1,14 +1,16 @@
-// Add a pen highlight. Going over a plain highlight of the same kind extends it instead of stacking a second one.
-export function addMark(marks, ranges, kind, id) {
-  if (ranges.length === 1) {
-    let { block, s, e } = ranges[0]; const mine = marks.filter(m => m.block === block && m.kind === kind);
-    if (mine.some(m => m.s <= s && m.e >= e)) return marks;
-    const size = i => marks.filter(m => m.id === i).length;
-    const eat = mine.filter(m => m.s < e && m.e > s && !m.note && !m.ink && size(m.id) === 1);
-    for (const m of eat) { s = Math.min(s, m.s); e = Math.max(e, m.e); }
-    return [...marks.filter(m => !eat.includes(m)), { block, s, e, id, kind, last: true }];
+// Add a highlight. There is one kind; marks saved by older versions still carry the name of another, which is not looked at.
+// Going over a highlight without a note extends it instead of stacking a second one. One with a note is never swallowed.
+export function addMark(marks, ranges, id) {
+  if (ranges.every(r => marks.some(m => m.block === r.block && m.s <= r.s && m.e >= r.e))) return marks;
+  const group = i => marks.filter(m => m.id === i), eaten = new Set(), out = ranges.map(r => ({ ...r }));
+  for (const i of new Set(marks.map(m => m.id))) {
+    const g = group(i); if (g.some(m => m.note || m.ink)) continue;
+    // One passage joins what it touches. Several that belong together only go when all of them are covered.
+    const r = g.length === 1 && out.find(r => r.block === g[0].block && g[0].s < r.e && g[0].e > r.s);
+    if (r) { r.s = Math.min(r.s, g[0].s); r.e = Math.max(r.e, g[0].e); eaten.add(i); }
+    else if (g.length > 1 && g.every(m => ranges.some(r => r.block === m.block && r.s <= m.s && r.e >= m.e))) eaten.add(i);
   }
-  return [...marks, ...ranges.map((r, i) => ({ ...r, id, kind, last: i === ranges.length - 1 }))];
+  return [...marks.filter(m => !eaten.has(m.id)), ...out.map((r, i) => ({ ...r, id, kind: 'key', last: i === out.length - 1 }))];
 }
 // After an article is rebuilt its paragraphs are renumbered; find each marked passage again by its words.
 export function remap(marks, before, after) {

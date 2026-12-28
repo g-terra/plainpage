@@ -2,24 +2,26 @@ import * as pdfjs from './pdf4/pdf.min.mjs';
 import { extractPage } from './extract.js';
 import { convert } from './convert.js';
 import { layoutPass, MODEL } from './layout.js';
-import { lineModel } from './lines.js';
+import { pageModel } from './page.js';
 import * as store from './store.js';
 import { searchDoc, around } from './search.js';
 import { createNotebook } from './notebook.js';
 import { pressureOf, segment, finish, drawStroke, lift } from './ink.js';
 import { addMark, touching, remap } from './marks.js';
-import { readShare, partsOf, isDone, partShare, dayKey, addDone, lastWeek, streakOf, mayAsk } from './goals.js';
+import { readShare, partsOf, isDone, partShare, dayKey, addDone, lastWeek, streakOf } from './goals.js';
 
 import { pack, unpack, mergeDoc, mergeDays } from './transfer.js';
 import { addPage, sumOf, paceOf, back, calendar, dropDays, dropArticle, mergeLog } from './log.js';
 import { hidden, ownedNotes, unnumbered } from './chips.js';
 import { newer } from './update.js';
 import { icon } from './icons.js';
+import { PICTURE, COLOURS } from './welcome.js';
 import { unitsOf } from './units.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
+import { isLoop, circled } from './lasso.js';
 
 const native = window.PlainpageNative; // present only inside the Android app
-const VERSION = 10; // raise when conversion rules change, so saved articles are rebuilt
+const VERSION = 21; // raise when conversion rules change, so saved articles are rebuilt
 const at = p => new URL(p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = at('./pdf4/pdf.worker.min.mjs');
 const openPdf = bytes => pdfjs.getDocument({ data: bytes.slice(), fontExtraProperties: true, verbosity: 0, standardFontDataUrl: at('./pdf4/standard_fonts/'), cMapUrl: at('./pdf4/cmaps/'), cMapPacked: true }).promise;
@@ -31,22 +33,25 @@ const act = (ic, text, onclick, cls = '') => el('button', { className: 'btn ' + 
 const only = (ic, name, onclick, cls = '') => el('button', { className: 'btn icon ' + cls, onclick, ariaLabel: name, title: name }, icon(ic));
 const toggle = (ic, name, on, fn) => { const b = el('button', { className: 'switch', onclick: () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); fn(v); } }, icon(ic), el('span', { textContent: name }), el('i', { className: 'knob' })); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', !!on); return b; };
 for (const n of document.querySelectorAll('[data-icon]')) { n.prepend(icon(n.dataset.icon)); if (n.ariaLabel && !n.title) n.title = n.ariaLabel; }
-const KINDS = { key: 'Key idea', evidence: 'Evidence', question: 'Question', note: 'Note' };
 const flow = $('#flow'), sheet = $('#sheet'), marker = $('#marker');
 
 let rec = null, pdf = null, sec = 0, page = 0, pages = 1, step = 1, pick = null, compare = false, one = false, para = 0, drawn = 0;
 
 /* ---------- settings ---------- */
 const RANGES = { size: [16, 44, 1], letters: [0, 15, 1], lines: [13, 26, 1], margin: [0, 32, 2] };
-const set = Object.assign({ font: 'Atkinson', size: 22, letters: 4, lines: 17, margin: 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'both', fit: 'page', chips: 'fold', buttons: true, pen: 'key', side: { wide: 'left', tall: 'left' }, goals: false, minutes: 5, daily: 2, name: '', askedName: false }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
+const set = Object.assign({ font: 'Atkinson', size: 22, letters: 4, lines: 17, margin: 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'both', fit: 'page', chips: 'fold', buttons: true, side: { wide: 'left', tall: 'left' }, goals: false, minutes: 5, daily: 2, name: '', askedName: false }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
 if (set.size < 16) set.size = [18, 20, 22, 25, 28, 32, 37][set.size] || 22; // settings saved by the first version
 if (!set.leftNotebook) { set.side = { wide: 'left', tall: 'left' }; set.leftNotebook = true; } // the notebook moved to the left; Move still changes it
+set.colour ||= 'yellow'; // the colour scheme, one of COLOURS
 if (set.cites === 'full' || set.notes === 'full') set.chips = 'full';
+// Few words fit on a narrow line, so even edges would leave holes in it.
+const edgesFor = width => width < 14 * set.size ? 'left' : '';
 function applySettings() {
   const r = document.documentElement;
-  r.dataset.paper = set.paper;
+  r.dataset.paper = set.paper; r.dataset.colour = set.colour;
   // Word gaps grow with letter gaps, otherwise words run together.
   for (const [k, v] of Object.entries({ '--font': set.font, '--size': set.size + 'px', '--ls': set.letters / 100 + 'em', '--ws': set.letters * 0.04 + 'em', '--lead': set.lines / 10, '--margin': set.margin + '%', '--align': set.edges === 'both' ? 'justify' : 'left' })) r.style.setProperty(k, v);
+  const sample = $('#preview p'); if (sample) sample.style.textAlign = edgesFor(sample.clientWidth);
   localStorage.setItem('plainpage-settings', JSON.stringify(set));
 }
 
@@ -57,9 +62,9 @@ async function showLibrary() {
   leavePage(); $('#stats').hidden = true;
   await flush(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   setFull(false, true); closeNotebook(true); $('#reader').hidden = true; $('#library').hidden = false; hidePick(); document.title = 'Plainpage';
-  await askName(); await readShelf(); drawToday(); checkUpdate();
+  await readShelf(); drawToday(); checkUpdate();
 }
-async function readShelf() { shelf = await store.allDocs(); $('#shelfbox').hidden = !shelf.length; $('#intro').hidden = shelf.length > 0; drawShelf(); }
+async function readShelf() { try { shelf = await store.allDocs(); } finally { askName(); } $('#shelfbox').hidden = !shelf.length; $('#intro').hidden = shelf.length > 0; drawShelf(); }
 const snippet = (d, h) => { const [a, m, z] = around(d.data.blocks[h.block].text, h.s, h.e); return el('span', {}, a, el('mark', { textContent: m }), z); };
 const hitButton = (d, h, go) => el('button', { className: 'hit', onclick: go }, el('b', { textContent: h.kind === 'note' ? 'Your note: ' + h.note : sectionName(d, h.block) }), snippet(d, h.kind === 'note' ? { ...h, e: Math.min(h.e, h.s + 120) } : h));
 const sectionName = (d, id) => { const s = d.data.sections.find(s => id >= s.from && id <= s.to); return !s || s.title === 'Start' ? 'First page' : s.title; };
@@ -110,7 +115,7 @@ async function build(bytes, name, seen) {
     out.push(seen ? { ...page, ...seen } : page); p.cleanup();
   }
   if (looking?.failed) console.warn('layout pass:', looking.failed);
-  stage = 'rebuilding the text'; const data = convert(out, await lineModel()); doc.loadingTask.destroy();
+  stage = 'rebuilding the text'; const data = convert(out, await pageModel()); doc.loadingTask.destroy();
   if (out.every(p => p.parts)) data.layout = { model: MODEL, pages: out.map(({ parts, marks }) => ({ parts, marks })) };
   if (data.title === 'Untitled') data.title = name.replace(/\.pdf$/i, '');
   return data;
@@ -204,6 +209,11 @@ function pieces(leaf, text, from) {
   const parts = text.split(/([^\s/]*[\p{L}\p{N}][-–−][\p{L}\p{N}][^\s/]*)/u); if (parts.length < 2) { leaf.textContent = text; return; }
   let at = from; for (const p of parts) { if (p) leaf.append(Object.assign(el('span', { textContent: p, className: p.length < 26 && /\S[-–−]\S/.test(p) && !/\s/.test(p) ? 'whole' : '' }), { _s: at, _e: at + p.length })); at += p.length; }
 }
+// A sign that the PDF draws as a shape, without a letter: a small picture in the line, as large as the words around it.
+function signOf({ crop: { page, x, x2, y, y2 }, size, low }) {
+  const k = 1 / size, cv = el('canvas', { className: 'sign' }), w = x2 - x + 1, h = y2 - y + 1; cv.crop = { page, x: x - 0.5, x2: x2 + 0.5, y: y - 0.5, y2: y2 + 0.5 }; cv.cssW = w * k * set.size;
+  cv.style.width = w * k + 'em'; cv.style.height = h * k + 'em'; cv.style.verticalAlign = -(low + 0.5) * k + 'em'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'a sign of a formula'); return cv;
+}
 function fill(node, b) {
   // A whole paragraph in bold is tiring and stresses nothing, so it is shown in the normal weight.
   const heavy = b.text.length > 200 && b.marks.filter(m => m.t === 'b').reduce((n, m) => n + m.e - m.s, 0) > b.text.length * 0.8;
@@ -219,9 +229,9 @@ function fill(node, b) {
     const s = pts[i], e = pts[i + 1], c = fold.find(c => s >= c.s && e <= c.e);
     if (c) { if (s === c.s && (c.cite ? set.cites : set.notes) === 'fold') node.append(Object.assign(el('button', { className: 'cite', type: 'button', textContent: c.label }), { cite: c.cite, foot: c.foot, _s: c.s, _e: c.e })); }
     else {
-      let n = el('span'); pieces(n, view.slice(s, e), s); n._s = s; n._e = e; const leaf = n;
+      let n = el('span'); const sign = b.marks.find(m => m.t === 'sign' && m.s <= s && m.e >= e); if (sign) n.append(signOf(sign)); else pieces(n, view.slice(s, e), s); n._s = s; n._e = e; const leaf = n;
       for (const m of b.marks) { const tag = m.t === 'i' ? ital : m.t === 'b' && heavy ? null : TAGS[m.t]; if (m.s <= s && m.e >= e && tag && b.type !== 'heading') n = el(tag, {}, n); }
-      for (const m of hl) if (m.s <= s && m.e >= e) { leaf.classList.add('hl', m.kind === 'note' ? 'key' : m.kind); if (m.id) leaf.markId = m.id; }
+      for (const m of hl) if (m.s <= s && m.e >= e) { leaf.classList.add('hl', m.id ? 'key' : m.kind); if (m.id) leaf.markId = m.id; }
       node.append(n);
     }
     for (const m of hl) if (m.id && m.e === e && m.last && (m.note || m.ink)) node.append(Object.assign(el('button', { className: 'pin', type: 'button', textContent: 'my note' }), { pin: m.id }));
@@ -269,7 +279,7 @@ function render(block, last, at, keep) {
   // Beside another pane the space is already narrow, so margins shrink with it.
   const side = (compare || nbOpen) && $('#stage').clientWidth > box.clientWidth * 1.3 ? 0.4 : 1;
   const W = Math.floor(Math.max(180, availW * (1 - 2 * set.margin * side / 100))), gap = 40;
-  Object.assign(flow.style, { width: W + 'px', columnWidth: W + 'px', columnGap: gap + 'px', textAlign: W < 14 * set.size ? 'left' : '' }); // few words fit on a narrow line, so even edges would leave holes in it
+  Object.assign(flow.style, { width: W + 'px', columnWidth: W + 'px', columnGap: gap + 'px', textAlign: edgesFor(W) });
   const list = one ? units()[para] : inSection();
   flow.replaceChildren(...list.map(b => blockNode(b, W, H)));
   step = W + gap; pages = Math.max(1, Math.round((flow.scrollWidth + gap) / step));
@@ -339,7 +349,7 @@ async function turnNow(d) {
   const before = rec.seen, was = stamp(), ms = clock.read(); if (d > 0) markRead();
   await (orig ? moveLeaf(d) : move(d));
   if (!orig || was.leaf !== leaf) { if (d > 0) logPage(was, orig ? 0 : stamp().at, ms); clock.start(); }
-  if (set.goals && rec.seen !== before) { const P = allParts(), fresh = P.filter(p => !isDone(p, before) && isDone(p, rec.seen)); if (fresh.length) partDone(P, fresh); }
+  if (set.goals && rec.seen !== before) { const n = allParts().filter(p => !isDone(p, before) && isDone(p, rec.seen)).length; if (n) countParts(n); }
 }
 function move(d) {
   hidePick(); found = null;
@@ -440,7 +450,7 @@ function atLeaf(keep, went) {
 function drawOver() {
   const over = $('#over'); if (!over) return; const { x, y, y2, k } = view, out = [];
   const put = (r, cls, id) => { if (r.y2 < y || r.y > y2) return; const n = el('i', { className: 'hl ' + cls }); if (id) n.dataset.mark = id; Object.assign(n.style, { left: (r.x - x) * k - 1 + 'px', top: (r.y - y) * k + 'px', width: (r.x2 - r.x) * k + 2 + 'px', height: (r.y2 - r.y) * k + 'px' }); out.push(n); };
-  const all = [...rec.marks.map(m => ({ ...m, cls: m.kind === 'note' ? 'key' : m.kind })), ...(pick?.ranges || []).map(r => ({ ...r, cls: 'pick' })), ...(found ? [{ ...found, cls: 'found' }] : [])];
+  const all = [...rec.marks.map(m => ({ ...m, cls: 'key' })), ...(pick?.ranges || []).map(r => ({ ...r, cls: 'pick' })), ...(found ? [{ ...found, cls: 'found' }] : [])];
   for (const m of all) {
     const p = places.get(m.block); if (!p) continue; const rects = rectsOf(p, m.s, m.e, leaf); rects.forEach(r => put(r, m.cls, m.id));
     const z = m.id && m.last && (m.note || m.ink) && p.slice(m.s, m.e).findLast(Boolean);
@@ -484,7 +494,7 @@ async function paint(cv, { page, turn, as, ...c }, cssW) {
   cv.width = Math.round((crop.x2 - crop.x) * scale); cv.height = Math.round((crop.y2 - crop.y) * scale);
   await p.render({ canvas: cv, canvasContext: cv.getContext('2d'), viewport: vp }).promise;
 }
-async function drawPictures(token) { for (const cv of flow.querySelectorAll('canvas')) { if (token !== drawn) return; try { await paint(cv, cv.crop, cv.cssW); } catch (e) { console.error(e); } } }
+async function drawPictures(token, within = flow) { for (const cv of within.querySelectorAll('canvas')) { if (token !== drawn) return; try { await paint(cv, cv.crop, cv.cssW); } catch (e) { console.error(e); } } }
 
 let origPage = 0, origBusy = Promise.resolve();
 function drawOriginal() {
@@ -508,11 +518,6 @@ function sayPart(block) {
   const P = allParts(), i = P.findIndex(p => p.ids.includes(block)); $('#partbox').style.visibility = i < 0 ? 'hidden' : ''; if (i < 0) return; // references belong to no part
   const at = topOf(block).at; $('#partno').textContent = `Part ${i + 1} of ${P.length}`; fillBar('#partbar', partShare(rec.data, P[i], block, at));
 }
-function pathOf(P) {
-  const n = P.filter(p => isDone(p, rec.seen)).length, box = el('div', { className: 'path' }); box.setAttribute('role', 'img'); box.setAttribute('aria-label', `${n} of ${count(P.length, 'part')} done`);
-  if (P.length <= 60) box.append(...P.map(p => el('i', { className: isDone(p, rec.seen) ? 'on' : '' })));
-  return el('div', {}, box, el('p', { textContent: `${n} of ${count(P.length, 'part')} done in this article.` }));
-}
 function weekRow() {
   const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   return el('ul', { className: 'week' }, ...lastWeek(getDays(), new Date()).map(d => { const li = el('li', { className: d.today ? 'now' : '' }, el('b', { textContent: d.star ? '★' : d.n || '·' }), el('span', { textContent: d.today ? 'Today' : names[d.date.getDay()] })); li.setAttribute('aria-label', `${names[d.date.getDay()]}: ${count(d.n, 'part')}${d.star ? ', goal reached' : ''}`); return li; }));
@@ -523,25 +528,15 @@ function streakRow() {
   return el('p', { className: 'streak' }, icon('flame'), el('span', {}, el('b', { textContent: now ? `${days(now)} in a row` : 'Start a new streak today' }), el('br'), (now && !today ? 'Reach today’s goal to add another day. ' : '') + `Your longest: ${days(best)}.`));
 }
 const todayText = () => { const n = today(); return n >= set.daily ? `Today: ${count(n, 'part')} read. Goal reached ★` : `Today: ${n} of ${count(set.daily, 'part')}.`; };
-let cameBack = true; addEventListener('visibilitychange', () => { if (!document.hidden) cameBack = true; });
-function partDone(P, fresh) {
-  const { days, newStar } = addDone(getDays(), dayKey(new Date()), fresh.length, set.daily); localStorage.setItem('plainpage-days', JSON.stringify(days));
-  const all = P.every(p => isDone(p, rec.seen)), now = Date.now();
-  if (!all) { // the end of an article is told once anyway; after any other part the reader is left in peace
-    if (!mayAsk(+localStorage.getItem('plainpage-asked') || 0, cameBack, now)) return;
-    cameBack = false; localStorage.setItem('plainpage-asked', now);
-  }
-  openSheet(all ? 'You finished this article' : newStar ? '★ Today’s goal reached' : 'Part done', el('p', { textContent: `You finished “${fresh.at(-1).title}”.` }), pathOf(P), el('p', { textContent: todayText() }), ...(newStar ? [streakRow(), weekRow()] : []),
-    el('div', { className: 'row' }, el('button', { className: 'btn primary', textContent: all ? 'Close' : 'Keep reading', onclick: () => sheet.close() }), el('button', { className: 'btn', textContent: all ? 'Library' : 'Stop here', onclick: () => { sheet.close(); showLibrary(); } })));
-}
+// Finished parts are counted silently. Nothing about goals opens by itself while an article is open, and its
+// menu leaves goals out: the reader finds them in the library, in Settings and in My reading.
+const countParts = n => localStorage.setItem('plainpage-days', JSON.stringify(addDone(getDays(), dayKey(new Date()), n, set.daily)));
 function goalSheet() {
-  const reading = !$('#reader').hidden;
-  const change = (k, v) => { set[k] = v; parts = null; applySettings(); if (reading) go(); else drawToday(); goalSheet(); };
+  const change = (k, v) => { set[k] = v; parts = null; applySettings(); drawToday(); goalSheet(); };
   const group = (name, key, opts) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'row' }, ...opts.map(([v, t]) => { const b = el('button', { className: 'btn', textContent: t, onclick: () => change(key, v) }); b.setAttribute('aria-pressed', set[key] === v); return b; })));
   const kids = [el('p', { textContent: 'Split an article into small parts and collect a star when you reach your goal for the day. Days in a row make a streak. Your stars and your longest streak are always kept.' }), el('div', { className: 'switches' }, toggle('star', 'Reading goals', set.goals, v => change('goals', v)))];
   if (set.goals) {
     kids.push(group('Length of a part', 'minutes', [[3, 'Short'], [5, 'Medium'], [10, 'Long']]), group('Goal for a day', 'daily', [1, 2, 3, 5].map(n => [n, count(n, 'part')])), el('p', { textContent: todayText() }), streakRow(), weekRow());
-    if (reading) { const P = allParts(), here = P.findIndex(p => p.ids.includes(rec.pos.block)); kids.push(el('h3', { textContent: 'Parts of this article' }), pathOf(P), listOf(P.map((p, i) => [`${isDone(p, rec.seen) ? '✓ ' : ''}${i + 1}. ${p.title.replace(/^[\dA-Z]{1,2}(\.\d+)*\.?\s+(?=\p{Lu})/u, '')}`, () => { sheet.close(); showSection(rec.data.sections.findIndex(s => p.from >= s.from && p.from <= s.to), p.from); }, i === here]))); }
   }
   openSheet('Reading goals', ...kids);
 }
@@ -595,8 +590,11 @@ function rangesBetween(a, z) {
   if (!z || (z.block === a.block && z.at <= a.at)) z = { block: a.block, at: B[a.block].text.length };
   const out = [];
   for (let i = a.block; i <= z.block; i++) { const s = i === a.block ? a.at : 0, e = i === z.block ? z.at : B[i].text.length; if (e > s && B[i].type !== 'math' && (i === a.block || shown(B[i]))) out.push({ block: i, s, e }); }
-  // Fingers are imprecise: snap both ends to whole words.
-  const word = c => c && /[\p{L}\p{N}'’]/u.test(c);
+  return wholeWords(out);
+}
+// Fingers are imprecise: snap both ends to whole words.
+function wholeWords(out) {
+  const B = rec.data.blocks, word = c => c && /[\p{L}\p{N}'’]/u.test(c);
   for (const q of out) {
     const t = B[q.block].text;
     while (q.s < q.e && /\s/.test(t[q.s])) q.s++; while (q.e > q.s && /\s/.test(t[q.e - 1])) q.e--;
@@ -614,21 +612,24 @@ function sentenceAt(b, off) {
   }
   return { s: from, e: t.length };
 }
-const redraw = ids => { if (orig) return drawOver(); for (const id of new Set(ids)) { const n = flow.querySelector(`[data-b="${id}"]`); if (!n) continue; const t = n.querySelector('figcaption') || n; if (t.tagName === 'FIGURE') continue; t.replaceChildren(); fill(t, rec.data.blocks[id]); } flow.scrollLeft = page * step; };
+const redraw = ids => { if (orig) return drawOver(); for (const id of new Set(ids)) { const n = flow.querySelector(`[data-b="${id}"]`); if (!n) continue; const t = n.querySelector('figcaption') || n; if (t.tagName === 'FIGURE') continue; t.replaceChildren(); fill(t, rec.data.blocks[id]); drawPictures(drawn, t); } flow.scrollLeft = page * step; };
 function setPick(ranges, group) {
   const old = pick?.ranges || []; pick = { ranges, group }; redraw([...old, ...ranges].map(r => r.block));
-  marker.querySelector('[data-act=remove]').hidden = !group; marker.hidden = false; marker.classList.remove('top');
+  const act = n => marker.querySelector(`[data-act=${n}]`), noted = group && rec.marks.some(m => m.id === group && (m.note || m.ink));
+  act('highlight').hidden = !!group; act('remove').hidden = !group; act('note').lastChild.textContent = noted ? 'Open note' : 'Add note'; marker.hidden = false; marker.classList.remove('top');
   const pr = $('#page').getBoundingClientRect(); marker.style.left = pr.left + pr.width / 2 + 'px'; marker.style.maxWidth = pr.width - 16 + 'px'; marker.style.setProperty('--low', innerHeight - pr.bottom + 12 + 'px'); marker.style.setProperty('--high', pr.top + 8 + 'px');
   const box = marker.getBoundingClientRect();
   if ([...$('#page').querySelectorAll('.pick')].some(n => [...n.getClientRects()].some(q => q.bottom > box.top && q.left >= 0 && q.left < innerWidth))) marker.classList.add('top');
 }
 function hidePick() { const old = pick?.ranges || []; pick = null; marker.hidden = true; if (rec && old.length) redraw(old.map(r => r.block)); }
-function applyMark(kind) {
-  if (kind) { set.pen = kind; applySettings(); }  // the pen keeps using the kind chosen last
-  const { ranges, group } = pick, prev = group && rec.marks.find(m => m.id === group && m.last);
-  rec.marks = rec.marks.filter(m => m.id !== group);
-  const id = group || Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  ranges.forEach((r, i) => rec.marks.push({ ...r, id, kind: kind || prev?.kind || 'note', last: i === ranges.length - 1, ...(i === ranges.length - 1 && prev ? { note: prev.note, ink: prev.ink } : {}) }));
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+function highlight(ranges, wait) {
+  const before = rec.marks; rec.marks = addMark(before, ranges, newId());
+  save(wait); redraw([...ranges, ...before.filter(m => !rec.marks.includes(m))].map(r => r.block));
+}
+// A note gets a highlight of its own, also when its words were highlighted before.
+function markForNote() {
+  const { ranges } = pick, id = newId(); rec.marks = [...rec.marks, ...ranges.map((r, i) => ({ ...r, id, kind: 'key', last: i === ranges.length - 1 }))];
   save(); hidePick(); redraw(ranges.map(r => r.block)); return id;
 }
 function pickMark(id) { setPick(rec.marks.filter(m => m.id === id).map(({ block, s, e }) => ({ block, s, e })), id); }
@@ -659,8 +660,8 @@ function takeSelection() {
 flow.addEventListener('scroll', () => { if (Math.abs(flow.scrollLeft - page * step) > 1) flow.scrollLeft = page * step; });
 marker.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !pick) return;
-  if (b.dataset.kind) applyMark(b.dataset.kind);
-  else if (b.dataset.act === 'note') noteSheet(applyMark(), true);
+  if (b.dataset.act === 'highlight') { const r = pick.ranges; hidePick(); highlight(r); }
+  else if (b.dataset.act === 'note') pick.group ? noteSheet(pick.group) : noteSheet(markForNote(), true);
   else if (b.dataset.act === 'remove') { const g = pick.group; hidePick(); removeMark(g); } else hidePick();
 });
 
@@ -680,14 +681,14 @@ function menu() {
   const tile = (ic, t, fn, on) => { const b = act(ic, t, fn); if (on !== undefined) b.setAttribute('aria-pressed', on); return b; };
   // A switch changes the page behind the menu, and the menu stays open.
   const again = fn => () => { fn(); const y = sheet.scrollTop; if ($('#sheetbody h2')?.textContent === 'Menu') { menu(); sheet.scrollTop = y; } };
-  const choice = (name, opts, now, fn) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'parts' }, ...opts.map(([v, ic, t]) => { const b = tile(ic, t, again(() => fn(v)), now === v); if (KINDS[v]) b.classList.add('ink', v); return b; })));
+  const choice = (name, opts, now, fn) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'parts' }, ...opts.map(([v, ic, t]) => { const b = tile(ic, t, again(() => fn(v)), now === v); return b; })));
   const chip = k => v => { set[k] = v ? set.chips : 'hide'; applySettings(); showSection(sec, rec.pos.block, false, rec.pos.at); };
   openSheet('Menu',
     el('div', { className: 'quick' }, tile('contents', 'Contents', contents), tile('search', 'Search', () => searchSheet('')), tile('marks', `Marks and notes (${n})`, notes),
-      tile('notebook', 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook()), nbOpen), orig ? tile('text', 'Page size', fitSheet) : tile('text', 'Text and spacing', textSheet), tile('star', 'Reading goals', goalSheet), tile('chart', 'My reading', then(showStats)),
+      tile('notebook', 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook()), nbOpen), orig ? tile('text', 'Page size', fitSheet) : tile('text', 'Text and spacing', textSheet),
       ...(full ? [tile('unfull', 'Exit full screen', then(toggleFull)), tile('library', 'Library', then(showLibrary))] : [])),
     choice('Show the article as', [['text', 'text', 'Text'], ['pdf', 'page', 'Original PDF'], ['both', 'both', 'Both']], orig ? 'pdf' : compare ? 'both' : 'text', setView),
-    choice('The pen highlights', ['key', 'evidence', 'question'].map(k => [k, 'pen', KINDS[k]]), set.pen, k => { set.pen = k; applySettings(); }),
+    el('p', { textContent: 'To highlight, draw the pen along the words, or draw a loop around them.' }),
     el('div', { className: 'switches' },
       ...(orig ? [] : [toggle('paragraph', 'One paragraph at a time', one, v => { one = v; showSection(sec, rec.pos.block, false, rec.pos.at); }), toggle('refs', 'References in the text', set.cites !== 'hide', chip('cites')), toggle('note', 'Footnotes in the text', set.notes !== 'hide', chip('notes'))]),
       ...(full ? [] : [toggle('bar', 'Progress and page buttons', set.buttons, then(toggleButtons))])),
@@ -713,20 +714,24 @@ function report() {
   const d = el('details', {}, el('summary', { textContent: 'Show the text that was left out' }), ...heads.slice(0, 300).map(r => el('p', { className: 'small', textContent: `Page ${r.page}: ${r.text}` })));
   openSheet('What was changed in this PDF', ...lines.map(t => el('p', { textContent: t })), ...(heads.length ? [d] : []));
 }
+// Sliders show their effect in the preview at once. `done` runs when the finger lifts: in an article, the page is laid out again.
+function slider(name, key, show, done = () => {}) {
+  const [min, max, st] = RANGES[key], val = el('output', { textContent: show(set[key]) }), inp = el('input', { type: 'range', min, max, step: st, value: set[key] }); inp.setAttribute('aria-label', name);
+  const live = v => { set[key] = Math.min(max, Math.max(min, v)); inp.value = set[key]; val.textContent = show(set[key]); inp.setAttribute('aria-valuetext', show(set[key])); applySettings(); };
+  const step = d => el('button', { className: 'btn', type: 'button', textContent: d < 0 ? '−' : '+', ariaLabel: (d < 0 ? 'Less: ' : 'More: ') + name, onclick: () => { live(set[key] + d * st); done(); } });
+  inp.oninput = () => live(+inp.value); inp.onchange = done;
+  return el('div', { className: 'slide' }, el('div', { className: 'slidename' }, el('b', { textContent: name }), val), el('div', { className: 'track' }, step(-1), inp, step(1)));
+}
+// The spacing settings, the same while setting up and in an article.
+const spacing = done => [slider('Text size', 'size', String, done), slider('Letter and word spacing', 'letters', v => v ? String(v) : 'None', done), slider('Line spacing', 'lines', v => (v / 10).toFixed(1), done), slider('Margins', 'margin', v => v + '%', done)];
+const EDGES = [['both', 'Even on both sides'], ['left', 'Even on the left']];
 function textSheet() {
   const group = (name, key, opts) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'row' }, ...opts.map(([v, t]) => { const b = el('button', { className: 'btn', textContent: t, onclick: () => change(key, v) }); b.setAttribute('aria-pressed', set[key] === v); if (key === 'font') b.style.fontFamily = v; return b; })));
   const change = async (k, v) => { set[k] = v; if (k === 'chips') for (const c of ['cites', 'notes']) if (set[c] !== 'hide') set[c] = v; applySettings(); await document.fonts.load(`20px ${set.font}`); await document.fonts.load(`bold 20px ${set.font}`); relayout(); const y = sheet.scrollTop; textSheet(); sheet.scrollTop = y; };
-  // Sliders show their effect in the preview at once; the page is laid out again when the finger lifts.
-  const slider = (name, key, show) => {
-    const [min, max, st] = RANGES[key], val = el('output', { textContent: show(set[key]) }), inp = el('input', { type: 'range', min, max, step: st, value: set[key] }); inp.setAttribute('aria-label', name);
-    const live = v => { set[key] = Math.min(max, Math.max(min, v)); inp.value = set[key]; val.textContent = show(set[key]); inp.setAttribute('aria-valuetext', show(set[key])); applySettings(); };
-    const step = d => el('button', { className: 'btn', textContent: d < 0 ? '−' : '+', ariaLabel: (d < 0 ? 'Less: ' : 'More: ') + name, onclick: () => { live(set[key] + d * st); relayout(); } });
-    inp.oninput = () => live(+inp.value); inp.onchange = relayout;
-    return el('div', { className: 'slide' }, el('div', { className: 'slidename' }, el('b', { textContent: name }), val), el('div', { className: 'track' }, step(-1), inp, step(1)));
-  };
   openSheet('Text size and spacing', el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Move a slider and watch this text change.' })),
-    slider('Text size', 'size', v => String(v)), slider('Letter and word spacing', 'letters', v => v ? String(v) : 'None'), slider('Line spacing', 'lines', v => (v / 10).toFixed(1)), slider('Margins', 'margin', v => v + '%'),
-    group('Text edges', 'edges', [['both', 'Even on both sides'], ['left', 'Even on the left']]), group('Letters', 'font', [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['OpenDyslexic', 'OpenDyslexic']]), group('Page colour', 'paper', [['white', 'White'], ['cream', 'Cream'], ['blue', 'Pale blue']]), group('Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]), group('References and footnotes', 'chips', [['fold', 'Small buttons'], ['full', 'Printed in full']]));
+    ...spacing(relayout),
+    group('Text edges', 'edges', EDGES), group('Letters', 'font', [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['OpenDyslexic', 'OpenDyslexic']]), group('Page colour', 'paper', [['white', 'White'], ['cream', 'Cream'], ['blue', 'Pale blue']]), group('Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]), group('References and footnotes', 'chips', [['fold', 'Small buttons'], ['full', 'Printed in full']]));
+  applySettings();
 }
 function noteSheet(id, fresh) {
   hidePick();
@@ -751,7 +756,7 @@ function drawInk(cv, ink) {
   for (const s of ink) drawStroke(g, s, 2.8 / w);
 }
 function markList() {
-  return [...new Set(rec.marks.map(m => m.id))].map(id => { const all = rec.marks.filter(m => m.id === id).sort((a, b) => a.block - b.block || a.s - b.s), last = all.find(m => m.last); return { id, kind: last.kind, note: last.note, ink: last.ink, block: all[0].block, s: all[0].s, text: quote(id), sec: rec.data.sections.findIndex(s => all[0].block >= s.from && all[0].block <= s.to), page: rec.data.blocks[all[0].block].page }; }).sort((a, b) => a.block - b.block || a.s - b.s);
+  return [...new Set(rec.marks.map(m => m.id))].map(id => { const all = rec.marks.filter(m => m.id === id).sort((a, b) => a.block - b.block || a.s - b.s), last = all.find(m => m.last); return { id, note: last.note, ink: last.ink, block: all[0].block, s: all[0].s, text: quote(id), sec: rec.data.sections.findIndex(s => all[0].block >= s.from && all[0].block <= s.to), page: rec.data.blocks[all[0].block].page }; }).sort((a, b) => a.block - b.block || a.s - b.s);
 }
 function notes() {
   const all = markList(), books = (rec.notebook || []).map((b, i) => [b, i]).filter(([b]) => b.ink.length);
@@ -759,7 +764,7 @@ function notes() {
   if (!all.length && books.length) return openSheet('Marks and notes', ...bookList);
   if (!all.length) return openSheet('Marks and notes', el('p', { textContent: 'Nothing marked yet. Tap a sentence in the article to mark it or add a note.' }));
   const ul = el('ul', { className: 'list' }, ...all.map(m => {
-    const b = el('button', { onclick: () => { sheet.close(); showSection(m.sec, m.block, false, m.s); openHidden(m.block); } }, el('span', { className: `hl ${m.kind === 'note' ? 'key' : m.kind}`, textContent: KINDS[m.kind] }), el('div', { textContent: m.text }));
+    const b = el('button', { onclick: () => { sheet.close(); showSection(m.sec, m.block, false, m.s); openHidden(m.block); } }, el('b', { textContent: `Page ${m.page}` }), el('div', { textContent: m.text }));
     if (m.note) b.append(el('div', {}, el('b', { textContent: 'Note: ' }), m.note));
     if (m.ink) { const cv = el('canvas', { className: 'inkimg' }); b.append(cv); requestAnimationFrame(() => { cv.style.height = cv.clientWidth * 220 / 560 + 'px'; drawInk(cv, m.ink); }); }
     return el('li', {}, b);
@@ -768,7 +773,7 @@ function notes() {
 }
 function exportNotes() {
   let out = `# ${rec.title}\n`, s = -1;
-  for (const m of markList()) { if (m.sec !== s) { s = m.sec; out += `\n## ${rec.data.sections[s].title}\n`; } out += `\n**${KINDS[m.kind]}** (page ${m.page})\n> ${m.text.replace(/\n/g, '\n> ')}\n`; if (m.note) out += `\nNote: ${m.note}\n`; if (m.ink) out += '\n(Handwritten note: open the article to see it)\n'; }
+  for (const m of markList()) { if (m.sec !== s) { s = m.sec; out += `\n## ${rec.data.sections[s].title}\n`; } out += `\nPage ${m.page}\n\n> ${m.text.replace(/\n/g, '\n> ')}\n`; if (m.note) out += `\nNote: ${m.note}\n`; if (m.ink) out += '\n(Handwritten note: open the article to see it)\n'; }
   saveFile(new Blob([out], { type: 'text/markdown' }), rec.title.replace(/[^\p{L}\p{N} -]/gu, '').slice(0, 60).trim() + ' notes.md');
 }
 async function saveFile(blob, name) {
@@ -780,9 +785,48 @@ async function saveFile(blob, name) {
 }
 
 /* ---------- my reading: name, calendar, speed, deleting progress ---------- */
-function askName() { $('#hello').hidden = !!set.name || set.askedName; }
-const saveName = v => { set.name = v.trim().slice(0, 40); set.askedName = true; applySettings(); askName(); if (!$('#stats').hidden) drawStats(); else drawShelf(); };
-$('#hello').onsubmit = e => { e.preventDefault(); saveName($('#helloName').value); }; $('#helloNo').onclick = () => saveName('');
+// Setting up a new installation: welcome and name, the colours, the text, the first article. Until it is done, the library shows nothing else.
+// Who already has articles is past that, and never sees it later.
+let setupStep = 0;
+// Each choice shows its own colours, and the whole app changes at once. Black and white also makes the page of an article white.
+function colourPick() {
+  const all = COLOURS.map(([v, name]) => { const b = el('button', { className: 'tone', type: 'button', onclick: () => { set.colour = v; if (v === 'plain') set.paper = 'white'; applySettings(); show(); } }, el('i'), el('span', { textContent: name })); b.dataset.colour = v; return b; });
+  const show = () => { for (const b of all) b.setAttribute('aria-pressed', set.colour === b.dataset.colour); }, box = el('div', { className: 'tones' }, ...all); show(); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Colours'); return box;
+}
+function askName() {
+  if (shelf.length && !set.askedName) { set.askedName = true; applySettings(); }
+  const ask = !set.askedName; $('#library').classList.toggle('first', ask); $('#hello').hidden = !ask;
+  if (!ask) { setupStep = 0; $('#hello').replaceChildren(); } else if (!setupStep) welcome(1);
+}
+function welcome(n) {
+  const moved = setupStep && setupStep !== n; setupStep = n; const you = set.name ? ', ' + set.name : '', done = () => { set.askedName = true; applySettings(); askName(); };
+  const dots = el('div', { className: 'dots' }, ...[1, 2, 3, 4].map(i => el('i', { className: i <= n ? 'on' : '' }))); dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', `Step ${n} of 4`);
+  const head = (title, text) => el('div', { className: 'head' }, el('h1', { textContent: title, tabIndex: -1 }), el('p', { textContent: text })), back = () => el('button', { className: 'btn', type: 'button', textContent: 'Back', onclick: () => welcome(n - 1) });
+  const next = (props = {}) => el('button', { className: 'btn primary', textContent: 'Continue', ...props }), kids = [el('div', { className: 'brand' }, el('b', { textContent: 'Plainpage' }), dots)];
+  if (n === 1) {
+    const box = el('input', { id: 'helloName', type: 'text', value: set.name, maxLength: 40, autocomplete: 'off' }), pic = el('template', { innerHTML: PICTURE }).content.firstChild;
+    kids.push(el('form', { onsubmit: e => { e.preventDefault(); set.name = box.value.trim(); applySettings(); welcome(2); } }, pic, head('Welcome to Plainpage', 'Crowded articles become calm pages. The author’s words stay the same.'),
+      el('div', {}, el('label', { htmlFor: 'helloName', textContent: 'What is your name?' }), box, el('p', { className: 'small', textContent: 'You can leave this empty. It stays on this device.' })), el('div', { className: 'foot' }, next())));
+  } else if (n === 2) {
+    kids.push(head('Nice to meet you' + you, 'Pick the colours of the app. You can change them later in Settings.'), colourPick(),
+      el('p', { textContent: 'Your articles stay calm in every colour: black text on a plain page.' }), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(3) })));
+  } else if (n === 3) {
+    const pickOne = (title, key, opts) => {
+      const all = opts.map(([name, v]) => { const b = el('button', { className: 'btn', textContent: name, onclick: () => { set[key] = v; applySettings(); show(); } }); if (key === 'font') b.style.fontFamily = v; return [b, v]; });
+      const show = () => { for (const [b, v] of all) b.setAttribute('aria-pressed', set[key] === v); }, box = el('div', { className: 'pair' }, ...all.map(x => x[0])); show(); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title);
+      return el('div', {}, el('b', { textContent: title }), box);
+    };
+    kids.push(head('Now the text', 'Pick what is easiest for you to read. You can change it later.'), el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Move a slider and watch this text change.' })),
+      el('div', { className: 'set' }, ...spacing(), pickOne('Letters', 'font', ['Atkinson', 'Lexend'].map(f => [f, f])), pickOne('Text edges', 'edges', EDGES.map(([v, name]) => [name, v]))), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(4) })));
+  } else {
+    const way = (ic, title, text, onclick, cls = '') => el('button', { className: 'btn way ' + cls, onclick }, icon(ic), el('span', {}, el('b', { textContent: title }), el('span', { textContent: text })));
+    kids.push(head('You are ready' + you, 'What would you like to read first?'), el('div', { className: 'ways' }, way('add', 'Add my own PDF', 'Choose an article from this device', () => $('#file').click(), 'primary'),
+      way('page', 'Try a short sample', 'Two pages, to see how it works', () => addAll([{ name: 'sample.pdf', read: () => bytesOf(at('./sample.pdf')) }])), way('library', 'I will do it later', 'Go to my library', done)),
+      el('div', { className: 'foot' }, back(), el('p', { className: 'small', textContent: 'Your files stay on this device.' })));
+  }
+  $('#hello').dataset.step = n; $('#hello').replaceChildren(...kids); if (n === 3) applySettings(); if (moved) { say(''); $('#library').scrollIntoView(); $('#hello h1').focus(); }
+}
+const saveName = v => { set.name = v.trim().slice(0, 40); set.askedName = true; applySettings(); if (!$('#stats').hidden) drawStats(); else drawShelf(); };
 function nameSheet() {
   const box = el('input', { type: 'text', value: set.name, maxLength: 40, autocomplete: 'off', ariaLabel: 'Your name' });
   const form = el('form', { onsubmit: e => { e.preventDefault(); saveName(box.value); sheet.close(); } }, el('p', { textContent: 'Your name is only shown on this device. It is not sent anywhere.' }), el('p', {}, box), el('div', { className: 'row' }, el('button', { className: 'btn primary', textContent: 'Save' })));
@@ -844,7 +888,7 @@ function deletePart() {
 
 /* ---------- settings ---------- */
 function settingsSheet() {
-  openSheet('Settings', el('div', { className: 'quick' }, act('star', 'Reading goals', goalSheet), act('user', set.name ? 'Change your name' : 'Add your name', nameSheet), act('backup', 'Move or back up your library', moveSheet)), el('div', { id: 'updates' }), el('p', { className: 'small', textContent: 'Your files stay on this device. Nothing is uploaded.' })); drawUpdate();
+  openSheet('Settings', el('div', { className: 'quick' }, act('star', 'Reading goals', goalSheet), act('user', set.name ? 'Change your name' : 'Add your name', nameSheet), act('backup', 'Move or back up your library', moveSheet)), el('fieldset', {}, el('legend', { textContent: 'Colours' }), colourPick()), el('div', { id: 'updates' }), el('p', { className: 'small', textContent: 'Your files stay on this device. Nothing is uploaded.' })); drawUpdate();
 }
 
 /* ---------- moving the library between devices ---------- */
@@ -926,11 +970,34 @@ area.addEventListener('touchend', e => { if (!tx) return; const dx = e.changedTo
 }
 pg.addEventListener('click', e => { if (e.target === pg) hidePick(); });
 
-/* ---------- pen on the text: drag to highlight, tap as with a finger ---------- */
+/* ---------- pen on the text: drag or draw a loop to highlight, tap as with a finger ---------- */
 let stroke = null, lastPen = 0;
 const caretAt = (x, y) => { if (orig) return wordAt(x, y, true); const f = flow.getBoundingClientRect(); x = Math.min(f.right - 2, Math.max(f.left + 1, x)); y = Math.min(f.bottom - 2, Math.max(f.top + 1, y)); const p = document.caretPositionFromPoint?.(x, y), q = p ? null : document.caretRangeFromPoint?.(x, y); const n = p?.offsetNode || q?.startContainer; return n && flow.contains(n) ? offsetOf(n, p ? p.offset : q.startOffset) : null; };
+const lineHigh = () => orig ? 13 * view.k : set.size * set.lines / 10;
+// Every word on the screen, with its place in the text and on the screen, in reading order.
+function wordsShown() {
+  const out = [];
+  if (orig) {
+    const q = $('#over').getBoundingClientRect(), { x, y, k } = view;
+    for (const b of blocksOn(leaf)) if (b.type !== 'math') for (const m of b.text.matchAll(/\S+/g)) { // a word split over two lines has two places
+      const s = m.index, e = s + m[0].length; for (const r of rectsOf(places.get(b.id) || [], s, e, leaf)) out.push({ block: b.id, s, e, x: q.left + (r.x - x) * k, x2: q.left + (r.x2 - x) * k, y: q.top + (r.y - y) * k, y2: q.top + (r.y2 - y) * k });
+    }
+    return out;
+  }
+  const r = document.createRange();
+  for (const n of visible()) {
+    const walk = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+    for (let t; t = walk.nextNode();) {
+      const at = t.parentElement._s; if (at === undefined || t.parentElement.tagName === 'BUTTON') continue;
+      for (const m of t.data.matchAll(/\S+/g)) { r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length); for (const q of r.getClientRects()) out.push({ block: +n.dataset.b, s: at + m.index, e: at + m.index + m[0].length, x: q.left, x2: q.right, y: q.top, y2: q.bottom }); }
+    }
+  }
+  return out;
+}
 function strokeRanges(pts) {
-  const ys = pts.map(p => p[1]), line = orig ? 13 * view.k : set.size * set.lines / 10, xs = pts.map(p => p[0]); let a, z;
+  const ys = pts.map(p => p[1]), line = lineHigh(), xs = pts.map(p => p[0]); let a, z;
+  // A loop takes what is inside it. A very flat one that holds no word is read as a stroke along the line.
+  if (isLoop(pts, line)) { const r = wholeWords(circled(wordsShown(), pts)); if (r.length || Math.max(...ys) - Math.min(...ys) >= line * 0.9) return r; }
   // A stroke along one line is read at its middle height, so a slanted hand does not catch the next line.
   if (Math.max(...ys) - Math.min(...ys) < line * 0.9) { const y = [...ys].sort((p, q) => p - q)[ys.length >> 1]; a = caretAt(Math.min(...xs), y); z = caretAt(Math.max(...xs), y); }
   else { a = caretAt(...pts[0]); z = caretAt(...pts.at(-1)); }
@@ -943,13 +1010,17 @@ pg.addEventListener('pointerdown', e => {
   const r = pg.getBoundingClientRect(), d = devicePixelRatio, cv = el('canvas', { id: 'trail' }); cv.width = r.width * d; cv.height = r.height * d;
   Object.assign(cv.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
   const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, -r.left * d, -r.top * d); g.lineCap = g.lineJoin = 'round'; g.lineWidth = orig ? 11 * view.k : set.size * 0.9;
-  const rub = (e.buttons & 32) > 0; g.strokeStyle = rub ? '#999' : getComputedStyle(document.documentElement).getPropertyValue('--' + set.pen);
-  stroke = { id: e.pointerId, pts: [[e.clientX, e.clientY]], cv, g, rub, target: e.target }; try { pg.setPointerCapture(e.pointerId); } catch {}
+  const rub = (e.buttons & 32) > 0; g.strokeStyle = rub ? '#999' : getComputedStyle(document.documentElement).getPropertyValue('--key');
+  stroke = { id: e.pointerId, pts: [[e.clientX, e.clientY]], cv, g, rub, loop: false, target: e.target }; try { pg.setPointerCapture(e.pointerId); } catch {}
 });
 pg.addEventListener('pointermove', e => {
   if (!stroke || e.pointerId !== stroke.id) return; const { g, pts, cv } = stroke, [x, y] = pts.at(-1);
   if (!cv.isConnected) { if (Math.hypot(e.clientX - pts[0][0], e.clientY - pts[0][1]) < 10) return; document.body.append(cv); }
   g.beginPath(); g.moveTo(x, y); g.lineTo(e.clientX, e.clientY); g.stroke(); pts.push([e.clientX, e.clientY]);
+  // Once the stroke closes into a loop it is drawn as a thin line, so the reader sees that the words inside will be taken.
+  const loop = isLoop(pts, lineHigh()); if (loop === stroke.loop) return; stroke.loop = loop;
+  if (loop) { g.save(); g.lineWidth = 3; g.strokeStyle = '#000'; } else g.restore();
+  g.clearRect(0, 0, innerWidth, innerHeight); g.beginPath(); pts.forEach(p => g.lineTo(...p)); g.stroke();
 });
 const endStroke = e => {
   if (!stroke || e.pointerId !== stroke.id) return; const { pts, cv, rub, target } = stroke; if (e.type === 'pointerup') pts.push([e.clientX, e.clientY]);
@@ -958,8 +1029,7 @@ const endStroke = e => {
   if (!dragged) { if (penTouch) target.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: pts[0][0], clientY: pts[0][1] })); return; }
   penDragged = Date.now(); const ranges = strokeRanges(pts); if (!ranges.length) return;
   if (rub) return touching(rec.marks, ranges).forEach(removeMark);
-  const before = rec.marks; rec.marks = addMark(rec.marks, ranges, set.pen, Date.now().toString(36) + Math.random().toString(36).slice(2, 5));
-  save(1500); redraw([...ranges, ...before.filter(m => !rec.marks.includes(m))].map(r => r.block));
+  highlight(ranges, 1500);
 };
 pg.addEventListener('pointerup', endStroke); pg.addEventListener('pointercancel', endStroke);
 // The browser would otherwise start its own text selection or scrolling under the pen.
@@ -1001,7 +1071,7 @@ const bytesOf = async url => { const r = await fetch(url); if (!r.ok) throw new 
 window.plainpageFolder = list => { if (list.length) addAll(list.map(([url, name]) => ({ name, read: () => bytesOf(url) }))); else say('There are no PDF files in this folder.'); };
 // The tablet's Back gesture closes the nearest thing first. False means there is nothing left to close.
 window.plainpageBack = () => {
-  if (sheet.open) sheet.close(); else if (pick) hidePick(); else if (full) toggleFull(); else if (!$('#reader').hidden || !$('#stats').hidden) showLibrary(); else return false;
+  if (sheet.open) sheet.close(); else if (pick) hidePick(); else if (full) toggleFull(); else if (!$('#reader').hidden || !$('#stats').hidden) showLibrary(); else if (setupStep > 1) welcome(setupStep - 1); else return false;
   return true;
 };
 native?.ready();

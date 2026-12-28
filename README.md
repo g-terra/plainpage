@@ -5,9 +5,9 @@ academic articles, into well-spaced pages, without changing the author's words.
 
 - **Conversion on the device.** Columns, split words, footnotes, citations and figures are put back in reading order.
   Files are never uploaded.
-- **Reading your way.** Text size, spacing, margins, typeface and page colour. One paragraph at a time if you like.
+- **Reading your way.** Text size, spacing, margins, typeface and page colour. Four colour schemes for the app, or black and white. One paragraph at a time if you like.
   References and footnotes are small buttons in the text, or hidden.
-- **Pen first.** Drag the pen over text to highlight it. Write in a notebook beside the article, with pen pressure.
+- **Pen first.** Drag the pen over text to highlight it, or draw a loop around it. Write in a notebook beside the article, with pen pressure.
 - **The original page too.** Read the PDF as it was printed, with the same highlights, notes, pen, search and notebook.
 - **Library.** Add one PDF, several, or a whole folder. Search titles, text and notes. See your progress, and reset it.
 - **My reading.** A calendar of the days you read, your time for each word, and ways to delete part or all of it. It stays on the device.
