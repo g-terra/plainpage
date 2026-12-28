@@ -31,7 +31,7 @@ if (job === 'main') {
   sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#hello h1').textContent"), 'Nice to meet you, Ana'); await tap('Continue');
   // The file picker of Android opens from here too
   await press('Add my own PDF'); await wait(3000); assert.match(sh('adb shell dumpsys activity activities | grep -iE "ResumedActivity" || true'), /documentsui/i); sh('adb shell input keyevent BACK'); await wait(1200);
-  await tap('Go to my empty library'); assert.equal(await run("return document.querySelector('#hello').hidden"), true); await wait(300); shot('1-library');
+  await tap('I will do it later'); assert.equal(await run("return document.querySelector('#hello').hidden"), true); await wait(300); shot('1-library');
   assert.match(await run("try { await fetch('https://example.com/'); return 'reached' } catch (e) { return 'blocked' }"), /blocked/);
   // The update check: a real answer from GitHub, and only Android may ask
   await tap('Settings'); if (await run("return [...document.querySelectorAll('#updates button')].some(b=>b.textContent.startsWith('Check'))")) await tap('Check for updates'); await until("/available|newest|Could not/.test(document.querySelector('#appver').textContent)", 'update check answers'); await wait(300);

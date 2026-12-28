@@ -15,7 +15,7 @@ import { addPage, sumOf, paceOf, back, calendar, dropDays, dropArticle, mergeLog
 import { hidden, ownedNotes, unnumbered } from './chips.js';
 import { newer } from './update.js';
 import { icon } from './icons.js';
-import { PICTURE, SIZES } from './welcome.js';
+import { PICTURE, SIZES, MARGINS } from './welcome.js';
 import { unitsOf } from './units.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
 
@@ -805,17 +805,17 @@ function welcome(n) {
       el('div', {}, el('label', { htmlFor: 'helloName', textContent: 'What is your name?' }), box, el('p', { className: 'small', textContent: 'You can leave this empty. It stays on this device.' })), el('div', { className: 'foot' }, next())));
   } else if (n === 2) {
     const pickOne = (title, key, opts) => {
-      const all = opts.map(([name, v]) => { const b = el('button', { className: 'btn', textContent: key === 'size' ? 'Aa' : name, onclick: () => { set[key] = v; applySettings(); show(); } }); if (key === 'size') { b.ariaLabel = name; b.style.fontSize = v + 'px'; } else b.style.fontFamily = v; return [b, v]; });
+      const all = opts.map(([name, v]) => { const b = el('button', { className: 'btn', textContent: key === 'size' ? 'Aa' : name, onclick: () => { set[key] = v; applySettings(); show(); } }); if (key === 'size') { b.ariaLabel = name; b.style.fontSize = v + 'px'; } else if (key === 'font') b.style.fontFamily = v; return [b, v]; });
       const show = () => { for (const [b, v] of all) b.setAttribute('aria-pressed', set[key] === v); }, box = el('div', { className: 'pick ' + key }, ...all.map(x => x[0])); show(); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title);
       return el('div', {}, el('b', { textContent: title }), box);
     };
     kids.push(head('Nice to meet you' + you, 'Pick the text that is easiest for you. You can change it later.'), el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line.' })),
-      pickOne('Text size', 'size', SIZES), pickOne('Letters', 'font', ['Atkinson', 'Lexend', 'OpenDyslexic'].map(f => [f, f])), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(3) })));
+      pickOne('Text size', 'size', SIZES), pickOne('Letters', 'font', ['Atkinson', 'Lexend', 'OpenDyslexic'].map(f => [f, f])), pickOne('Margins', 'margin', MARGINS), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(3) })));
   } else {
     const way = (ic, title, text, onclick, cls = '') => el('button', { className: 'btn way ' + cls, onclick }, icon(ic), el('span', {}, el('b', { textContent: title }), el('span', { textContent: text })));
     kids.push(head('You are ready' + you, 'What would you like to read first?'), el('div', { className: 'ways' }, way('add', 'Add my own PDF', 'Choose an article from this device', () => $('#file').click(), 'primary'),
-      way('page', 'Try a short sample', 'Two pages, to see how it works', () => addAll([{ name: 'sample.pdf', read: () => bytesOf(at('./sample.pdf')) }]))),
-      el('button', { className: 'btn plain', textContent: 'Go to my empty library', onclick: done }), el('div', { className: 'foot' }, back(), el('p', { className: 'small', textContent: 'Your files stay on this device.' })));
+      way('page', 'Try a short sample', 'Two pages, to see how it works', () => addAll([{ name: 'sample.pdf', read: () => bytesOf(at('./sample.pdf')) }])), way('library', 'I will do it later', 'Go to my library', done)),
+      el('div', { className: 'foot' }, back(), el('p', { className: 'small', textContent: 'Your files stay on this device.' })));
   }
   $('#hello').dataset.step = n; $('#hello').replaceChildren(...kids); if (moved) { say(''); $('#library').scrollIntoView(); $('#hello h1').focus(); }
 }
