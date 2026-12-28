@@ -39,7 +39,7 @@ function captionFrom(l, page, body) {
 
 export function look(built) {
   const { pages, body } = built, { to, pics } = places(built), areas = [], shown = l => ['text', 'note', 'gone', 'ref'].includes(to.get(l));
-  let missing = 0, text = 0; for (const l of built.lines) if (to.get(l) === 'text' && l.odds[0] > 0.9) text += letters(l.text);
+  let missing = 0, text = 0, gone = 0; for (const l of built.lines) { if (to.get(l) === 'text' && l.odds[0] > 0.9) text += letters(l.text); if (to.get(l) === 'gone' && l.odds[8] < 0.5) gone += letters(l.text); }
   const heads = pages.map(p => p.lines.filter(l => (LABEL.test(l.text) || ONLY.test(l.text) && l.odds[4] > 0.8) && !ELSEWHERE.test(l.text) && ['text', 'note', 'gone'].includes(to.get(l)) && !l.margin && !(l.odds[0] > 0.8 && /^\p{Ll}/u.test(l.text.replace(LABEL, '').trim()))));
   const named = new Set(); // captions that have found their picture
 
@@ -53,6 +53,7 @@ export function look(built) {
     const found = [];
     for (const g of groups) {
       if (new Set(g.ls.map(l => Math.round(l.y / 3))).size < 2 || g.ls.reduce((s, l) => s + letters(l.text), 0) < 40) continue;
+      if (g.ls.every(l => to.get(l) === 'note' && l.cells < 2) && /^\W*\d{0,2}\W*\p{L}{4}/u.test(g.ls[0].text) && g.ls[0].y > p.height * 0.7) continue; // a footnote
       let q = g.box, kind = 'table'; const cap = [];
       for (let again = 0; again < 6; again++) {
         const was = JSON.stringify(q), near = body * 1.6;
@@ -106,7 +107,7 @@ export function look(built) {
     const lost = bare ? more : more.filter(o => o.y < low - 1 || o.odds[4] > 0.5); if (!lost.length || !bare && lost.some(o => o.odds[0] > 0.6)) continue;
     missing += lost.length; areas.push({ kind: q.block.type, crop: { page: n + 1, x: q.x, x2: q.x2, y: q.y, y2: q.y2 }, cap: [...ls, ...lost].sort((a, b) => a.page - b.page || a.y - b.y || a.x - b.x) });
   } });
-  return { missing, text, areas: areas.map(a => ({ ...a, cap: a.cap.map(({ page, x, y, text }) => ({ page, x, y, text })) })) };
+  return { missing, text, gone, areas: areas.map(a => ({ ...a, cap: a.cap.map(({ page, x, y, text }) => ({ page, x, y, text })) })) };
 }
 
 // The names of the authors, when they went to the notes: they go back under the title. `blocks` and `notes` are changed in place.

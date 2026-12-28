@@ -706,7 +706,7 @@ export function convert(rawPages, model = null) {
   const { seen, ...first } = build(rawPages, model); if (!seen) return first;
   const before = look(seen); if (!before.areas.length) return first;
   const { seen: again, ...second } = build(rawPages, model, before.areas), after = look(again);
-  return after.missing < before.missing && after.text > before.text * 0.97 - 200 ? { ...second, stats: { ...second.stats, looked: before.missing - after.missing } } : first;
+  return after.missing < before.missing && after.text > before.text * 0.97 - 200 && after.gone < before.gone + 80 ? { ...second, stats: { ...second.stats, looked: before.missing - after.missing } } : first;
 }
 function build(rawPages, model, areas = []) {
   rawPages = falseSpaces(rawPages).map(p => closeLetters(printedOnce(p)));
