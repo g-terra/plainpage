@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { convert } from '../app/convert.js';
+import { convert } from '../app/convert.js'; import { detailsIn } from '../app/chips.js';
 import { mendLigatures } from '../app/extract.js';
 
 // [y, x, text or [[text, raised, options], ...], size, options]
@@ -16,6 +16,12 @@ test('title, names and each address stand apart, dates go to the notes', () => {
   const names = c.blocks.find(b => b.about); assert.equal(names.text, 'Ann Baker1, Carl Dean2 and Eva Fox1'); assert.equal(paras(c)[1].slice(0, 5), 'words');
   assert.deepEqual(names.about.map(i => c.blocks[i].text), ['1Department of Letters, University of Rome, Italy', '2School of Arts, University of Paris, France']); assert.ok(names.about.every(i => c.blocks[i].who));
   assert.ok(kinds(c, 'note').some(t => /^Received/.test(t))); assert.ok(!paras(c).some(t => /Received/.test(t)));
+});
+test('a footnote that hangs on an address is told with the addresses', () => {
+  const c = convert([sheet([[60, 72, 'How tutors teach in small groups', 18], [110, 72, ['Ann Baker', ['1', 1], ', Carl Dean', ['2', 1]], 11], [130, 72, [['1', 1], 'Department of Letters, University of Rome, Italy'], 8], [141, 72, [['2', 1], 'School of Arts, University of Paris, France'], 8],
+    [180, 72, 'Abstract', 11, B], ...run(196, 30), [740, 72, [['1', 1], 'Deceased.'], 7]]), sheet(run(60, 50))]);
+  const names = c.blocks.find(b => b.about), told = names.about.flatMap(i => detailsIn(c.blocks, i));
+  assert.ok(names.about.some(i => c.blocks[i].notes?.length)); assert.deepEqual(told.filter(d => d.key === '1').map(d => d.text), ['Department of Letters, University of Rome, Italy', 'Deceased.']);
 });
 test('names in the narrow column beside the abstract come before it', () => {
   const c = convert([sheet([[60, 50, 'What tutors do all day long in winter', 16], ...run(110, 12, 50, 'words of the abstract that run on over this line up').map(r => [...r, 9]), [112, 440, 'Ann Baker,', 11], [126, 440, 'Carl Dean,', 11], [140, 440, 'Eva Fox', 11], ...two(330, 30)]), sheet(two(60, 50))]);

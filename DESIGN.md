@@ -134,7 +134,7 @@ version number, at most once a day or when the reader taps "Check for updates". 
 104. Letters printed two or three times, a hair apart, are one bold letter. Words of a tightly set line keep a space between them.
 105. The list under "Keywords" ends with its page. A line that starts with a bullet is no heading.
 106. What stands under the first page belongs to the names, unless the text calls it with a raised number that has no link, in an article that links its references. Then it is a footnote and opens from that number.
-107. The addresses of the authors, who wrote with whom and where to write to are not for reading. Nothing of them shows on the page, not even a button or the raised numbers after the names. "About the authors" in Tools shows the names with their numbers and one address to a line. When no list of names is found, they stay in the text.
+107. The addresses of the authors, who wrote with whom and where to write to are not for reading. Nothing of them shows on the page, not even a button or the raised numbers after the names. "About the authors" in Tools shows the names with their numbers and one address to a line, and the footnotes that hang on an address. When no list of names is found, they stay in the text.
 108. A line of small letters that names a college is prose, not an address, and does not start a paragraph.
 
 ## Layout pass

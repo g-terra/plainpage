@@ -14,7 +14,7 @@ import { addPage, timeFor, sumOf, paceOf, back, dropDays, mergeLog } from './log
 import { addVisit, splitDays, mergeVisits, dropVisits, summary, titlesIn, insight, historyRows, rangeOf, firstDay, spent, mins, inWords, capital, keyDate, mondayOf } from './activity.js';
 import { DESIGNS, NEW, credit, save as saveGoal, pause, turnOff, daysThisWeek, forget, erase, mergeGoal, nextDesign, stampsOf } from './weekly.js';
 import { openZip } from './zip.js';
-import { hidden, ownedNotes, unnumbered, addressesIn, numbersIn } from './chips.js';
+import { hidden, ownedNotes, unnumbered, detailsIn, numbersIn } from './chips.js';
 import { newer } from './update.js';
 import { icon, design } from './icons.js';
 import { PICTURE, COLOURS } from './welcome.js';
@@ -853,7 +853,7 @@ function showRefs(c) { hidePick(); openSheet(c.ids.length > 1 ? 'References' : '
 function showNotes(list) { hidePick(); openSheet('Footnote', ...list.map(n => el('p', { textContent: unnumbered(rec.data.blocks[n.id]) }))); }
 function showAbout() {
   hidePick(); const line = (key, text) => el('p', {}, ...(key ? [el('b', { textContent: key + ' ' })] : []), text), namesOf = b => { const p = el('p'); let at = 0; for (const m of numbersIn(b)) { p.append(b.text.slice(at, m.s), el('sup', { textContent: b.text.slice(m.s, m.e) })); at = m.e; } p.append(b.text.slice(at)); return p; };
-  openSheet('About the authors', ...rec.data.blocks.filter(b => b.about).flatMap(b => [namesOf(b), ...b.about.flatMap(i => addressesIn(rec.data.blocks[i])).map(a => line(a.key, a.text))]));
+  openSheet('About the authors', ...rec.data.blocks.filter(b => b.about).flatMap(b => [namesOf(b), ...b.about.flatMap(i => detailsIn(rec.data.blocks, i)).map(a => line(a.key, a.text))]));
 }
 function linkSheet(to) { hidePick(); openSheet('Open this link?', el('p', { className: 'address', textContent: to }), el('p', { textContent: 'It opens outside Plainpage and uses the internet.' }), el('a', { className: 'btn primary full', href: to, target: '_blank', rel: 'noopener noreferrer', textContent: 'Open link', onclick: () => sheet.close() }), plainBtn('Stay here', () => sheet.close())); }
 async function sourceSheet() { const { decodeText } = await import('./plaintext.js'); openSheet('Source text', el('pre', { className: 'source', textContent: decodeText(await store.getFile(rec.id), rec.encoding) })); upTo(menu); }
