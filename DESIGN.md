@@ -189,6 +189,8 @@ faults around and removed almost none, because the page model compares a line wi
 - One section at a time, in pages, not scrolling (scrolling smears on e-ink).
 - Spacing comes first, font second: research supports spacing more than special fonts.
 - "One paragraph at a time" hides everything else. A title is never alone on a page: it comes with the text under it.
+- The first screen of a new installation asks only "What is your name?". Save or Not now leads to the library. The question
+  never comes back, and is not asked of anyone who already has articles. Settings can add or change the name.
 - Library: search covers titles, article text and notes. The list is turned in pages, as many articles as fit, never scrolled.
 - Add takes one PDF (it opens), or several (they go to the library). Add a folder also reads the folders inside it. Google
   Drive is reported not to offer whole folders to other apps, so there the reader selects all files in the folder.

@@ -57,9 +57,9 @@ async function showLibrary() {
   leavePage(); $('#stats').hidden = true;
   await flush(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   setFull(false, true); closeNotebook(true); $('#reader').hidden = true; $('#library').hidden = false; hidePick(); document.title = 'Plainpage';
-  await askName(); await readShelf(); drawToday(); checkUpdate();
+  await readShelf(); drawToday(); checkUpdate();
 }
-async function readShelf() { shelf = await store.allDocs(); $('#shelfbox').hidden = !shelf.length; $('#intro').hidden = shelf.length > 0; drawShelf(); }
+async function readShelf() { try { shelf = await store.allDocs(); } finally { askName(); } $('#shelfbox').hidden = !shelf.length; $('#intro').hidden = shelf.length > 0; drawShelf(); }
 const snippet = (d, h) => { const [a, m, z] = around(d.data.blocks[h.block].text, h.s, h.e); return el('span', {}, a, el('mark', { textContent: m }), z); };
 const hitButton = (d, h, go) => el('button', { className: 'hit', onclick: go }, el('b', { textContent: h.kind === 'note' ? 'Your note: ' + h.note : sectionName(d, h.block) }), snippet(d, h.kind === 'note' ? { ...h, e: Math.min(h.e, h.s + 120) } : h));
 const sectionName = (d, id) => { const s = d.data.sections.find(s => id >= s.from && id <= s.to); return !s || s.title === 'Start' ? 'First page' : s.title; };
@@ -785,7 +785,11 @@ async function saveFile(blob, name) {
 }
 
 /* ---------- my reading: name, calendar, speed, deleting progress ---------- */
-function askName() { $('#hello').hidden = !!set.name || set.askedName; }
+// The name is the first step of setting up: until it is answered, the library shows nothing else. Who already has articles is past that, and is never asked later.
+function askName() {
+  if (shelf.length && !set.askedName) { set.askedName = true; applySettings(); }
+  const ask = !set.name && !set.askedName; $('#hello').hidden = !ask; $('#library').classList.toggle('first', ask);
+}
 const saveName = v => { set.name = v.trim().slice(0, 40); set.askedName = true; applySettings(); askName(); if (!$('#stats').hidden) drawStats(); else drawShelf(); };
 $('#hello').onsubmit = e => { e.preventDefault(); saveName($('#helloName').value); }; $('#helloNo').onclick = () => saveName('');
 function nameSheet() {

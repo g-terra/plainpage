@@ -6,7 +6,9 @@
 @font-face{font-family:OpenDyslexic;src:url(fonts/opendyslexic-latin-400-normal.woff2)}
 @font-face{font-family:OpenDyslexic;font-weight:700;src:url(fonts/opendyslexic-latin-700-normal.woff2)}
 @font-face{font-family:OpenDyslexic;font-style:italic;src:url(fonts/opendyslexic-latin-400-italic.woff2)}
-#hello{border:2px solid;border-radius:8px;padding:14px 18px 18px;margin:0 0 24px}#hello label{display:block;font-size:20px;font-weight:700;margin-bottom:8px}#hello input{flex:1 1 220px;width:auto}
+#hello{border:2px solid;border-radius:8px;padding:14px 18px 18px;margin:0 0 24px}#hello label{display:block;font-size:20px;font-weight:700;margin-bottom:8px}#hello input{flex:1 1 220px;width:auto}#hello p{margin:0 0 14px}
+/* The first step of setting up: only the question about the name. */
+#library.first>:not(.top,#hello,#status),#library.first .top .row{display:none}
 #stats .top .row{flex-wrap:nowrap}.sums{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0;padding:0;list-style:none}.sums li{border:2px solid;border-radius:8px;padding:10px 14px;font-size:16px}.sums b{display:block;white-space:nowrap;font-size:26px;line-height:1.25;font-variant-numeric:tabular-nums}
 /* The calendar: a fuller square means more was read. Size, not grey, because grey is hard to tell apart on e-ink. */
 .cal{display:grid;grid-auto-flow:column;grid-template-rows:24px repeat(7,auto);grid-template-columns:42px;grid-auto-columns:minmax(0,1fr);gap:3px;font-size:14px;line-height:24px;margin:12px 0}.cal span{white-space:nowrap}.cal .wd{align-self:center}
