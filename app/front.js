@@ -53,7 +53,9 @@ export function readFront(p, lines, body, ABOUT) {
   air = airOf(lines);
   const high = lines.filter(l => l.y < p.height * 0.62 && l.size > body * 0.98 && /\p{L}/u.test(l.text)), all = stack(high.filter(l => !SORT.test(l.text.trim()) || l.size < body * 1.02));
   // The name of the journal in large type stands again in the small line with the volume and the year.
-  const flat = t => t.toLowerCase().replace(/[^\p{L}]/gu, ''), ofJournal = s => { const t = flat(textOf(s)); return t.length > 10 && lines.some(l => !s.includes(l) && l.size < s[0].size * 0.8 && flat(l.text).startsWith(t) && flat(l.text).length < t.length + 12 && /\b(?:19|20)\d\d\b/.test(l.text)); };
+  // Or shortened: "Phys. Med. Biol. 70 (2025)".
+  const own = t => t.split(/\s+/).filter(w => /\p{L}/u.test(w) && !/^(?:in|of|and|the|for|on|&)$/i.test(w)), shortly = s => { const w = own(textOf(s)); return w.length > 1 && w.length < 9 && lines.some(l => { if (s.includes(l) || l.size >= s[0].size * 0.8 || !/\b(?:19|20)\d\d\b/.test(l.text)) return false; const q = own(l.text).slice(0, w.length); return q.some(o => /\.$/.test(o)) && q.length === w.length && q.every((o, i) => o.length > 2 && w[i].toLowerCase().startsWith(o.replace(/\.$/, '').toLowerCase())); }); };
+  const flat = t => t.toLowerCase().replace(/[^\p{L}]/gu, ''), ofJournal = s => { const t = flat(textOf(s)); return shortly(s) || t.length > 10 && lines.some(l => !s.includes(l) && l.size < s[0].size * 0.8 && flat(l.text).startsWith(t) && flat(l.text).length < t.length + 12 && /\b(?:19|20)\d\d\b/.test(l.text)); };
   const fit = s => !ofJournal(s) && words(s) >= 3 && textOf(s).length > 14 && !(JOURNAL.test(textOf(s)) && words(s) < 13) && !STOP.test(s[0].text) && !/^\s*(doi|https?|vol(ume)?)\b/i.test(textOf(s)) && s.length < (s[0].size > body * 1.6 && words(s) < 60 ? 14 : 9); // a long title in a narrow column
   const large = all.filter(s => s[0].size > body * 1.12 && fit(s)).sort((a, b) => b[0].size - a[0].size);
   // The largest type wins; a longer text in nearly the same size beats a short one.
@@ -82,7 +84,12 @@ export function readFront(p, lines, body, ABOUT) {
     const at = s.findIndex((l, i) => i && DATES.test(l.text)); if (at > 0) side.push(...s.splice(at));
     // The last piece may go on beside the word "Abstract".
     for (const l of below) { const q = s.at(-1); if (level.length && !zone.includes(l) && l.y > q.y && l.y - q.y < q.size * 1.9 && l.w < p.width * 0.3 && Math.abs(l.x - q.x) < q.size && Math.abs(l.size - q.size) < 0.3 && l.bold === q.bold && level.every(o => o === l || o.x > l.x2 + 4 || o.x2 < l.x - 4)) s.push(l); }
+    // The publisher's narrow column, all of it left of the title.
+    if (s.every(l => l.x2 < x - 4 && l.size < title[0].size * 0.72) && (DATED.test(s[0].text) || /^\d{1,2} \p{L}+ \d{4}$/u.test(s[0].text) || /^\W*(?:open access|original content)\b/i.test(s[0].text) || side.some(o => Math.abs(o.x - s[0].x) < 2) || zone.some(l => Math.abs(l.x - s[0].x) < 2 && DATED.test(l.text)))) { side.push(...s); continue; }
     const t = textOf(s);
+    // Whom to write to, and "Radiol Oncol 2024; 58(2): 153-169.", are the publisher's notes. "Corresponding Author:" can stand over its address.
+    const talk = /^\W*(?:corresponding authors?|correspondence)\b/i, over = side.at(-1);
+    if (talk.test(t) || /^[\p{L}. &]{4,60} (?:19|20)\d\d;\s?\d+(?:\(\d+\))?:\s?[\d–-]+\.?$/u.test(t) || over && /^corresponding authors?\W*$/i.test(over.text) && s[0].y - over.y < over.size * 3.5 && Math.abs(s[0].x - over.x) < 3 && /@/.test(t)) { side.push(...s); continue; }
     if (/^(?:read online|access|metrics & more|article recommendations|\W*s[ıi]\W*supporting information|cite this:.*|check for updates|open access|view article online|view journal.*)$/i.test(t.trim())) { side.push(...s); continue; }
     if (ABOUT.test(t) && !raisedAt(s[0]) && !/\b(universit|department|institut|hospital|faculty|school of|college)/i.test(t)) side.push(...s); else who.push(s);
   }
