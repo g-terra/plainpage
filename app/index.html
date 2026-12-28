@@ -7,21 +7,23 @@
 <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
+<header id="nav" hidden>
+  <b>Plainpage</b>
+  <nav aria-label="Main"><button id="shelfBtn" data-icon="library">Library</button><button id="statsBtn" data-icon="chart">My reading</button><button id="setBtn" data-icon="settings" aria-haspopup="dialog"><span>Settings</span></button></nav>
+</header>
 <main id="library" class="first">
-  <div class="top"><h1>Plainpage</h1><div class="row"><button class="btn" id="statsBtn" data-icon="chart">My reading</button><button class="btn icon" id="setBtn" data-icon="settings" aria-label="Settings" aria-haspopup="dialog"></button></div></div>
   <section id="hello" aria-label="Setting up" hidden></section>
-  <p class="lead" id="intro" hidden>Add a PDF article. It is turned into calm, well-spaced pages. Your files stay on this device.</p>
-  <div class="row">
-    <label class="btn primary" for="file" data-icon="add">Add</label>
-    <input id="file" type="file" accept="application/pdf,.pdf" multiple class="vh" aria-label="Add PDF files">
-    <button class="btn" id="folderBtn" data-icon="folder">Add a folder</button>
+  <div class="head2">
+    <h1>Library</h1><span id="today"></span>
+    <p class="lead" id="intro" hidden>Add a PDF article. It is turned into calm, well-spaced pages. Your files stay on this device.</p>
+    <button class="btn primary" id="addBtn" data-icon="add">Add articles</button>
+    <input id="file" type="file" accept="application/pdf,.pdf" multiple class="vh" tabindex="-1" aria-hidden="true">
     <input id="dir" type="file" webkitdirectory class="vh" tabindex="-1" aria-hidden="true">
-    <button class="btn" id="stopBtn" data-icon="close" hidden>Stop adding</button>
   </div>
   <p id="status" role="status"></p>
+  <button class="btn" id="stopBtn" data-icon="close" hidden>Stop adding</button>
   <section id="shelfbox" hidden>
-    <div class="shelfhead"><h2>Library</h2><span id="today"></span><button class="btn" id="sortBtn"></button></div>
-    <div id="find"><input id="q" type="search" placeholder="Search titles, text and notes" aria-label="Search your library" autocomplete="off"><button class="btn icon" id="qclear" data-icon="close" aria-label="Clear the search" hidden></button></div>
+    <div id="find"><input id="q" type="search" placeholder="Search titles, text and notes" aria-label="Search your library" autocomplete="off"><button class="btn icon" id="qclear" data-icon="close" aria-label="Clear the search" hidden></button><button class="btn" id="sortBtn"></button></div>
     <p id="found" role="status"></p>
     <ul id="shelf"></ul>
     <div id="pager" hidden><button class="btn turn" id="shelfPrev" data-icon="prev" aria-label="Previous articles"></button><span id="shelfNo" role="status"></span><button class="btn turn" id="shelfNext" data-icon="next" aria-label="More articles"></button></div>

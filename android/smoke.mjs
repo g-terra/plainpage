@@ -96,7 +96,7 @@ if (job === 'main') {
   await run("window.ahead+=120000; document.querySelector('#next').click()"); await wait(900);
   await run("document.querySelector('#libBtn').click()"); await wait(1200); await tap('My reading'); await wait(900); shot('6a-my-reading');
   const my = await run("return {title:document.querySelector('#stats h1').textContent, sums:[...document.querySelectorAll('.sums li')].map(n=>n.textContent), days:document.querySelectorAll('.cal button').length, log:localStorage.getItem('plainpage-log')}"); console.log('my reading', my);
-  assert.equal(my.title, 'Ana’s reading'); assert.equal(my.sums[0], '1day read'); assert.ok(my.days > 80);
+  assert.equal(my.title, 'Ana’s reading'); assert.equal(await run("return document.querySelector('#nav [aria-current]').textContent"), 'My reading'); assert.equal(my.sums[0], '1day read'); assert.ok(my.days > 80);
   await tap('Delete all progress'); await wait(500); await run("[...document.querySelectorAll('#sheet button')].find(b=>b.textContent==='Delete').click()"); await wait(900);
   const gone = await run("const s=await import('/store.js'); const d=(await s.allDocs())[0]; return {log:localStorage.getItem('plainpage-log'),pct:d.pos.pct,marks:d.marks.length}"); console.log('deleted', gone); assert.equal(gone.log, '{}'); assert.equal(gone.pct, 0); assert.equal(gone.marks, saved.marks);
   sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#library').hidden"), false);
@@ -106,7 +106,7 @@ if (job === 'main') {
   if (await run("return document.querySelector('#sheet').open")) await run("document.querySelector('#sheet').close()");
 } else if (job === 'files') {
   // Open a PDF, save the library, delete the article, bring it back: all through Android's file picker
-  await press('Add'); await pickerTap(/^From another app/, '8-pick-pdf'); await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'PDF from the picker'); console.log('opened through the picker');
+  await press('Add articles'); await wait(700); shot('8-add'); await press('Choose PDF files'); await pickerTap(/^From another app/, '8-pick-pdf'); await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'PDF from the picker'); console.log('opened through the picker');
   // The open article saves its place a moment later, and would write over a mark made behind its back
   await run("document.querySelector('#libBtn').click()"); await until("!document.querySelector('#library').hidden", 'the library'); await wait(1200);
   await run("const s=await import('/store.js'); const d=(await s.allDocs())[0]; d.marks=[{id:'keep',block:3,s:0,e:9,kind:'key',last:true,note:'my note'}]; await s.putDoc(d); location.reload()"); await wait(2500);
@@ -116,7 +116,7 @@ if (job === 'main') {
   await until("/1 article added/.test(document.querySelector('#sheetbody').textContent)", 'library comes back');
   assert.equal(await run("const s=await import('/store.js'); const d=(await s.allDocs())[0], f=await s.getFile(d.id); return d.marks[0].note+' '+(s.idOf(f)===d.id)"), 'my note true'); shot('11-back'); console.log('library saved and brought back');
   // A whole folder, with a PDF in a folder inside it
-  await run("document.querySelector('#sheet').close()"); await press('Add a folder'); await wait(700); shot('12-add-folder'); await press('Choose a folder');
+  await run("document.querySelector('#sheet').close()"); await press('Add articles'); await wait(700); shot('12-add-folder'); await press('Choose a folder');
   await pickerTap(/^Download$/, '13-pick-download'); await pickerTap(/^Articles$/, '13-pick-folder'); await pickerTap(/^use this folder$/i, '14-use-folder'); await pickerTap(/^allow$/i, '15-allow');
   await until("/articles? added/.test(document.querySelector('#status').textContent)", 'the folder is added'); const said = await run("return document.querySelector('#status').textContent"); console.log('folder:', said); shot('16-folder-added'); assert.match(said, /^2 articles added\. 1 already in the library\.$/);
 } else if (job === 'empty') { await run("const s=await import('/store.js'); for (const d of await s.allDocs()) await s.removeDoc(d.id)");

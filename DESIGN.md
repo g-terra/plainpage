@@ -196,7 +196,11 @@ faults around and removed almost none, because the page model compares a line wi
   behind black words and a dark colour under white words, so all of them read in greys. The page of an article keeps its own page colour, and pictures
   keep the colours of the author. Black and white also turns highlights grey; they keep their underline.
 - Library: search covers titles, article text and notes. The list is turned in pages, as many articles as fit, never scrolled.
-- Add takes one PDF (it opens), or several (they go to the library). Add a folder also reads the folders inside it. Google
+- One bar holds the main buttons: Library, My reading, Settings, each an icon with its word. It is the same in the library and in My reading,
+  the place you are in is a white tab with a frame, and it is away while setting up and in an article.
+- "Add articles" stands beside the title Library and is the only filled button above the list. It asks one thing: PDF files or a whole folder.
+  A browser on a phone cannot pick folders, so there it goes straight to the files.
+- One PDF opens at once, several go to the library. A folder is read with the folders inside it. Google
   Drive is reported not to offer whole folders to other apps, so there the reader selects all files in the folder.
 - Settings holds what is rarely needed: colours, reading goals, backup, updates.
 - Sliders for text size, letter/word spacing, line spacing and margins, with a live preview.

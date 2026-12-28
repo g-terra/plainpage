@@ -31,6 +31,7 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 // Buttons with an icon: with words beside it, or alone with the words read out by a screen reader.
 const act = (ic, text, onclick, cls = '') => el('button', { className: 'btn ' + cls, onclick }, icon(ic), el('span', { textContent: text }));
 const only = (ic, name, onclick, cls = '') => el('button', { className: 'btn icon ' + cls, onclick, ariaLabel: name, title: name }, icon(ic));
+const way = (ic, title, text, onclick, cls = '') => el('button', { className: 'btn way ' + cls, onclick }, icon(ic), el('span', {}, el('b', { textContent: title }), el('span', { textContent: text })));
 const toggle = (ic, name, on, fn) => { const b = el('button', { className: 'switch', onclick: () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); fn(v); } }, icon(ic), el('span', { textContent: name }), el('i', { className: 'knob' })); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', !!on); return b; };
 for (const n of document.querySelectorAll('[data-icon]')) { n.prepend(icon(n.dataset.icon)); if (n.ariaLabel && !n.title) n.title = n.ariaLabel; }
 const flow = $('#flow'), sheet = $('#sheet'), marker = $('#marker');
@@ -56,22 +57,24 @@ function applySettings() {
 }
 
 /* ---------- library ---------- */
+// The bar with the three main buttons. It is the same in the library and in My reading, and away while setting up and in an article.
+function mainNav(on) { $('#nav').hidden = !on; for (const [id, name] of [['#shelfBtn', 'library'], ['#statsBtn', 'stats']]) on === name ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current'); }
 let lead = ''; const say = t => { $('#status').textContent = lead + t; };
 let shelf = [], sort = 'recent', shelfPage = 0;
 async function showLibrary() {
-  leavePage(); $('#stats').hidden = true;
+  leavePage(); $('#stats').hidden = true; mainNav('library');
   await flush(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   setFull(false, true); closeNotebook(true); $('#reader').hidden = true; $('#library').hidden = false; hidePick(); document.title = 'Plainpage';
   await readShelf(); drawToday(); checkUpdate();
 }
-async function readShelf() { try { shelf = await store.allDocs(); } finally { askName(); } $('#shelfbox').hidden = !shelf.length; $('#intro').hidden = shelf.length > 0; drawShelf(); }
+async function readShelf() { try { shelf = await store.allDocs(); } finally { askName(); } $('#shelfbox').hidden = !shelf.length; $('#intro').hidden = shelf.length > 0; $('#library').classList.toggle('empty', !shelf.length); drawShelf(); }
 const snippet = (d, h) => { const [a, m, z] = around(d.data.blocks[h.block].text, h.s, h.e); return el('span', {}, a, el('mark', { textContent: m }), z); };
 const hitButton = (d, h, go) => el('button', { className: 'hit', onclick: go }, el('b', { textContent: h.kind === 'note' ? 'Your note: ' + h.note : sectionName(d, h.block) }), snippet(d, h.kind === 'note' ? { ...h, e: Math.min(h.e, h.s + 120) } : h));
 const sectionName = (d, id) => { const s = d.data.sections.find(s => id >= s.from && id <= s.to); return !s || s.title === 'Start' ? 'First page' : s.title; };
 const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function drawShelf() {
   const q = $('#q').value.trim(), on = q.length > 1;
-  $('#sortBtn').replaceChildren(icon('sort'), sort === 'recent' ? 'Recent first' : 'A to Z'); $('#qclear').hidden = !q;
+  $('#sortBtn').replaceChildren(icon('sort'), el('span', {}, ...(sort === 'recent' ? ['Recent', el('i', { textContent: ' first' })] : ['A to Z']))); $('#qclear').hidden = !q;
   const rows = shelf.map(d => ({ d, r: on ? searchDoc(d, q, 3) : null })).filter(x => !on || x.r.title || x.r.total);
   rows.sort((a, b) => (on ? b.r.title - a.r.title : 0) || (sort === 'title' ? a.d.title.localeCompare(b.d.title) : b.d.opened - a.d.opened));
   $('#found').textContent = on ? (rows.length ? `Found in ${count(rows.length, 'article')}` : `Nothing found for “${q}”`) : '';
@@ -165,10 +168,13 @@ async function addAll(list) {
     say([`${count(n.new, 'article')} added.`, n.here && `${n.here} already in the library.`, stopAdding && 'Stopped.', bad.length && `Could not be read: ${bad.join(', ')}.`].filter(Boolean).join(' '));
   } finally { doneLooking(); adding = false; lead = ''; $('#stopBtn').hidden = true; }
 }
-function addFolder() {
-  if (!native) return $('#dir').click();
-  openSheet('Add a folder', el('h3', { textContent: 'From this tablet' }), el('p', { textContent: 'Every PDF in the folder is added, also from the folders inside it. Android does not allow the main Download folder itself: open a folder inside it, or choose the files instead.' }), act('folder', 'Choose a folder', () => { sheet.close(); native.openFolder(); }, 'primary'),
-    el('h3', { textContent: 'From Google Drive' }), el('p', { textContent: 'Drive may not be offered when you choose a folder. You can still add everything in it at once: tap Choose files, choose Drive in the menu of the file window, open the folder, hold your finger on one PDF, then tap the others or choose Select all.' }), act('add', 'Choose files', () => { sheet.close(); $('#file').click(); }));
+// One way in: files or a whole folder.
+function addSheet() {
+  const pick = fn => () => { sheet.close(); fn(); }, help = native ? el('details', {}, el('summary', { textContent: 'Adding from Google Drive or Download' }),
+    el('p', { textContent: 'Google Drive may not be offered when you choose a folder. Tap Choose PDF files instead, choose Drive in the menu of the file window and open the folder. Hold your finger on one PDF, then tap the others or choose Select all.' }),
+    el('p', { textContent: 'Android does not allow the main Download folder itself. Open a folder inside it, or choose the files instead.' })) : el('p', { className: 'small', textContent: 'You can also drag PDF files onto the library.' });
+  openSheet('Add articles', el('div', { className: 'ways' }, way('page', 'Choose PDF files', 'One opens at once, several go to your library', pick(() => $('#file').click()), 'primary'),
+    way('folder', 'Choose a folder', 'Every PDF in it, also in the folders inside it', pick(() => native ? native.openFolder() : $('#dir').click()))), help);
 }
 async function load(id, hit) {
   rec = await store.getDoc(id);
@@ -186,7 +192,7 @@ async function load(id, hit) {
   places.clear(); leaves.clear(); zoom = 1; orig = rec.view === 'pdf'; if (orig) { one = false; if (compare) setCompare(false, true); }
   parts = null; owned = ownedNotes(rec.data.blocks); peek = false; rec.opened = Date.now(); await store.putDoc(rec); say('');
   pdf = await openPdf(bytes);
-  $('#library').hidden = $('#stats').hidden = true; $('#reader').hidden = false; document.title = rec.title;
+  $('#library').hidden = $('#stats').hidden = true; mainNav(); $('#reader').hidden = false; document.title = rec.title;
   await document.fonts.ready;
   applyChrome();
   if (hit) goTo(hit); else showSection(Math.min(rec.pos.sec, rec.data.sections.length - 1), rec.pos.block, false, rec.pos.at);
@@ -795,7 +801,7 @@ function colourPick() {
 }
 function askName() {
   if (shelf.length && !set.askedName) { set.askedName = true; applySettings(); }
-  const ask = !set.askedName; $('#library').classList.toggle('first', ask); $('#hello').hidden = !ask;
+  const ask = !set.askedName; $('#library').classList.toggle('first', ask); $('#nav').hidden = ask; $('#hello').hidden = !ask;
   if (!ask) { setupStep = 0; $('#hello').replaceChildren(); } else if (!setupStep) welcome(1);
 }
 function welcome(n) {
@@ -819,7 +825,6 @@ function welcome(n) {
     kids.push(head('Now the text', 'Pick what is easiest for you to read. You can change it later.'), el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Move a slider and watch this text change.' })),
       el('div', { className: 'set' }, ...spacing(), pickOne('Letters', 'font', ['Atkinson', 'Lexend'].map(f => [f, f])), pickOne('Text edges', 'edges', EDGES.map(([v, name]) => [name, v]))), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(4) })));
   } else {
-    const way = (ic, title, text, onclick, cls = '') => el('button', { className: 'btn way ' + cls, onclick }, icon(ic), el('span', {}, el('b', { textContent: title }), el('span', { textContent: text })));
     kids.push(head('You are ready' + you, 'What would you like to read first?'), el('div', { className: 'ways' }, way('add', 'Add my own PDF', 'Choose an article from this device', () => $('#file').click(), 'primary'),
       way('page', 'Try a short sample', 'Two pages, to see how it works', () => addAll([{ name: 'sample.pdf', read: () => bytesOf(at('./sample.pdf')) }])), way('library', 'I will do it later', 'Go to my library', done)),
       el('div', { className: 'foot' }, back(), el('p', { className: 'small', textContent: 'Your files stay on this device.' })));
@@ -838,7 +843,7 @@ const longDay = d => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'nume
 let calSkip = 0, calDay = null, allArts = false;
 async function showStats() {
   leavePage(); await flush(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setFull(false, true); closeNotebook(true); hidePick();
-  $('#reader').hidden = $('#library').hidden = true; $('#stats').hidden = false; document.title = 'My reading'; calSkip = 0; calDay = null; allArts = false; shelf = await store.allDocs(); drawStats(); scrollTo(0, 0);
+  $('#reader').hidden = $('#library').hidden = true; $('#stats').hidden = false; mainNav('stats'); document.title = 'My reading'; calSkip = 0; calDay = null; allArts = false; shelf = await store.allDocs(); drawStats(); scrollTo(0, 0);
 }
 function drawStats() {
   const log = getLog(), days = getDays(), now = new Date(), all = sumOf(log), box = $('#stats'), y = scrollY, pace = paceOf(all), week = sumOf(log, d => d >= back(now, 6));
@@ -860,7 +865,7 @@ function drawStats() {
   const arts = shelf.map(d => ({ d, s: sumOf(log, (_, id) => id === d.id), p: Math.round((d.pos.pct || 0) * 100) })).filter(a => a.s.p || a.p).sort((a, b) => b.d.opened - a.d.opened);
   const tile = (n, t) => el('li', {}, el('b', { textContent: n }), t);
   box.replaceChildren(
-    el('div', { className: 'top' }, el('h1', { textContent: set.name ? `${set.name}’s reading` : 'My reading' }), el('div', { className: 'row' }, only('user', set.name ? 'Change your name' : 'Add your name', nameSheet), act('library', 'Library', showLibrary))),
+    el('div', { className: 'head2' }, el('h1', { textContent: set.name ? `${set.name}’s reading` : 'My reading' }), only('user', set.name ? 'Change your name' : 'Add your name', nameSheet)),
     el('ul', { className: 'sums' }, tile(all.days, all.days === 1 ? 'day read' : 'days read'), tile(all.p.toLocaleString('en-GB'), all.p === 1 ? 'page read' : 'pages read'), tile(spent(all.ms).replace(/(h .*)min/, '$1m'), 'reading time'), tile(pace ? pace.sec.toFixed(2) + ' s' : '–', 'for each word')),
     el('h2', { textContent: 'Days you read' }), el('div', { className: 'calnav' }, nav('prev', 'Earlier weeks', weeks, flat[0].key <= first), el('span', { textContent: `${flat[0].date.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })} to ${calSkip ? flat.at(-1).date.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : 'today'}` }), nav('next', 'Later weeks', -weeks, !calSkip)),
     grid, el('p', { className: 'small' }, 'Less', el('span', { className: 'key4' }, ...[0, 1, 2, 3, 4].map(n => el('span', {}, el('i', { className: 'lv lv' + n })))), 'More. Tap a day to see it.'), day,
@@ -916,14 +921,14 @@ async function bringIn(file) {
 /* ---------- controls ---------- */
 $('#file').onchange = e => { const list = [...e.target.files]; e.target.value = ''; addFiles(list); };
 $('#dir').onchange = e => { const list = [...e.target.files].filter(isPdf); e.target.value = ''; if (list.length) addFiles(list); else say('There are no PDF files in this folder.'); };
-// Phones and tablets cannot pick a folder from a web page; the Android app can.
-$('#folderBtn').hidden = !native?.openFolder && /Android|iPhone|iPad|Mobile/.test(navigator.userAgent); $('#folderBtn').onclick = addFolder; $('#stopBtn').onclick = () => { stopAdding = true; };
+// Phones and tablets cannot pick a folder from a web page; the Android app can. With nothing to choose, Add goes straight to the files.
+const phoneWeb = !native?.openFolder && /Android|iPhone|iPad|Mobile/.test(navigator.userAgent); $('#addBtn').onclick = () => phoneWeb ? $('#file').click() : addSheet(); $('#stopBtn').onclick = () => { stopAdding = true; };
 $('#sortBtn').onclick = () => { sort = sort === 'recent' ? 'title' : 'recent'; shelfPage = 0; drawShelf(); }; $('#shelfPrev').onclick = () => turnShelf(-1); $('#shelfNext').onclick = () => turnShelf(1);
 let lx = null; $('#library').addEventListener('touchstart', e => { lx = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
 $('#library').addEventListener('touchend', e => { if (!lx) return; const dx = e.changedTouches[0].clientX - lx[0], dy = e.changedTouches[0].clientY - lx[1]; lx = null; if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) turnShelf(dx < 0 ? 1 : -1); });
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', async e => { e.preventDefault(); if (!$('#library').hidden) addFiles([...e.dataTransfer.files].filter(isPdf)); });
-$('#setBtn').onclick = settingsSheet; $('#statsBtn').onclick = showStats; $('#menuBtn').onclick = $('#dots').onclick = menu; $('#libBtn').onclick = showLibrary;
+$('#setBtn').onclick = settingsSheet; $('#statsBtn').onclick = showStats; $('#shelfBtn').onclick = showLibrary; $('#menuBtn').onclick = $('#dots').onclick = menu; $('#libBtn').onclick = showLibrary;
 let qt; $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { shelfPage = 0; drawShelf(); }, 300); }; $('#qclear').onclick = () => { $('#q').value = ''; shelfPage = 0; drawShelf(); $('#q').focus(); };
 $('#fullBtn').onclick = $('#exitFull').onclick = toggleFull;
 $('#next').onclick = () => turn(1); $('#prev').onclick = () => turn(-1);
@@ -1047,7 +1052,7 @@ let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() 
 const APP = native?.version?.(), getUpdate = () => JSON.parse(localStorage.getItem('plainpage-update') || '{}');
 let asked = false, answer = '';
 function drawUpdate() {
-  const { tag } = getUpdate(), on = newer(tag, APP), box = $('#updates'); $('#setBtn').classList.toggle('dot', on); $('#setBtn').setAttribute('aria-label', on ? 'Settings, an update is available' : 'Settings'); if (!box || !APP) return;
+  const { tag } = getUpdate(), on = newer(tag, APP), box = $('#updates'); $('#setBtn').classList.toggle('dot', on); $('#setBtn').ariaLabel = on ? 'Settings, an update is available' : null; if (!box || !APP) return;
   const say = el('p', { id: 'appver', textContent: answer || (on ? `Version ${tag.slice(1)} of Plainpage is available. You have ${APP}.` : `Version ${APP}`) }); say.setAttribute('role', 'status');
   box.replaceChildren(el('h3', { textContent: 'Version' }), say, on ? act('save', 'Get the update', updateSheet, 'primary') : act('update', 'Check for updates', () => checkUpdate(true)));
 }

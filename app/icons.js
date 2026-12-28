@@ -1,7 +1,7 @@
 // Simple line icons, drawn for this app. Each is one path on a 24 by 24 grid.
 const gear = (() => {
   const p = (r, deg) => [12 + r * Math.cos(deg * Math.PI / 180), 12 + r * Math.sin(deg * Math.PI / 180)].map(n => n.toFixed(1)).join(' ');
-  let d = ''; for (let i = 0; i < 8; i++) { const a = i * 45; d += `${i ? 'L' : 'M'}${p(7.2, a - 14)}L${p(10, a - 9)}L${p(10, a + 9)}L${p(7.2, a + 14)}`; }
+  let d = ''; for (let i = 0; i < 6; i++) { const a = i * 60 - 30; d += `${i ? 'L' : 'M'}${p(7, a - 21)}L${p(10.2, a - 13)}L${p(10.2, a + 13)}L${p(7, a + 21)}`; }
   return d + 'zM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0';
 })();
 const PATHS = {
@@ -15,7 +15,7 @@ const PATHS = {
   undo: 'M9 5L4 10l5 5M4 10h10a5.500 5.500 0 0 1 0 11h-3', move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3', trash: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10.500v6.500M14 10.500v6.500',
   reset: 'M4 4v6h6M4.500 10A8 8 0 1 1 4 14', save: 'M12 3v12M7 10.500l5 5 5-5M4 20h16', bring: 'M12 16V4M7 8.500l5-5 5 5M4 20h16', backup: 'M4 8h16v12H4zM3 4h18v4H3zM12 11v6M9.500 14.500L12 17l2.500-2.500', update: 'M20 4v6h-6M4 20v-6h6M19.500 10A8 8 0 0 0 5 8M4.500 14A8 8 0 0 0 19 16',
   zoomin: 'M17 10.5a6.500 6.500 0 1 1-13 0a6.500 6.500 0 1 1 13 0M15.500 15.500L21 21M10.500 7.700v5.600M7.700 10.500h5.600', zoomout: 'M17 10.5a6.500 6.500 0 1 1-13 0a6.500 6.500 0 1 1 13 0M15.500 15.500L21 21M7.700 10.500h5.600',
-  chart: 'M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4z', user: 'M16 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7',
+  chart: 'M3 21h18M5 21v-7h3.500v7M10.200 21V4h3.500v17M15.500 21V10H19v11', user: 'M16 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7',
   info: 'M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 11v6M12 7.500h.1', sort: 'M4 6h10M4 12h7M4 18h4M18 5v14M14.500 15.500L18 19l3.500-3.500',
 };
 export function icon(name) {
