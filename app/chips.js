@@ -9,6 +9,8 @@ export function hidden(text, c) {
 }
 // Footnotes that some paragraph points to. Only these can be folded or hidden: the others have no place to open from.
 export const ownedNotes = blocks => new Set(blocks.flatMap(b => [...(b.notes || []).map(n => n.id), ...(b.about || [])]));
+// The raised numbers and signs after the names of the authors, which point to their addresses. "Lee Jr" in raised letters is no number.
+export const numbersIn = b => b.marks.filter(m => m.t === 'sup' && !/\p{L}{2}/u.test(b.text.slice(m.s, m.e))).sort((a, z) => a.s - z.s);
 // The addresses of the authors, one to a line: a paragraph can hold several, each behind its raised number.
 export function addressesIn(b) {
   const cuts = b.marks.filter(m => m.t === 'sup' && m.s > 0 && /[\s.,;|]$/.test(b.text.slice(0, m.s)) && /^\s*[\p{L}\d]/u.test(b.text.slice(m.e))).map(m => m.s), at = [0, ...cuts, b.text.length];
