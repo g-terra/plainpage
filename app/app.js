@@ -17,6 +17,7 @@ import { newer } from './update.js';
 import { icon } from './icons.js';
 import { unitsOf } from './units.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
+import { isLoop, circled } from './lasso.js';
 
 const native = window.PlainpageNative; // present only inside the Android app
 const VERSION = 21; // raise when conversion rules change, so saved articles are rebuilt
@@ -31,14 +32,13 @@ const act = (ic, text, onclick, cls = '') => el('button', { className: 'btn ' + 
 const only = (ic, name, onclick, cls = '') => el('button', { className: 'btn icon ' + cls, onclick, ariaLabel: name, title: name }, icon(ic));
 const toggle = (ic, name, on, fn) => { const b = el('button', { className: 'switch', onclick: () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); fn(v); } }, icon(ic), el('span', { textContent: name }), el('i', { className: 'knob' })); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', !!on); return b; };
 for (const n of document.querySelectorAll('[data-icon]')) { n.prepend(icon(n.dataset.icon)); if (n.ariaLabel && !n.title) n.title = n.ariaLabel; }
-const KINDS = { key: 'Key idea', evidence: 'Evidence', question: 'Question', note: 'Note' };
 const flow = $('#flow'), sheet = $('#sheet'), marker = $('#marker');
 
 let rec = null, pdf = null, sec = 0, page = 0, pages = 1, step = 1, pick = null, compare = false, one = false, para = 0, drawn = 0;
 
 /* ---------- settings ---------- */
 const RANGES = { size: [16, 44, 1], letters: [0, 15, 1], lines: [13, 26, 1], margin: [0, 32, 2] };
-const set = Object.assign({ font: 'Atkinson', size: 22, letters: 4, lines: 17, margin: 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'both', fit: 'page', chips: 'fold', buttons: true, pen: 'key', side: { wide: 'left', tall: 'left' }, goals: false, minutes: 5, daily: 2, name: '', askedName: false }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
+const set = Object.assign({ font: 'Atkinson', size: 22, letters: 4, lines: 17, margin: 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'both', fit: 'page', chips: 'fold', buttons: true, side: { wide: 'left', tall: 'left' }, goals: false, minutes: 5, daily: 2, name: '', askedName: false }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
 if (set.size < 16) set.size = [18, 20, 22, 25, 28, 32, 37][set.size] || 22; // settings saved by the first version
 if (!set.leftNotebook) { set.side = { wide: 'left', tall: 'left' }; set.leftNotebook = true; } // the notebook moved to the left; Move still changes it
 if (set.cites === 'full' || set.notes === 'full') set.chips = 'full';
@@ -226,7 +226,7 @@ function fill(node, b) {
     else {
       let n = el('span'); const sign = b.marks.find(m => m.t === 'sign' && m.s <= s && m.e >= e); if (sign) n.append(signOf(sign)); else pieces(n, view.slice(s, e), s); n._s = s; n._e = e; const leaf = n;
       for (const m of b.marks) { const tag = m.t === 'i' ? ital : m.t === 'b' && heavy ? null : TAGS[m.t]; if (m.s <= s && m.e >= e && tag && b.type !== 'heading') n = el(tag, {}, n); }
-      for (const m of hl) if (m.s <= s && m.e >= e) { leaf.classList.add('hl', m.kind === 'note' ? 'key' : m.kind); if (m.id) leaf.markId = m.id; }
+      for (const m of hl) if (m.s <= s && m.e >= e) { leaf.classList.add('hl', m.id ? 'key' : m.kind); if (m.id) leaf.markId = m.id; }
       node.append(n);
     }
     for (const m of hl) if (m.id && m.e === e && m.last && (m.note || m.ink)) node.append(Object.assign(el('button', { className: 'pin', type: 'button', textContent: 'my note' }), { pin: m.id }));
@@ -445,7 +445,7 @@ function atLeaf(keep, went) {
 function drawOver() {
   const over = $('#over'); if (!over) return; const { x, y, y2, k } = view, out = [];
   const put = (r, cls, id) => { if (r.y2 < y || r.y > y2) return; const n = el('i', { className: 'hl ' + cls }); if (id) n.dataset.mark = id; Object.assign(n.style, { left: (r.x - x) * k - 1 + 'px', top: (r.y - y) * k + 'px', width: (r.x2 - r.x) * k + 2 + 'px', height: (r.y2 - r.y) * k + 'px' }); out.push(n); };
-  const all = [...rec.marks.map(m => ({ ...m, cls: m.kind === 'note' ? 'key' : m.kind })), ...(pick?.ranges || []).map(r => ({ ...r, cls: 'pick' })), ...(found ? [{ ...found, cls: 'found' }] : [])];
+  const all = [...rec.marks.map(m => ({ ...m, cls: 'key' })), ...(pick?.ranges || []).map(r => ({ ...r, cls: 'pick' })), ...(found ? [{ ...found, cls: 'found' }] : [])];
   for (const m of all) {
     const p = places.get(m.block); if (!p) continue; const rects = rectsOf(p, m.s, m.e, leaf); rects.forEach(r => put(r, m.cls, m.id));
     const z = m.id && m.last && (m.note || m.ink) && p.slice(m.s, m.e).findLast(Boolean);
@@ -585,8 +585,11 @@ function rangesBetween(a, z) {
   if (!z || (z.block === a.block && z.at <= a.at)) z = { block: a.block, at: B[a.block].text.length };
   const out = [];
   for (let i = a.block; i <= z.block; i++) { const s = i === a.block ? a.at : 0, e = i === z.block ? z.at : B[i].text.length; if (e > s && B[i].type !== 'math' && (i === a.block || shown(B[i]))) out.push({ block: i, s, e }); }
-  // Fingers are imprecise: snap both ends to whole words.
-  const word = c => c && /[\p{L}\p{N}'’]/u.test(c);
+  return wholeWords(out);
+}
+// Fingers are imprecise: snap both ends to whole words.
+function wholeWords(out) {
+  const B = rec.data.blocks, word = c => c && /[\p{L}\p{N}'’]/u.test(c);
   for (const q of out) {
     const t = B[q.block].text;
     while (q.s < q.e && /\s/.test(t[q.s])) q.s++; while (q.e > q.s && /\s/.test(t[q.e - 1])) q.e--;
@@ -607,18 +610,21 @@ function sentenceAt(b, off) {
 const redraw = ids => { if (orig) return drawOver(); for (const id of new Set(ids)) { const n = flow.querySelector(`[data-b="${id}"]`); if (!n) continue; const t = n.querySelector('figcaption') || n; if (t.tagName === 'FIGURE') continue; t.replaceChildren(); fill(t, rec.data.blocks[id]); drawPictures(drawn, t); } flow.scrollLeft = page * step; };
 function setPick(ranges, group) {
   const old = pick?.ranges || []; pick = { ranges, group }; redraw([...old, ...ranges].map(r => r.block));
-  marker.querySelector('[data-act=remove]').hidden = !group; marker.hidden = false; marker.classList.remove('top');
+  const act = n => marker.querySelector(`[data-act=${n}]`), noted = group && rec.marks.some(m => m.id === group && (m.note || m.ink));
+  act('highlight').hidden = !!group; act('remove').hidden = !group; act('note').lastChild.textContent = noted ? 'Open note' : 'Add note'; marker.hidden = false; marker.classList.remove('top');
   const pr = $('#page').getBoundingClientRect(); marker.style.left = pr.left + pr.width / 2 + 'px'; marker.style.maxWidth = pr.width - 16 + 'px'; marker.style.setProperty('--low', innerHeight - pr.bottom + 12 + 'px'); marker.style.setProperty('--high', pr.top + 8 + 'px');
   const box = marker.getBoundingClientRect();
   if ([...$('#page').querySelectorAll('.pick')].some(n => [...n.getClientRects()].some(q => q.bottom > box.top && q.left >= 0 && q.left < innerWidth))) marker.classList.add('top');
 }
 function hidePick() { const old = pick?.ranges || []; pick = null; marker.hidden = true; if (rec && old.length) redraw(old.map(r => r.block)); }
-function applyMark(kind) {
-  if (kind) { set.pen = kind; applySettings(); }  // the pen keeps using the kind chosen last
-  const { ranges, group } = pick, prev = group && rec.marks.find(m => m.id === group && m.last);
-  rec.marks = rec.marks.filter(m => m.id !== group);
-  const id = group || Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  ranges.forEach((r, i) => rec.marks.push({ ...r, id, kind: kind || prev?.kind || 'note', last: i === ranges.length - 1, ...(i === ranges.length - 1 && prev ? { note: prev.note, ink: prev.ink } : {}) }));
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+function highlight(ranges, wait) {
+  const before = rec.marks; rec.marks = addMark(before, ranges, newId());
+  save(wait); redraw([...ranges, ...before.filter(m => !rec.marks.includes(m))].map(r => r.block));
+}
+// A note gets a highlight of its own, also when its words were highlighted before.
+function markForNote() {
+  const { ranges } = pick, id = newId(); rec.marks = [...rec.marks, ...ranges.map((r, i) => ({ ...r, id, kind: 'key', last: i === ranges.length - 1 }))];
   save(); hidePick(); redraw(ranges.map(r => r.block)); return id;
 }
 function pickMark(id) { setPick(rec.marks.filter(m => m.id === id).map(({ block, s, e }) => ({ block, s, e })), id); }
@@ -649,8 +655,8 @@ function takeSelection() {
 flow.addEventListener('scroll', () => { if (Math.abs(flow.scrollLeft - page * step) > 1) flow.scrollLeft = page * step; });
 marker.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !pick) return;
-  if (b.dataset.kind) applyMark(b.dataset.kind);
-  else if (b.dataset.act === 'note') noteSheet(applyMark(), true);
+  if (b.dataset.act === 'highlight') { const r = pick.ranges; hidePick(); highlight(r); }
+  else if (b.dataset.act === 'note') pick.group ? noteSheet(pick.group) : noteSheet(markForNote(), true);
   else if (b.dataset.act === 'remove') { const g = pick.group; hidePick(); removeMark(g); } else hidePick();
 });
 
@@ -670,14 +676,14 @@ function menu() {
   const tile = (ic, t, fn, on) => { const b = act(ic, t, fn); if (on !== undefined) b.setAttribute('aria-pressed', on); return b; };
   // A switch changes the page behind the menu, and the menu stays open.
   const again = fn => () => { fn(); const y = sheet.scrollTop; if ($('#sheetbody h2')?.textContent === 'Menu') { menu(); sheet.scrollTop = y; } };
-  const choice = (name, opts, now, fn) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'parts' }, ...opts.map(([v, ic, t]) => { const b = tile(ic, t, again(() => fn(v)), now === v); if (KINDS[v]) b.classList.add('ink', v); return b; })));
+  const choice = (name, opts, now, fn) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'parts' }, ...opts.map(([v, ic, t]) => { const b = tile(ic, t, again(() => fn(v)), now === v); return b; })));
   const chip = k => v => { set[k] = v ? set.chips : 'hide'; applySettings(); showSection(sec, rec.pos.block, false, rec.pos.at); };
   openSheet('Menu',
     el('div', { className: 'quick' }, tile('contents', 'Contents', contents), tile('search', 'Search', () => searchSheet('')), tile('marks', `Marks and notes (${n})`, notes),
       tile('notebook', 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook()), nbOpen), orig ? tile('text', 'Page size', fitSheet) : tile('text', 'Text and spacing', textSheet),
       ...(full ? [tile('unfull', 'Exit full screen', then(toggleFull)), tile('library', 'Library', then(showLibrary))] : [])),
     choice('Show the article as', [['text', 'text', 'Text'], ['pdf', 'page', 'Original PDF'], ['both', 'both', 'Both']], orig ? 'pdf' : compare ? 'both' : 'text', setView),
-    choice('The pen highlights', ['key', 'evidence', 'question'].map(k => [k, 'pen', KINDS[k]]), set.pen, k => { set.pen = k; applySettings(); }),
+    el('p', { textContent: 'To highlight, draw the pen along the words, or draw a loop around them.' }),
     el('div', { className: 'switches' },
       ...(orig ? [] : [toggle('paragraph', 'One paragraph at a time', one, v => { one = v; showSection(sec, rec.pos.block, false, rec.pos.at); }), toggle('refs', 'References in the text', set.cites !== 'hide', chip('cites')), toggle('note', 'Footnotes in the text', set.notes !== 'hide', chip('notes'))]),
       ...(full ? [] : [toggle('bar', 'Progress and page buttons', set.buttons, then(toggleButtons))])),
@@ -741,7 +747,7 @@ function drawInk(cv, ink) {
   for (const s of ink) drawStroke(g, s, 2.8 / w);
 }
 function markList() {
-  return [...new Set(rec.marks.map(m => m.id))].map(id => { const all = rec.marks.filter(m => m.id === id).sort((a, b) => a.block - b.block || a.s - b.s), last = all.find(m => m.last); return { id, kind: last.kind, note: last.note, ink: last.ink, block: all[0].block, s: all[0].s, text: quote(id), sec: rec.data.sections.findIndex(s => all[0].block >= s.from && all[0].block <= s.to), page: rec.data.blocks[all[0].block].page }; }).sort((a, b) => a.block - b.block || a.s - b.s);
+  return [...new Set(rec.marks.map(m => m.id))].map(id => { const all = rec.marks.filter(m => m.id === id).sort((a, b) => a.block - b.block || a.s - b.s), last = all.find(m => m.last); return { id, note: last.note, ink: last.ink, block: all[0].block, s: all[0].s, text: quote(id), sec: rec.data.sections.findIndex(s => all[0].block >= s.from && all[0].block <= s.to), page: rec.data.blocks[all[0].block].page }; }).sort((a, b) => a.block - b.block || a.s - b.s);
 }
 function notes() {
   const all = markList(), books = (rec.notebook || []).map((b, i) => [b, i]).filter(([b]) => b.ink.length);
@@ -749,7 +755,7 @@ function notes() {
   if (!all.length && books.length) return openSheet('Marks and notes', ...bookList);
   if (!all.length) return openSheet('Marks and notes', el('p', { textContent: 'Nothing marked yet. Tap a sentence in the article to mark it or add a note.' }));
   const ul = el('ul', { className: 'list' }, ...all.map(m => {
-    const b = el('button', { onclick: () => { sheet.close(); showSection(m.sec, m.block, false, m.s); openHidden(m.block); } }, el('span', { className: `hl ${m.kind === 'note' ? 'key' : m.kind}`, textContent: KINDS[m.kind] }), el('div', { textContent: m.text }));
+    const b = el('button', { onclick: () => { sheet.close(); showSection(m.sec, m.block, false, m.s); openHidden(m.block); } }, el('b', { textContent: `Page ${m.page}` }), el('div', { textContent: m.text }));
     if (m.note) b.append(el('div', {}, el('b', { textContent: 'Note: ' }), m.note));
     if (m.ink) { const cv = el('canvas', { className: 'inkimg' }); b.append(cv); requestAnimationFrame(() => { cv.style.height = cv.clientWidth * 220 / 560 + 'px'; drawInk(cv, m.ink); }); }
     return el('li', {}, b);
@@ -758,7 +764,7 @@ function notes() {
 }
 function exportNotes() {
   let out = `# ${rec.title}\n`, s = -1;
-  for (const m of markList()) { if (m.sec !== s) { s = m.sec; out += `\n## ${rec.data.sections[s].title}\n`; } out += `\n**${KINDS[m.kind]}** (page ${m.page})\n> ${m.text.replace(/\n/g, '\n> ')}\n`; if (m.note) out += `\nNote: ${m.note}\n`; if (m.ink) out += '\n(Handwritten note: open the article to see it)\n'; }
+  for (const m of markList()) { if (m.sec !== s) { s = m.sec; out += `\n## ${rec.data.sections[s].title}\n`; } out += `\nPage ${m.page}\n\n> ${m.text.replace(/\n/g, '\n> ')}\n`; if (m.note) out += `\nNote: ${m.note}\n`; if (m.ink) out += '\n(Handwritten note: open the article to see it)\n'; }
   saveFile(new Blob([out], { type: 'text/markdown' }), rec.title.replace(/[^\p{L}\p{N} -]/gu, '').slice(0, 60).trim() + ' notes.md');
 }
 async function saveFile(blob, name) {
@@ -916,11 +922,34 @@ area.addEventListener('touchend', e => { if (!tx) return; const dx = e.changedTo
 }
 pg.addEventListener('click', e => { if (e.target === pg) hidePick(); });
 
-/* ---------- pen on the text: drag to highlight, tap as with a finger ---------- */
+/* ---------- pen on the text: drag or draw a loop to highlight, tap as with a finger ---------- */
 let stroke = null, lastPen = 0;
 const caretAt = (x, y) => { if (orig) return wordAt(x, y, true); const f = flow.getBoundingClientRect(); x = Math.min(f.right - 2, Math.max(f.left + 1, x)); y = Math.min(f.bottom - 2, Math.max(f.top + 1, y)); const p = document.caretPositionFromPoint?.(x, y), q = p ? null : document.caretRangeFromPoint?.(x, y); const n = p?.offsetNode || q?.startContainer; return n && flow.contains(n) ? offsetOf(n, p ? p.offset : q.startOffset) : null; };
+const lineHigh = () => orig ? 13 * view.k : set.size * set.lines / 10;
+// Every word on the screen, with its place in the text and on the screen, in reading order.
+function wordsShown() {
+  const out = [];
+  if (orig) {
+    const q = $('#over').getBoundingClientRect(), { x, y, k } = view;
+    for (const b of blocksOn(leaf)) if (b.type !== 'math') for (const m of b.text.matchAll(/\S+/g)) { // a word split over two lines has two places
+      const s = m.index, e = s + m[0].length; for (const r of rectsOf(places.get(b.id) || [], s, e, leaf)) out.push({ block: b.id, s, e, x: q.left + (r.x - x) * k, x2: q.left + (r.x2 - x) * k, y: q.top + (r.y - y) * k, y2: q.top + (r.y2 - y) * k });
+    }
+    return out;
+  }
+  const r = document.createRange();
+  for (const n of visible()) {
+    const walk = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+    for (let t; t = walk.nextNode();) {
+      const at = t.parentElement._s; if (at === undefined || t.parentElement.tagName === 'BUTTON') continue;
+      for (const m of t.data.matchAll(/\S+/g)) { r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length); for (const q of r.getClientRects()) out.push({ block: +n.dataset.b, s: at + m.index, e: at + m.index + m[0].length, x: q.left, x2: q.right, y: q.top, y2: q.bottom }); }
+    }
+  }
+  return out;
+}
 function strokeRanges(pts) {
-  const ys = pts.map(p => p[1]), line = orig ? 13 * view.k : set.size * set.lines / 10, xs = pts.map(p => p[0]); let a, z;
+  const ys = pts.map(p => p[1]), line = lineHigh(), xs = pts.map(p => p[0]); let a, z;
+  // A loop takes what is inside it. A very flat one that holds no word is read as a stroke along the line.
+  if (isLoop(pts, line)) { const r = wholeWords(circled(wordsShown(), pts)); if (r.length || Math.max(...ys) - Math.min(...ys) >= line * 0.9) return r; }
   // A stroke along one line is read at its middle height, so a slanted hand does not catch the next line.
   if (Math.max(...ys) - Math.min(...ys) < line * 0.9) { const y = [...ys].sort((p, q) => p - q)[ys.length >> 1]; a = caretAt(Math.min(...xs), y); z = caretAt(Math.max(...xs), y); }
   else { a = caretAt(...pts[0]); z = caretAt(...pts.at(-1)); }
@@ -933,13 +962,17 @@ pg.addEventListener('pointerdown', e => {
   const r = pg.getBoundingClientRect(), d = devicePixelRatio, cv = el('canvas', { id: 'trail' }); cv.width = r.width * d; cv.height = r.height * d;
   Object.assign(cv.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
   const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, -r.left * d, -r.top * d); g.lineCap = g.lineJoin = 'round'; g.lineWidth = orig ? 11 * view.k : set.size * 0.9;
-  const rub = (e.buttons & 32) > 0; g.strokeStyle = rub ? '#999' : getComputedStyle(document.documentElement).getPropertyValue('--' + set.pen);
-  stroke = { id: e.pointerId, pts: [[e.clientX, e.clientY]], cv, g, rub, target: e.target }; try { pg.setPointerCapture(e.pointerId); } catch {}
+  const rub = (e.buttons & 32) > 0; g.strokeStyle = rub ? '#999' : getComputedStyle(document.documentElement).getPropertyValue('--key');
+  stroke = { id: e.pointerId, pts: [[e.clientX, e.clientY]], cv, g, rub, loop: false, target: e.target }; try { pg.setPointerCapture(e.pointerId); } catch {}
 });
 pg.addEventListener('pointermove', e => {
   if (!stroke || e.pointerId !== stroke.id) return; const { g, pts, cv } = stroke, [x, y] = pts.at(-1);
   if (!cv.isConnected) { if (Math.hypot(e.clientX - pts[0][0], e.clientY - pts[0][1]) < 10) return; document.body.append(cv); }
   g.beginPath(); g.moveTo(x, y); g.lineTo(e.clientX, e.clientY); g.stroke(); pts.push([e.clientX, e.clientY]);
+  // Once the stroke closes into a loop it is drawn as a thin line, so the reader sees that the words inside will be taken.
+  const loop = isLoop(pts, lineHigh()); if (loop === stroke.loop) return; stroke.loop = loop;
+  if (loop) { g.save(); g.lineWidth = 3; g.strokeStyle = '#000'; } else g.restore();
+  g.clearRect(0, 0, innerWidth, innerHeight); g.beginPath(); pts.forEach(p => g.lineTo(...p)); g.stroke();
 });
 const endStroke = e => {
   if (!stroke || e.pointerId !== stroke.id) return; const { pts, cv, rub, target } = stroke; if (e.type === 'pointerup') pts.push([e.clientX, e.clientY]);
@@ -948,8 +981,7 @@ const endStroke = e => {
   if (!dragged) { if (penTouch) target.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: pts[0][0], clientY: pts[0][1] })); return; }
   penDragged = Date.now(); const ranges = strokeRanges(pts); if (!ranges.length) return;
   if (rub) return touching(rec.marks, ranges).forEach(removeMark);
-  const before = rec.marks; rec.marks = addMark(rec.marks, ranges, set.pen, Date.now().toString(36) + Math.random().toString(36).slice(2, 5));
-  save(1500); redraw([...ranges, ...before.filter(m => !rec.marks.includes(m))].map(r => r.block));
+  highlight(ranges, 1500);
 };
 pg.addEventListener('pointerup', endStroke); pg.addEventListener('pointercancel', endStroke);
 // The browser would otherwise start its own text selection or scrolling under the pen.

@@ -227,9 +227,12 @@ faults around and removed almost none, because the page model compares a line wi
 
 ## Marking
 - Tap a sentence to select it, or drag for an exact range.
-- Three marks with meanings: Key idea, Evidence, Question. Each also has its own underline style, so
-  they are distinct without colour.
-- Pen on the text: drag to highlight at once with the last kind used; tap to select a sentence; eraser end removes.
+- One kind of highlight, with a note attached to it if the reader wants one. There were three (Key idea, Evidence, Question); choosing
+  between them each time was more than a reader needs. Highlights made as one of the three are kept and look like all others.
+- Pen on the text: drag to highlight at once; tap to select a sentence; eraser end removes.
+- A loop drawn with the pen highlights the words inside it (`lasso.js`). There is no mode to switch on: a stroke that comes back to its start and has
+  room inside is a loop. It turns into a thin line when it closes. From the first word inside to the last, whole lines are taken, as in a sentence.
+  Lines that the loop does not reach, such as the rest of another column, stay out. A loop with the eraser end removes the highlights in it.
 - Pen pressure changes line width. Writing is saved 1.5 s after the last stroke, so saving never interrupts it.
 - Side notebook for the stylus: on the left of the text, movable to any side.
   Once a pen is used, touch no longer draws. Ink shrinks to fit after rotation and is never cut off.

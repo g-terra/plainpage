@@ -41,6 +41,11 @@ if (job === 'main') {
   // A very quick stroke on the next line must reach where the pen lifts
   sh(`adb shell input stylus swipe ${px(q[0] + 30, q[1] + 56)} ${px(q[0] + 330, q[1] + 57)} 60`); await wait(700);
   const quick = await run("return [...document.querySelectorAll('#flow .hl.key')].map(n=>n.textContent).join('')"); console.log('quick stroke:', quick); shot('3b-quick'); assert.ok(quick.length - hl.length > 20);
+  // A loop drawn with the stylus takes the words inside it, over more than one line
+  const lp = await run("const f=document.querySelector('#flow').getBoundingClientRect(), r=[...document.querySelectorAll('#flow p')].map(n=>n.getBoundingClientRect()).filter(r=>r.left>=f.left-2&&r.right<=f.right+2&&r.height>150)[1]; return [r.left+r.width/2,r.top+75,r.width*.35]");
+  const ring = Array.from({ length: 21 }, (_, i) => px(lp[0] - lp[2] * Math.cos(i * Math.PI / 10), lp[1] - 55 * Math.sin(i * Math.PI / 10)));
+  sh(`adb shell "${[`DOWN ${ring[0]}`, ...ring.slice(1).map(q => `MOVE ${q}`), `UP ${ring[20]}`].map(q => `input stylus motionevent ${q}`).join('; ')}"`); await wait(900);
+  const looped = (await run("return [...document.querySelectorAll('#flow .hl.key')].map(n=>n.textContent).join('')")).slice(quick.length); console.log('loop:', looped); shot('3c-loop'); assert.ok(looped.length > 60, 'the loop highlights what is inside');
   // Write in the notebook
   await tap('Menu'); await tap('Notebook'); await wait(600);
   const c = await run("const r=document.querySelector('#nbpage canvas').getBoundingClientRect(); return [r.left,r.top,r.width]");
