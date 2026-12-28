@@ -1933,17 +1933,23 @@ function placeNotes(flat, notes, front) {
   const linked = usesLinks(flat);
   const keysOf = b => b.marks.filter(m => m.t === 'sup').flatMap(m => [...b.text.slice(m.s, m.e).matchAll(/\d+/g)].filter(d => !POWER.test(b.text.slice(0, m.s)) && (!linked || !b.marks.some(q => q.t === 'link' && q.s <= m.s + d.index && q.e > m.s + d.index))).map(d => d[0]));
   const points = (b, k) => (b.type === 'para' || b.type === 'item') && (/\d/.test(k) ? keysOf(b).includes(k) : b.text.includes(k));
-  for (const n of notes) {
-    delete n.last; delete n.first; delete n.aside; if (n.side) { delete n.side; loose.push(n); continue; } const k = mark(n);
-    let own = k && flat.findLast(b => b.boxes.some(x => x.page === n.page) && points(b, k));
-    if (!own && k && notes.filter(o => mark(o) === k).length === 1) own = flat.findLast(b => b.page <= n.page && !(front.has(b) && b.page < n.page) && points(b, k));
-    if (!own) { loose.push(n); continue; }
+  const give = (own, n, k) => {
     let to = flat.indexOf(own) + 1; while (flat[to]?.type === 'note') to++;
     flat.splice(to, 0, n); (own.noteKeys ||= []).push(k);
     // Where the paragraph points to it, so the reader can open the footnote from there.
     const sup = own.marks.filter(m => m.t === 'sup').flatMap(m => [...own.text.slice(m.s, m.e).matchAll(/\d+|[*†‡§¶]+/g)].map(d => ({ s: m.s + d.index, e: m.s + d.index + d[0].length, t: d[0] })))
       .find(d => d.t === k && !(/\d/.test(k) && POWER.test(own.text.slice(0, d.s))) && !(linked && own.marks.some(q => q.t === 'link' && q.s <= d.s && q.e > d.s))), i = sup ? sup.s : own.text.indexOf(k);
     (own.notes ||= []).push({ s: i, e: i + k.length, key: k, note: n });
+  };
+  for (const n of notes) {
+    const side = n.side, k = mark(n); for (const key of ['last', 'first', 'aside', 'side']) delete n[key];
+    // What stands beside or under the first page belongs to the names, unless the text calls it with a raised number that is no
+    // link, in an article that links its references.
+    if (side) { const own = linked && /^\d/.test(k || '') && n.marks.some(m => m.t === 'sup' && m.s === 0) && flat.findLast(b => !front.has(b) && b.boxes.some(x => x.page === n.page) && points(b, k) && !b.noteKeys?.includes(k)); if (own) give(own, n, k); else loose.push(n); continue; }
+    let own = k && flat.findLast(b => b.boxes.some(x => x.page === n.page) && points(b, k));
+    if (!own && k && notes.filter(o => mark(o) === k).length === 1) own = flat.findLast(b => b.page <= n.page && !(front.has(b) && b.page < n.page) && points(b, k));
+    if (!own) { loose.push(n); continue; }
+    give(own, n, k);
   }
   return loose;
 }
