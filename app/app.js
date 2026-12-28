@@ -15,6 +15,7 @@ import { addPage, sumOf, paceOf, back, calendar, dropDays, dropArticle, mergeLog
 import { hidden, ownedNotes, unnumbered } from './chips.js';
 import { newer } from './update.js';
 import { icon } from './icons.js';
+import { PICTURE, SIZES } from './welcome.js';
 import { unitsOf } from './units.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
 
@@ -785,13 +786,40 @@ async function saveFile(blob, name) {
 }
 
 /* ---------- my reading: name, calendar, speed, deleting progress ---------- */
-// The name is the first step of setting up: until it is answered, the library shows nothing else. Who already has articles is past that, and is never asked later.
+// Setting up a new installation: welcome and name, the text, the first article. Until it is done, the library shows nothing else.
+// Who already has articles is past that, and never sees it later.
+let setupStep = 0;
 function askName() {
   if (shelf.length && !set.askedName) { set.askedName = true; applySettings(); }
-  const ask = !set.name && !set.askedName; $('#hello').hidden = !ask; $('#library').classList.toggle('first', ask);
+  const ask = !set.askedName; $('#library').classList.toggle('first', ask); $('#hello').hidden = !ask;
+  if (!ask) { setupStep = 0; $('#hello').replaceChildren(); } else if (!setupStep) welcome(1);
 }
-const saveName = v => { set.name = v.trim().slice(0, 40); set.askedName = true; applySettings(); askName(); if (!$('#stats').hidden) drawStats(); else drawShelf(); };
-$('#hello').onsubmit = e => { e.preventDefault(); saveName($('#helloName').value); }; $('#helloNo').onclick = () => saveName('');
+function welcome(n) {
+  const moved = setupStep && setupStep !== n; setupStep = n; const you = set.name ? ', ' + set.name : '', done = () => { set.askedName = true; applySettings(); askName(); };
+  const dots = el('div', { className: 'dots' }, ...[1, 2, 3].map(i => el('i', { className: i <= n ? 'on' : '' }))); dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', `Step ${n} of 3`);
+  const head = (title, text) => el('div', { className: 'head' }, el('h1', { textContent: title, tabIndex: -1 }), el('p', { textContent: text })), back = () => el('button', { className: 'btn', type: 'button', textContent: 'Back', onclick: () => welcome(n - 1) });
+  const next = (props = {}) => el('button', { className: 'btn primary', textContent: 'Continue', ...props }), kids = [el('div', { className: 'brand' }, el('b', { textContent: 'Plainpage' }), dots)];
+  if (n === 1) {
+    const box = el('input', { id: 'helloName', type: 'text', value: set.name, maxLength: 40, autocomplete: 'off' }), pic = el('template', { innerHTML: PICTURE }).content.firstChild;
+    kids.push(el('form', { onsubmit: e => { e.preventDefault(); set.name = box.value.trim(); applySettings(); welcome(2); } }, pic, head('Welcome to Plainpage', 'Crowded articles become calm pages. The author’s words stay the same.'),
+      el('div', {}, el('label', { htmlFor: 'helloName', textContent: 'What is your name?' }), box, el('p', { className: 'small', textContent: 'You can leave this empty. It stays on this device.' })), el('div', { className: 'foot' }, next())));
+  } else if (n === 2) {
+    const pickOne = (title, key, opts) => {
+      const all = opts.map(([name, v]) => { const b = el('button', { className: 'btn', textContent: key === 'size' ? 'Aa' : name, onclick: () => { set[key] = v; applySettings(); show(); } }); if (key === 'size') { b.ariaLabel = name; b.style.fontSize = v + 'px'; } else b.style.fontFamily = v; return [b, v]; });
+      const show = () => { for (const [b, v] of all) b.setAttribute('aria-pressed', set[key] === v); }, box = el('div', { className: 'pick ' + key }, ...all.map(x => x[0])); show(); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title);
+      return el('div', {}, el('b', { textContent: title }), box);
+    };
+    kids.push(head('Nice to meet you' + you, 'Pick the text that is easiest for you. You can change it later.'), el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line.' })),
+      pickOne('Text size', 'size', SIZES), pickOne('Letters', 'font', ['Atkinson', 'Lexend', 'OpenDyslexic'].map(f => [f, f])), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(3) })));
+  } else {
+    const way = (ic, title, text, onclick, cls = '') => el('button', { className: 'btn way ' + cls, onclick }, icon(ic), el('span', {}, el('b', { textContent: title }), el('span', { textContent: text })));
+    kids.push(head('You are ready' + you, 'What would you like to read first?'), el('div', { className: 'ways' }, way('add', 'Add my own PDF', 'Choose an article from this device', () => $('#file').click(), 'primary'),
+      way('page', 'Try a short sample', 'Two pages, to see how it works', () => addAll([{ name: 'sample.pdf', read: () => bytesOf(at('./sample.pdf')) }]))),
+      el('button', { className: 'btn plain', textContent: 'Go to my empty library', onclick: done }), el('div', { className: 'foot' }, back(), el('p', { className: 'small', textContent: 'Your files stay on this device.' })));
+  }
+  $('#hello').dataset.step = n; $('#hello').replaceChildren(...kids); if (moved) { say(''); $('#library').scrollIntoView(); $('#hello h1').focus(); }
+}
+const saveName = v => { set.name = v.trim().slice(0, 40); set.askedName = true; applySettings(); if (!$('#stats').hidden) drawStats(); else drawShelf(); };
 function nameSheet() {
   const box = el('input', { type: 'text', value: set.name, maxLength: 40, autocomplete: 'off', ariaLabel: 'Your name' });
   const form = el('form', { onsubmit: e => { e.preventDefault(); saveName(box.value); sheet.close(); } }, el('p', { textContent: 'Your name is only shown on this device. It is not sent anywhere.' }), el('p', {}, box), el('div', { className: 'row' }, el('button', { className: 'btn primary', textContent: 'Save' })));
@@ -1010,7 +1038,7 @@ const bytesOf = async url => { const r = await fetch(url); if (!r.ok) throw new 
 window.plainpageFolder = list => { if (list.length) addAll(list.map(([url, name]) => ({ name, read: () => bytesOf(url) }))); else say('There are no PDF files in this folder.'); };
 // The tablet's Back gesture closes the nearest thing first. False means there is nothing left to close.
 window.plainpageBack = () => {
-  if (sheet.open) sheet.close(); else if (pick) hidePick(); else if (full) toggleFull(); else if (!$('#reader').hidden || !$('#stats').hidden) showLibrary(); else return false;
+  if (sheet.open) sheet.close(); else if (pick) hidePick(); else if (full) toggleFull(); else if (!$('#reader').hidden || !$('#stats').hidden) showLibrary(); else if (setupStep > 1) welcome(setupStep - 1); else return false;
   return true;
 };
 native?.ready();
