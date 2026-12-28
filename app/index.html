@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-colour="yellow">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Plainpage</title>
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
-<main id="library">
+<main id="library" class="first">
   <div class="top"><h1>Plainpage</h1><div class="row"><button class="btn" id="statsBtn" data-icon="chart">My reading</button><button class="btn icon" id="setBtn" data-icon="settings" aria-label="Settings" aria-haspopup="dialog"></button></div></div>
-  <form id="hello" hidden><label for="helloName">What is your name?</label><div class="row"><input id="helloName" type="text" maxlength="40" autocomplete="off"><button class="btn primary">Save</button><button class="btn" type="button" id="helloNo">Not now</button></div></form>
+  <section id="hello" aria-label="Setting up" hidden></section>
   <p class="lead" id="intro" hidden>Add a PDF article. It is turned into calm, well-spaced pages. Your files stay on this device.</p>
   <div class="row">
     <label class="btn primary" for="file" data-icon="add">Add</label>
@@ -55,6 +55,6 @@
   <button data-act="highlight" data-icon="marks">Highlight</button><button data-act="note" data-icon="pen">Add note</button><button data-act="remove" data-icon="trash">Remove</button><button data-act="cancel" data-icon="close" aria-label="Cancel"></button>
 </div>
 <dialog id="sheet"><div id="sheetbody"></div></dialog>
-<script type="module" src="app.js?v=20"></script>
+<script type="module" src="app.js?v=21"></script>
 </body>
 </html>

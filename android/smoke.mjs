@@ -23,7 +23,17 @@ const pickerTap = async (want, name) => {
 const job = process.argv[2];
 if (job === 'main') {
   console.log('engine', await run('return navigator.userAgent'), 'secure', await run('return isSecureContext'));
-  assert.equal(await run('return !!window.PlainpageNative'), true); shot('1-library');
+  assert.equal(await run('return !!window.PlainpageNative'), true); shot('1-welcome');
+  // A new installation starts with four screens, and shows nothing else until they are done
+  const shown = () => run("return [...document.querySelectorAll('button,label.btn')].filter(b=>b.getClientRects().length).map(b=>b.textContent)");
+  assert.deepEqual(await shown(), ['Continue']); await run("document.querySelector('#helloName').value='Ana'"); await tap('Continue'); await wait(500); shot('1-colours');
+  assert.equal(await run("return document.querySelector('#hello h1').textContent"), 'Nice to meet you, Ana');
+  await tap('Black and white'); assert.equal(await run("return getComputedStyle(document.querySelector('#hello .primary')).backgroundColor"), 'rgb(0, 0, 0)'); await tap('Blue'); await tap('Continue'); await wait(500); shot('1-text');
+  await tap('Continue'); await wait(500); shot('1-first-article');
+  sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#hello h1').textContent"), 'Now the text'); await tap('Continue');
+  // The file picker of Android opens from here too
+  await press('Add my own PDF'); await wait(3000); assert.match(sh('adb shell dumpsys activity activities | grep -iE "ResumedActivity" || true'), /documentsui/i); sh('adb shell input keyevent BACK'); await wait(1200);
+  await tap('I will do it later'); assert.equal(await run("return document.querySelector('#hello').hidden"), true); await wait(300); shot('1-library');
   assert.match(await run("try { await fetch('https://example.com/'); return 'reached' } catch (e) { return 'blocked' }"), /blocked/);
   // The update check: a real answer from GitHub, and only Android may ask
   await tap('Settings'); if (await run("return [...document.querySelectorAll('#updates button')].some(b=>b.textContent.startsWith('Check'))")) await tap('Check for updates'); await until("/available|newest|Could not/.test(document.querySelector('#appver').textContent)", 'update check answers'); await wait(300);
@@ -74,8 +84,8 @@ if (job === 'main') {
   sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#reader').classList.contains('full')"), false);
   sh('adb shell input keyevent BACK'); await wait(1200); assert.equal(await run("return document.querySelector('#library').hidden"), false);
   const saved = await run("const s=await import('/store.js'); const d=(await s.allDocs())[0]; return {marks:d.marks.length,ink:d.notebook[0].ink.length}"); console.log('saved', saved); assert.ok(saved.marks > 0 && saved.ink > 0);
-  // My reading: the name is asked for once, a page that was read is counted, and everything can be deleted
-  await run("document.querySelector('#helloName').value='Ana'; document.querySelector('#hello').requestSubmit()"); assert.equal(await run("return document.querySelector('#hello').hidden"), true);
+  // My reading: the welcome does not come back, a page that was read is counted, and everything can be deleted
+  assert.equal(await run("return document.querySelector('#hello').hidden"), true);
   await tap('Open'); await until("document.querySelector('#flow p')", 'the article again'); await wait(900);
   // Two minutes for each page, without waiting for them
   await run("const real=Date.now.bind(Date); window.ahead=0; Date.now=()=>real()+window.ahead; if(document.querySelector('#next').disabled) document.querySelector('#prev').click()"); await wait(600);

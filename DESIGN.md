@@ -189,10 +189,16 @@ faults around and removed almost none, because the page model compares a line wi
 - One section at a time, in pages, not scrolling (scrolling smears on e-ink).
 - Spacing comes first, font second: research supports spacing more than special fonts.
 - "One paragraph at a time" hides everything else. A title is never alone on a page: it comes with the text under it.
+- A new installation starts with four short screens: welcome and name, the colours, the text (the spacing sliders, letters, text edges), the first article (an own PDF,
+  the sample, or later). OpenDyslexic is offered only in Text and spacing. Every answer can be left out. The screens never come back, and nobody who
+  already has articles sees them. Settings can add or change the name.
+- Colour schemes: yellow (at first), green, pink, blue, or black and white. Chosen while setting up, changed in Settings. A scheme is a light field
+  behind black words and a dark colour under white words, so all of them read in greys. The page of an article keeps its own page colour, and pictures
+  keep the colours of the author. Black and white also turns highlights grey; they keep their underline.
 - Library: search covers titles, article text and notes. The list is turned in pages, as many articles as fit, never scrolled.
 - Add takes one PDF (it opens), or several (they go to the library). Add a folder also reads the folders inside it. Google
   Drive is reported not to offer whole folders to other apps, so there the reader selects all files in the folder.
-- Settings holds what is rarely needed: reading goals, backup, updates.
+- Settings holds what is rarely needed: colours, reading goals, backup, updates.
 - Sliders for text size, letter/word spacing, line spacing and margins, with a live preview.
 - Pages turn only with a sideways swipe or the two arrow buttons, never by tapping the text or margins.
 - Full screen has its own button beside Menu. It hides every bar: swipe up for progress and page buttons, down to hide them;

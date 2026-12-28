@@ -15,6 +15,7 @@ import { addPage, sumOf, paceOf, back, calendar, dropDays, dropArticle, mergeLog
 import { hidden, ownedNotes, unnumbered } from './chips.js';
 import { newer } from './update.js';
 import { icon } from './icons.js';
+import { PICTURE, COLOURS } from './welcome.js';
 import { unitsOf } from './units.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
 import { isLoop, circled } from './lasso.js';
@@ -41,12 +42,16 @@ const RANGES = { size: [16, 44, 1], letters: [0, 15, 1], lines: [13, 26, 1], mar
 const set = Object.assign({ font: 'Atkinson', size: 22, letters: 4, lines: 17, margin: 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'both', fit: 'page', chips: 'fold', buttons: true, side: { wide: 'left', tall: 'left' }, goals: false, minutes: 5, daily: 2, name: '', askedName: false }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
 if (set.size < 16) set.size = [18, 20, 22, 25, 28, 32, 37][set.size] || 22; // settings saved by the first version
 if (!set.leftNotebook) { set.side = { wide: 'left', tall: 'left' }; set.leftNotebook = true; } // the notebook moved to the left; Move still changes it
+set.colour ||= 'yellow'; // the colour scheme, one of COLOURS
 if (set.cites === 'full' || set.notes === 'full') set.chips = 'full';
+// Few words fit on a narrow line, so even edges would leave holes in it.
+const edgesFor = width => width < 14 * set.size ? 'left' : '';
 function applySettings() {
   const r = document.documentElement;
-  r.dataset.paper = set.paper;
+  r.dataset.paper = set.paper; r.dataset.colour = set.colour;
   // Word gaps grow with letter gaps, otherwise words run together.
   for (const [k, v] of Object.entries({ '--font': set.font, '--size': set.size + 'px', '--ls': set.letters / 100 + 'em', '--ws': set.letters * 0.04 + 'em', '--lead': set.lines / 10, '--margin': set.margin + '%', '--align': set.edges === 'both' ? 'justify' : 'left' })) r.style.setProperty(k, v);
+  const sample = $('#preview p'); if (sample) sample.style.textAlign = edgesFor(sample.clientWidth);
   localStorage.setItem('plainpage-settings', JSON.stringify(set));
 }
 
@@ -57,9 +62,9 @@ async function showLibrary() {
   leavePage(); $('#stats').hidden = true;
   await flush(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   setFull(false, true); closeNotebook(true); $('#reader').hidden = true; $('#library').hidden = false; hidePick(); document.title = 'Plainpage';
-  await askName(); await readShelf(); drawToday(); checkUpdate();
+  await readShelf(); drawToday(); checkUpdate();
 }
-async function readShelf() { shelf = await store.allDocs(); $('#shelfbox').hidden = !shelf.length; $('#intro').hidden = shelf.length > 0; drawShelf(); }
+async function readShelf() { try { shelf = await store.allDocs(); } finally { askName(); } $('#shelfbox').hidden = !shelf.length; $('#intro').hidden = shelf.length > 0; drawShelf(); }
 const snippet = (d, h) => { const [a, m, z] = around(d.data.blocks[h.block].text, h.s, h.e); return el('span', {}, a, el('mark', { textContent: m }), z); };
 const hitButton = (d, h, go) => el('button', { className: 'hit', onclick: go }, el('b', { textContent: h.kind === 'note' ? 'Your note: ' + h.note : sectionName(d, h.block) }), snippet(d, h.kind === 'note' ? { ...h, e: Math.min(h.e, h.s + 120) } : h));
 const sectionName = (d, id) => { const s = d.data.sections.find(s => id >= s.from && id <= s.to); return !s || s.title === 'Start' ? 'First page' : s.title; };
@@ -274,7 +279,7 @@ function render(block, last, at, keep) {
   // Beside another pane the space is already narrow, so margins shrink with it.
   const side = (compare || nbOpen) && $('#stage').clientWidth > box.clientWidth * 1.3 ? 0.4 : 1;
   const W = Math.floor(Math.max(180, availW * (1 - 2 * set.margin * side / 100))), gap = 40;
-  Object.assign(flow.style, { width: W + 'px', columnWidth: W + 'px', columnGap: gap + 'px', textAlign: W < 14 * set.size ? 'left' : '' }); // few words fit on a narrow line, so even edges would leave holes in it
+  Object.assign(flow.style, { width: W + 'px', columnWidth: W + 'px', columnGap: gap + 'px', textAlign: edgesFor(W) });
   const list = one ? units()[para] : inSection();
   flow.replaceChildren(...list.map(b => blockNode(b, W, H)));
   step = W + gap; pages = Math.max(1, Math.round((flow.scrollWidth + gap) / step));
@@ -709,20 +714,24 @@ function report() {
   const d = el('details', {}, el('summary', { textContent: 'Show the text that was left out' }), ...heads.slice(0, 300).map(r => el('p', { className: 'small', textContent: `Page ${r.page}: ${r.text}` })));
   openSheet('What was changed in this PDF', ...lines.map(t => el('p', { textContent: t })), ...(heads.length ? [d] : []));
 }
+// Sliders show their effect in the preview at once. `done` runs when the finger lifts: in an article, the page is laid out again.
+function slider(name, key, show, done = () => {}) {
+  const [min, max, st] = RANGES[key], val = el('output', { textContent: show(set[key]) }), inp = el('input', { type: 'range', min, max, step: st, value: set[key] }); inp.setAttribute('aria-label', name);
+  const live = v => { set[key] = Math.min(max, Math.max(min, v)); inp.value = set[key]; val.textContent = show(set[key]); inp.setAttribute('aria-valuetext', show(set[key])); applySettings(); };
+  const step = d => el('button', { className: 'btn', type: 'button', textContent: d < 0 ? '−' : '+', ariaLabel: (d < 0 ? 'Less: ' : 'More: ') + name, onclick: () => { live(set[key] + d * st); done(); } });
+  inp.oninput = () => live(+inp.value); inp.onchange = done;
+  return el('div', { className: 'slide' }, el('div', { className: 'slidename' }, el('b', { textContent: name }), val), el('div', { className: 'track' }, step(-1), inp, step(1)));
+}
+// The spacing settings, the same while setting up and in an article.
+const spacing = done => [slider('Text size', 'size', String, done), slider('Letter and word spacing', 'letters', v => v ? String(v) : 'None', done), slider('Line spacing', 'lines', v => (v / 10).toFixed(1), done), slider('Margins', 'margin', v => v + '%', done)];
+const EDGES = [['both', 'Even on both sides'], ['left', 'Even on the left']];
 function textSheet() {
   const group = (name, key, opts) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'row' }, ...opts.map(([v, t]) => { const b = el('button', { className: 'btn', textContent: t, onclick: () => change(key, v) }); b.setAttribute('aria-pressed', set[key] === v); if (key === 'font') b.style.fontFamily = v; return b; })));
   const change = async (k, v) => { set[k] = v; if (k === 'chips') for (const c of ['cites', 'notes']) if (set[c] !== 'hide') set[c] = v; applySettings(); await document.fonts.load(`20px ${set.font}`); await document.fonts.load(`bold 20px ${set.font}`); relayout(); const y = sheet.scrollTop; textSheet(); sheet.scrollTop = y; };
-  // Sliders show their effect in the preview at once; the page is laid out again when the finger lifts.
-  const slider = (name, key, show) => {
-    const [min, max, st] = RANGES[key], val = el('output', { textContent: show(set[key]) }), inp = el('input', { type: 'range', min, max, step: st, value: set[key] }); inp.setAttribute('aria-label', name);
-    const live = v => { set[key] = Math.min(max, Math.max(min, v)); inp.value = set[key]; val.textContent = show(set[key]); inp.setAttribute('aria-valuetext', show(set[key])); applySettings(); };
-    const step = d => el('button', { className: 'btn', textContent: d < 0 ? '−' : '+', ariaLabel: (d < 0 ? 'Less: ' : 'More: ') + name, onclick: () => { live(set[key] + d * st); relayout(); } });
-    inp.oninput = () => live(+inp.value); inp.onchange = relayout;
-    return el('div', { className: 'slide' }, el('div', { className: 'slidename' }, el('b', { textContent: name }), val), el('div', { className: 'track' }, step(-1), inp, step(1)));
-  };
   openSheet('Text size and spacing', el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Move a slider and watch this text change.' })),
-    slider('Text size', 'size', v => String(v)), slider('Letter and word spacing', 'letters', v => v ? String(v) : 'None'), slider('Line spacing', 'lines', v => (v / 10).toFixed(1)), slider('Margins', 'margin', v => v + '%'),
-    group('Text edges', 'edges', [['both', 'Even on both sides'], ['left', 'Even on the left']]), group('Letters', 'font', [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['OpenDyslexic', 'OpenDyslexic']]), group('Page colour', 'paper', [['white', 'White'], ['cream', 'Cream'], ['blue', 'Pale blue']]), group('Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]), group('References and footnotes', 'chips', [['fold', 'Small buttons'], ['full', 'Printed in full']]));
+    ...spacing(relayout),
+    group('Text edges', 'edges', EDGES), group('Letters', 'font', [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['OpenDyslexic', 'OpenDyslexic']]), group('Page colour', 'paper', [['white', 'White'], ['cream', 'Cream'], ['blue', 'Pale blue']]), group('Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]), group('References and footnotes', 'chips', [['fold', 'Small buttons'], ['full', 'Printed in full']]));
+  applySettings();
 }
 function noteSheet(id, fresh) {
   hidePick();
@@ -776,9 +785,48 @@ async function saveFile(blob, name) {
 }
 
 /* ---------- my reading: name, calendar, speed, deleting progress ---------- */
-function askName() { $('#hello').hidden = !!set.name || set.askedName; }
-const saveName = v => { set.name = v.trim().slice(0, 40); set.askedName = true; applySettings(); askName(); if (!$('#stats').hidden) drawStats(); else drawShelf(); };
-$('#hello').onsubmit = e => { e.preventDefault(); saveName($('#helloName').value); }; $('#helloNo').onclick = () => saveName('');
+// Setting up a new installation: welcome and name, the colours, the text, the first article. Until it is done, the library shows nothing else.
+// Who already has articles is past that, and never sees it later.
+let setupStep = 0;
+// Each choice shows its own colours, and the whole app changes at once. Black and white also makes the page of an article white.
+function colourPick() {
+  const all = COLOURS.map(([v, name]) => { const b = el('button', { className: 'tone', type: 'button', onclick: () => { set.colour = v; if (v === 'plain') set.paper = 'white'; applySettings(); show(); } }, el('i'), el('span', { textContent: name })); b.dataset.colour = v; return b; });
+  const show = () => { for (const b of all) b.setAttribute('aria-pressed', set.colour === b.dataset.colour); }, box = el('div', { className: 'tones' }, ...all); show(); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Colours'); return box;
+}
+function askName() {
+  if (shelf.length && !set.askedName) { set.askedName = true; applySettings(); }
+  const ask = !set.askedName; $('#library').classList.toggle('first', ask); $('#hello').hidden = !ask;
+  if (!ask) { setupStep = 0; $('#hello').replaceChildren(); } else if (!setupStep) welcome(1);
+}
+function welcome(n) {
+  const moved = setupStep && setupStep !== n; setupStep = n; const you = set.name ? ', ' + set.name : '', done = () => { set.askedName = true; applySettings(); askName(); };
+  const dots = el('div', { className: 'dots' }, ...[1, 2, 3, 4].map(i => el('i', { className: i <= n ? 'on' : '' }))); dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', `Step ${n} of 4`);
+  const head = (title, text) => el('div', { className: 'head' }, el('h1', { textContent: title, tabIndex: -1 }), el('p', { textContent: text })), back = () => el('button', { className: 'btn', type: 'button', textContent: 'Back', onclick: () => welcome(n - 1) });
+  const next = (props = {}) => el('button', { className: 'btn primary', textContent: 'Continue', ...props }), kids = [el('div', { className: 'brand' }, el('b', { textContent: 'Plainpage' }), dots)];
+  if (n === 1) {
+    const box = el('input', { id: 'helloName', type: 'text', value: set.name, maxLength: 40, autocomplete: 'off' }), pic = el('template', { innerHTML: PICTURE }).content.firstChild;
+    kids.push(el('form', { onsubmit: e => { e.preventDefault(); set.name = box.value.trim(); applySettings(); welcome(2); } }, pic, head('Welcome to Plainpage', 'Crowded articles become calm pages. The author’s words stay the same.'),
+      el('div', {}, el('label', { htmlFor: 'helloName', textContent: 'What is your name?' }), box, el('p', { className: 'small', textContent: 'You can leave this empty. It stays on this device.' })), el('div', { className: 'foot' }, next())));
+  } else if (n === 2) {
+    kids.push(head('Nice to meet you' + you, 'Pick the colours of the app. You can change them later in Settings.'), colourPick(),
+      el('p', { textContent: 'Your articles stay calm in every colour: black text on a plain page.' }), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(3) })));
+  } else if (n === 3) {
+    const pickOne = (title, key, opts) => {
+      const all = opts.map(([name, v]) => { const b = el('button', { className: 'btn', textContent: name, onclick: () => { set[key] = v; applySettings(); show(); } }); if (key === 'font') b.style.fontFamily = v; return [b, v]; });
+      const show = () => { for (const [b, v] of all) b.setAttribute('aria-pressed', set[key] === v); }, box = el('div', { className: 'pick' }, ...all.map(x => x[0])); show(); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title);
+      return el('div', {}, el('b', { textContent: title }), box);
+    };
+    kids.push(head('Now the text', 'Pick what is easiest for you to read. You can change it later.'), el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Move a slider and watch this text change.' })),
+      el('div', { className: 'set' }, ...spacing(), pickOne('Letters', 'font', ['Atkinson', 'Lexend'].map(f => [f, f])), pickOne('Text edges', 'edges', EDGES.map(([v, name]) => [name, v]))), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(4) })));
+  } else {
+    const way = (ic, title, text, onclick, cls = '') => el('button', { className: 'btn way ' + cls, onclick }, icon(ic), el('span', {}, el('b', { textContent: title }), el('span', { textContent: text })));
+    kids.push(head('You are ready' + you, 'What would you like to read first?'), el('div', { className: 'ways' }, way('add', 'Add my own PDF', 'Choose an article from this device', () => $('#file').click(), 'primary'),
+      way('page', 'Try a short sample', 'Two pages, to see how it works', () => addAll([{ name: 'sample.pdf', read: () => bytesOf(at('./sample.pdf')) }])), way('library', 'I will do it later', 'Go to my library', done)),
+      el('div', { className: 'foot' }, back(), el('p', { className: 'small', textContent: 'Your files stay on this device.' })));
+  }
+  $('#hello').dataset.step = n; $('#hello').replaceChildren(...kids); if (n === 3) applySettings(); if (moved) { say(''); $('#library').scrollIntoView(); $('#hello h1').focus(); }
+}
+const saveName = v => { set.name = v.trim().slice(0, 40); set.askedName = true; applySettings(); if (!$('#stats').hidden) drawStats(); else drawShelf(); };
 function nameSheet() {
   const box = el('input', { type: 'text', value: set.name, maxLength: 40, autocomplete: 'off', ariaLabel: 'Your name' });
   const form = el('form', { onsubmit: e => { e.preventDefault(); saveName(box.value); sheet.close(); } }, el('p', { textContent: 'Your name is only shown on this device. It is not sent anywhere.' }), el('p', {}, box), el('div', { className: 'row' }, el('button', { className: 'btn primary', textContent: 'Save' })));
@@ -840,7 +888,7 @@ function deletePart() {
 
 /* ---------- settings ---------- */
 function settingsSheet() {
-  openSheet('Settings', el('div', { className: 'quick' }, act('star', 'Reading goals', goalSheet), act('user', set.name ? 'Change your name' : 'Add your name', nameSheet), act('backup', 'Move or back up your library', moveSheet)), el('div', { id: 'updates' }), el('p', { className: 'small', textContent: 'Your files stay on this device. Nothing is uploaded.' })); drawUpdate();
+  openSheet('Settings', el('div', { className: 'quick' }, act('star', 'Reading goals', goalSheet), act('user', set.name ? 'Change your name' : 'Add your name', nameSheet), act('backup', 'Move or back up your library', moveSheet)), el('fieldset', {}, el('legend', { textContent: 'Colours' }), colourPick()), el('div', { id: 'updates' }), el('p', { className: 'small', textContent: 'Your files stay on this device. Nothing is uploaded.' })); drawUpdate();
 }
 
 /* ---------- moving the library between devices ---------- */
@@ -1023,7 +1071,7 @@ const bytesOf = async url => { const r = await fetch(url); if (!r.ok) throw new 
 window.plainpageFolder = list => { if (list.length) addAll(list.map(([url, name]) => ({ name, read: () => bytesOf(url) }))); else say('There are no PDF files in this folder.'); };
 // The tablet's Back gesture closes the nearest thing first. False means there is nothing left to close.
 window.plainpageBack = () => {
-  if (sheet.open) sheet.close(); else if (pick) hidePick(); else if (full) toggleFull(); else if (!$('#reader').hidden || !$('#stats').hidden) showLibrary(); else return false;
+  if (sheet.open) sheet.close(); else if (pick) hidePick(); else if (full) toggleFull(); else if (!$('#reader').hidden || !$('#stats').hidden) showLibrary(); else if (setupStep > 1) welcome(setupStep - 1); else return false;
   return true;
 };
 native?.ready();
