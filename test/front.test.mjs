@@ -384,3 +384,11 @@ test('letters that all stand at one place are a word, not one letter printed man
   const c = convert([sheet([...run(60, 10), ...[...'Preventive'].map(t => [203, 72, t]), ...run(230, 10)])]);
   assert.match(c.blocks.map(b => b.text).join(' ').replace(/ /g, ''), /Preventive/);
 });
+test('the name of the journal in large type is no title when the line above shortens it', () => {
+  const c = convert([sheet([[44, 72, 'Phys. Med. Biol. 70 (2025) 115023', 8], [74, 72, 'Physics in Medicine & Biology', 18], [148, 72, 'Learning to choose between two applicators in radiotherapy', 16], ...people(180), ...run(230, 20)])]);
+  assert.match(c.title, /^Learning to choose/);
+});
+test('whom to write to stands in the notes, not before the text', () => {
+  const c = convert([sheet([[80, 72, 'Learning to choose between two applicators in radiotherapy', 16], ...people(110), [140, 72, 'Correspondence to: Ann B. Lee, Department of Physics, a@b.org', 8], ...run(230, 20)])]);
+  assert.doesNotMatch(paras(c).join(' '), /Correspondence/); assert.match(kinds(c, 'note').join(' '), /Correspondence to: Ann/);
+});

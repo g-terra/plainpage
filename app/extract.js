@@ -125,7 +125,7 @@ export async function extractPage(page) {
   // Some PDFs store symbols with no readable code. Show a visible box, never drop them silently.
   // Adobe's older fonts keep some digits in a private range, always in the same places.
   const digits = s => s.replace(/[\uF638-\uF641\uF643-\uF64C\uF730-\uF739]/g, c => { const n = c.charCodeAt(0); return n >= 0xF730 ? n - 0xF730 : n >= 0xF643 ? n - 0xF643 : n - 0xF638; }).replace(/\uF6DC/g, '1');
-  const readable = s => digits(s).replace(/[\uE000-\uF8FF\u0000-\u0008\u000B-\u001F\uFFFD]/g, '▯');
+  const readable = s => digits(s).replace(/[\uE000-\uF8FF\u0000-\u0008\u000B-\u001F\u007F-\u009F\uFFFD]/g, '▯');
   let blank = false; // a space of its own before this piece of text, however narrow
   for (const it of content.items) {
     if (it.str && !it.str.trim()) blank = true;

@@ -850,6 +850,13 @@ function build(rawPages, model, areas = []) {
   const judged = !!model && pages.every(p => p.marks); if (judged) {
     const printed = [...pages.flatMap(p => p.lines), ...marginLines.flat(), ...(top0 ? [...top0.title, ...top0.who.flat(), ...top0.foot.flat()] : [])];
     judge(model, printed, pages, body);
+    // A sentence of the text that is not over goes on in the next line of its column, whatever that line looks like: "respond-", "ents."
+    if (!model.trees) for (const p of pages) for (const c of new Set(p.lines.map(l => l.col))) { const col = p.lines.filter(l => l.col === c && /\S/.test(l.text)).sort((a, b) => a.y - b.y); let step = 0, saved = null;
+      col.forEach((l, i) => { const q = col[i - 1], gap = q ? l.y - q.y : 0; if (!q || gap < 1) return; const last = step; step = gap;
+        if (l.odds[0] > 0.5 || !['caption', 'furniture', 'note', 'other'].includes(l.like) || !(q.odds[0] > 0.5 && q.sure > 0.7) || Math.abs(q.size - l.size) > 0.15 || q.bold !== l.bold || q.italic !== l.italic || Math.abs(l.size - body) > body * 0.08) return;
+        if (l.x > q.x + 2 || l.x < q.x - q.size * 2.5 || !(gap < l.size * 1.4 || last && Math.abs(gap - last) < 1) || /[.!?:;]['”"’)\]]*[\d,–-]*$/.test(q.text) && saved !== q || !(/^\p{Ll}/u.test(l.text) || /^(?:fig|tab)\p{L}*\.?\s?\d+\w?[)\],;]/iu.test(l.text) || saved === q && !LABEL.test(l.text))) return;
+        const n = l.odds.indexOf(Math.max(...l.odds)), o = l.odds[0]; l.odds[0] = l.odds[n]; l.odds[n] = o; l.sure = Math.max(0.9, l.sure); l.like = 'body'; saved = l; });
+    }
     for (const l of printed) { l.out = 1 - l.sure > model.takeOut && l.like !== 'math'; l.keep = l.sure > model.bringBack; }
     // A block of small print is judged as a whole: where some lines are surely a note or part of a caption, the less sure lines with them are too.
     for (const p of pages) { const seen = new Set(); for (const l of [...p.lines].sort((a, b) => a.y - b.y)) {
