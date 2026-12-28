@@ -24,11 +24,13 @@ const job = process.argv[2];
 if (job === 'main') {
   console.log('engine', await run('return navigator.userAgent'), 'secure', await run('return isSecureContext'));
   assert.equal(await run('return !!window.PlainpageNative'), true); shot('1-welcome');
-  // A new installation starts with three screens, and shows nothing else until they are done
+  // A new installation starts with four screens, and shows nothing else until they are done
   const shown = () => run("return [...document.querySelectorAll('button,label.btn')].filter(b=>b.getClientRects().length).map(b=>b.textContent)");
-  assert.deepEqual(await shown(), ['Continue']); await run("document.querySelector('#helloName').value='Ana'"); await tap('Continue'); await wait(500); shot('1-text');
-  assert.equal(await run("return document.querySelector('#hello h1').textContent"), 'Nice to meet you, Ana'); await tap('Continue'); await wait(500); shot('1-first-article');
-  sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#hello h1').textContent"), 'Nice to meet you, Ana'); await tap('Continue');
+  assert.deepEqual(await shown(), ['Continue']); await run("document.querySelector('#helloName').value='Ana'"); await tap('Continue'); await wait(500); shot('1-colours');
+  assert.equal(await run("return document.querySelector('#hello h1').textContent"), 'Nice to meet you, Ana');
+  await tap('Black and white'); assert.equal(await run("return getComputedStyle(document.querySelector('#hello .primary')).backgroundColor"), 'rgb(0, 0, 0)'); await tap('Blue'); await tap('Continue'); await wait(500); shot('1-text');
+  await tap('Continue'); await wait(500); shot('1-first-article');
+  sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#hello h1').textContent"), 'Now the text'); await tap('Continue');
   // The file picker of Android opens from here too
   await press('Add my own PDF'); await wait(3000); assert.match(sh('adb shell dumpsys activity activities | grep -iE "ResumedActivity" || true'), /documentsui/i); sh('adb shell input keyevent BACK'); await wait(1200);
   await tap('I will do it later'); assert.equal(await run("return document.querySelector('#hello').hidden"), true); await wait(300); shot('1-library');

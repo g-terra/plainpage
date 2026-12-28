@@ -15,7 +15,7 @@ import { addPage, sumOf, paceOf, back, calendar, dropDays, dropArticle, mergeLog
 import { hidden, ownedNotes, unnumbered } from './chips.js';
 import { newer } from './update.js';
 import { icon } from './icons.js';
-import { PICTURE, SIZES, MARGINS } from './welcome.js';
+import { PICTURE, SIZES, MARGINS, COLOURS } from './welcome.js';
 import { unitsOf } from './units.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
 
@@ -42,10 +42,11 @@ const RANGES = { size: [16, 44, 1], letters: [0, 15, 1], lines: [13, 26, 1], mar
 const set = Object.assign({ font: 'Atkinson', size: 22, letters: 4, lines: 17, margin: 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'both', fit: 'page', chips: 'fold', buttons: true, pen: 'key', side: { wide: 'left', tall: 'left' }, goals: false, minutes: 5, daily: 2, name: '', askedName: false }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
 if (set.size < 16) set.size = [18, 20, 22, 25, 28, 32, 37][set.size] || 22; // settings saved by the first version
 if (!set.leftNotebook) { set.side = { wide: 'left', tall: 'left' }; set.leftNotebook = true; } // the notebook moved to the left; Move still changes it
+set.colour ||= 'yellow'; // the colour scheme, one of COLOURS
 if (set.cites === 'full' || set.notes === 'full') set.chips = 'full';
 function applySettings() {
   const r = document.documentElement;
-  r.dataset.paper = set.paper;
+  r.dataset.paper = set.paper; r.dataset.colour = set.colour;
   // Word gaps grow with letter gaps, otherwise words run together.
   for (const [k, v] of Object.entries({ '--font': set.font, '--size': set.size + 'px', '--ls': set.letters / 100 + 'em', '--ws': set.letters * 0.04 + 'em', '--lead': set.lines / 10, '--margin': set.margin + '%', '--align': set.edges === 'both' ? 'justify' : 'left' })) r.style.setProperty(k, v);
   localStorage.setItem('plainpage-settings', JSON.stringify(set));
@@ -786,9 +787,14 @@ async function saveFile(blob, name) {
 }
 
 /* ---------- my reading: name, calendar, speed, deleting progress ---------- */
-// Setting up a new installation: welcome and name, the text, the first article. Until it is done, the library shows nothing else.
+// Setting up a new installation: welcome and name, the colours, the text, the first article. Until it is done, the library shows nothing else.
 // Who already has articles is past that, and never sees it later.
 let setupStep = 0;
+// Each choice shows its own colours, and the whole app changes at once. Black and white also makes the page of an article white.
+function colourPick() {
+  const all = COLOURS.map(([v, name]) => { const b = el('button', { className: 'tone', type: 'button', onclick: () => { set.colour = v; if (v === 'plain') set.paper = 'white'; applySettings(); show(); } }, el('i'), el('span', { textContent: name })); b.dataset.colour = v; return b; });
+  const show = () => { for (const b of all) b.setAttribute('aria-pressed', set.colour === b.dataset.colour); }, box = el('div', { className: 'tones' }, ...all); show(); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Colours'); return box;
+}
 function askName() {
   if (shelf.length && !set.askedName) { set.askedName = true; applySettings(); }
   const ask = !set.askedName; $('#library').classList.toggle('first', ask); $('#hello').hidden = !ask;
@@ -796,7 +802,7 @@ function askName() {
 }
 function welcome(n) {
   const moved = setupStep && setupStep !== n; setupStep = n; const you = set.name ? ', ' + set.name : '', done = () => { set.askedName = true; applySettings(); askName(); };
-  const dots = el('div', { className: 'dots' }, ...[1, 2, 3].map(i => el('i', { className: i <= n ? 'on' : '' }))); dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', `Step ${n} of 3`);
+  const dots = el('div', { className: 'dots' }, ...[1, 2, 3, 4].map(i => el('i', { className: i <= n ? 'on' : '' }))); dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', `Step ${n} of 4`);
   const head = (title, text) => el('div', { className: 'head' }, el('h1', { textContent: title, tabIndex: -1 }), el('p', { textContent: text })), back = () => el('button', { className: 'btn', type: 'button', textContent: 'Back', onclick: () => welcome(n - 1) });
   const next = (props = {}) => el('button', { className: 'btn primary', textContent: 'Continue', ...props }), kids = [el('div', { className: 'brand' }, el('b', { textContent: 'Plainpage' }), dots)];
   if (n === 1) {
@@ -804,13 +810,16 @@ function welcome(n) {
     kids.push(el('form', { onsubmit: e => { e.preventDefault(); set.name = box.value.trim(); applySettings(); welcome(2); } }, pic, head('Welcome to Plainpage', 'Crowded articles become calm pages. The author’s words stay the same.'),
       el('div', {}, el('label', { htmlFor: 'helloName', textContent: 'What is your name?' }), box, el('p', { className: 'small', textContent: 'You can leave this empty. It stays on this device.' })), el('div', { className: 'foot' }, next())));
   } else if (n === 2) {
+    kids.push(head('Nice to meet you' + you, 'Pick the colours of the app. You can change them later in Settings.'), colourPick(),
+      el('p', { textContent: 'Your articles stay calm in every colour: black text on a plain page.' }), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(3) })));
+  } else if (n === 3) {
     const pickOne = (title, key, opts) => {
       const all = opts.map(([name, v]) => { const b = el('button', { className: 'btn', textContent: key === 'size' ? 'Aa' : name, onclick: () => { set[key] = v; applySettings(); show(); } }); if (key === 'size') { b.ariaLabel = name; b.style.fontSize = v + 'px'; } else if (key === 'font') b.style.fontFamily = v; return [b, v]; });
       const show = () => { for (const [b, v] of all) b.setAttribute('aria-pressed', set[key] === v); }, box = el('div', { className: 'pick ' + key }, ...all.map(x => x[0])); show(); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title);
       return el('div', {}, el('b', { textContent: title }), box);
     };
-    kids.push(head('Nice to meet you' + you, 'Pick the text that is easiest for you. You can change it later.'), el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line.' })),
-      pickOne('Text size', 'size', SIZES), pickOne('Letters', 'font', ['Atkinson', 'Lexend'].map(f => [f, f])), pickOne('Margins', 'margin', MARGINS), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(3) })));
+    kids.push(head('Now the text', 'Pick what is easiest for you to read. You can change it later.'), el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line.' })),
+      pickOne('Text size', 'size', SIZES), pickOne('Letters', 'font', ['Atkinson', 'Lexend'].map(f => [f, f])), pickOne('Margins', 'margin', MARGINS), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(4) })));
   } else {
     const way = (ic, title, text, onclick, cls = '') => el('button', { className: 'btn way ' + cls, onclick }, icon(ic), el('span', {}, el('b', { textContent: title }), el('span', { textContent: text })));
     kids.push(head('You are ready' + you, 'What would you like to read first?'), el('div', { className: 'ways' }, way('add', 'Add my own PDF', 'Choose an article from this device', () => $('#file').click(), 'primary'),
@@ -881,7 +890,7 @@ function deletePart() {
 
 /* ---------- settings ---------- */
 function settingsSheet() {
-  openSheet('Settings', el('div', { className: 'quick' }, act('star', 'Reading goals', goalSheet), act('user', set.name ? 'Change your name' : 'Add your name', nameSheet), act('backup', 'Move or back up your library', moveSheet)), el('div', { id: 'updates' }), el('p', { className: 'small', textContent: 'Your files stay on this device. Nothing is uploaded.' })); drawUpdate();
+  openSheet('Settings', el('div', { className: 'quick' }, act('star', 'Reading goals', goalSheet), act('user', set.name ? 'Change your name' : 'Add your name', nameSheet), act('backup', 'Move or back up your library', moveSheet)), el('fieldset', {}, el('legend', { textContent: 'Colours' }), colourPick()), el('div', { id: 'updates' }), el('p', { className: 'small', textContent: 'Your files stay on this device. Nothing is uploaded.' })); drawUpdate();
 }
 
 /* ---------- moving the library between devices ---------- */
