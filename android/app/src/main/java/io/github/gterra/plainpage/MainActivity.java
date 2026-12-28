@@ -50,7 +50,11 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> picking;
     private boolean ready;
-    private String[] waiting; // a PDF that arrived before the page was ready: address, name
+    private static final String DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    // Many file apps do not know Markdown and EPUB and call them "octet-stream", so those files are offered too. The page looks inside each one.
+    private static final String[] BOOKS = { "application/pdf", "application/epub+zip", DOCX, "text/plain", "text/markdown", "text/x-markdown", "application/octet-stream" };
+    private int others; // files in a chosen folder that cannot be read here
+    private String[] waiting; // a file that arrived before the page was ready: address, name
     private final Map<String, Uri> incoming = new ConcurrentHashMap<>();
     private int count;
 
@@ -99,8 +103,9 @@ public class MainActivity extends Activity {
                 if (picking != null) picking.onReceiveValue(null);
                 picking = done;
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
-                boolean pdf = String.join(",", p.getAcceptTypes()).contains("application/pdf");
-                i.setType(pdf ? "application/pdf" : "*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                boolean books = String.join(",", p.getAcceptTypes()).contains("pdf");
+                if (books) i.putExtra(Intent.EXTRA_MIME_TYPES, BOOKS);
+                i.setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try { startActivityForResult(i, PICK); } catch (ActivityNotFoundException e) { picking = null; done.onReceiveValue(null); say("This tablet has no file picker."); }
                 return true;
             }
@@ -131,7 +136,7 @@ public class MainActivity extends Activity {
         return "application/octet-stream";
     }
 
-    /* ---------- PDFs sent from other apps ---------- */
+    /* ---------- files sent from other apps ---------- */
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); receive(i); }
     private void receive(Intent i) {
         if (i == null || web == null) return;
@@ -140,23 +145,23 @@ public class MainActivity extends Activity {
         waiting = new String[] { offer(u), nameOf(u) }; deliver();
     }
     /** Lets the page read this file, at the address returned. */
-    private synchronized String offer(Uri u) { String key = "incoming/" + (++count) + ".pdf"; incoming.put(key, u); return key; }
+    private synchronized String offer(Uri u) { String key = "incoming/" + (++count); incoming.put(key, u); return key; }
 
     /* ---------- a whole folder ---------- */
     private void folder(Uri tree) {
-        JSONArray found = new JSONArray();
+        JSONArray found = new JSONArray(); others = 0;
         try { collect(tree, DocumentsContract.getTreeDocumentId(tree), 0, found); } catch (RuntimeException e) { runOnUiThread(() -> say("This folder could not be read.")); return; }
-        runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript("plainpageFolder(" + found + ")", null); });
+        runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript("plainpageFolder(" + found + "," + others + ")", null); });
     }
     private void collect(Uri tree, String id, int depth, JSONArray found) {
         String[] want = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE };
         List<String> inside = new ArrayList<>();
         try (Cursor c = getContentResolver().query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, id), want, null, null, null)) {
             while (c != null && c.moveToNext() && found.length() < MOST) {
-                String name = c.getString(1) == null ? "Article.pdf" : c.getString(1), type = c.getString(2);
+                String name = c.getString(1) == null ? "Article" : c.getString(1), type = c.getString(2);
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(type)) inside.add(c.getString(0));
-                else if ("application/pdf".equals(type) || name.toLowerCase(Locale.ROOT).endsWith(".pdf"))
-                    found.put(new JSONArray().put("/" + offer(DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)))).put(name));
+                else if (!name.toLowerCase(Locale.ROOT).matches(".*\\.(pdf|epub|docx|txt|md|markdown)$") && !"application/pdf".equals(type) && !"application/epub+zip".equals(type) && !DOCX.equals(type)) others++;
+                else found.put(new JSONArray().put("/" + offer(DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)))).put(name));
             }
         }
         if (depth < 5) for (String d : inside) collect(tree, d, depth + 1, found);
@@ -165,7 +170,7 @@ public class MainActivity extends Activity {
         try (Cursor c = getContentResolver().query(u, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
             if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0);
         } catch (RuntimeException e) { /* the name is only a nicety */ }
-        return "Article.pdf";
+        return "Article";
     }
     private void deliver() {
         if (!ready || waiting == null) return;

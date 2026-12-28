@@ -1,6 +1,6 @@
 # Plainpage
 
-A calm PDF reader for people with dyslexia, made for e-ink tablets with a pen. It turns long PDFs, such as
+A calm reader for articles and books, for people with dyslexia, made for e-ink tablets with a pen. It turns long texts, such as
 academic articles, into well-spaced pages, without changing the author's words.
 
 - **Conversion on the device.** Columns, split words, footnotes, citations and figures are put back in reading order.
@@ -8,8 +8,9 @@ academic articles, into well-spaced pages, without changing the author's words.
 - **Reading your way.** Text size, spacing, margins, typeface and page colour. Four colour schemes for the app, or black and white. One paragraph at a time if you like.
   References and footnotes are small buttons in the text, or hidden.
 - **Pen first.** Drag the pen over text to highlight it, or draw a loop around it. Write in a notebook beside the article, with pen pressure.
-- **The original page too.** Read the PDF as it was printed, with the same highlights, notes, pen, search and notebook.
-- **Library.** Add one PDF, several, or a whole folder. Search titles, text and notes. A removed article can be brought back for 7 days.
+- **The original page too.** Read a PDF as it was printed, with the same highlights, notes, pen, search and notebook.
+- **Five kinds of files.** PDF, EPUB, Word (.docx), plain text and Markdown. All of them get the same pages, marks, notes, search and progress.
+- **Library.** Add one file, several, or a whole folder. Search titles, text and notes. A removed article can be brought back for 7 days.
 - **Activity.** Your reading time this week or in 4 weeks, your progress in each article, and a history you can clear. It stays on the device.
 - **Optional weekly goal.** A few minutes a day, on the days you choose. Each such day gives a stamp, and stamps unlock bookmarks.
 
@@ -37,7 +38,7 @@ The app itself is plain HTML, CSS and JavaScript in `app/`, with no build step. 
 
 ## Limits
 
-Scanned PDFs (pictures of pages) are not supported yet. Conversion follows rules, so an unusual layout can come out
+Scanned PDFs (pictures of pages) are not supported yet, and neither are books protected by a shop or older Word files (.doc). Conversion follows rules, so an unusual layout can come out
 wrong: choose "Both" or "Original PDF" in the menu to check. The library lives in the browser of each device.
 
 ## Third-party parts

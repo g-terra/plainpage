@@ -2045,7 +2045,7 @@ function linkCitations(blocks, refs) {
 }
 
 // Sections are what the reader opens one at a time. Very long ones are divided.
-function makeSections(blocks, title) {
+export function makeSections(blocks, title) {
   const heads = blocks.filter(b => b.type === 'heading');
   const lvl = heads.some(h => h.level === 1) ? 1 : Math.min(9, ...heads.map(h => h.level));
   const out = []; let s = null;
@@ -2056,7 +2056,7 @@ function makeSections(blocks, title) {
     else if (cut) open(b.text, b.id);
     else if (s.words > 2500 && b.type === 'heading') open(b.text, b.id);
     else if (s.words > 4000 && b.type === 'para') open(s.title.replace(/ \(continued\)$/, '') + ' (continued)', b.id);
-    s.to = b.id; if (!b.crop) s.words += b.text.split(/\s+/).length;
+    s.to = b.id; if (!b.crop && !b.img) s.words += b.text.split(/\s+/).length;
   }
   return out;
 }

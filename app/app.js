@@ -13,6 +13,7 @@ import { pack, unpack, mergeDoc, mergeDays } from './transfer.js';
 import { addPage, timeFor, sumOf, paceOf, back, dropDays, mergeLog } from './log.js';
 import { addVisit, splitDays, mergeVisits, dropVisits, summary, titlesIn, insight, historyRows, rangeOf, firstDay, spent, mins, inWords, capital, keyDate, mondayOf } from './activity.js';
 import { DESIGNS, NEW, credit, save as saveGoal, pause, turnOff, daysThisWeek, forget, erase, mergeGoal, nextDesign, stampsOf } from './weekly.js';
+import { openZip } from './zip.js';
 import { hidden, ownedNotes, unnumbered } from './chips.js';
 import { newer } from './update.js';
 import { icon, design } from './icons.js';
@@ -22,7 +23,8 @@ import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './le
 import { isLoop, circled } from './lasso.js';
 
 const native = window.PlainpageNative; // present only inside the Android app
-const VERSION = 21; // raise when conversion rules change, so saved articles are rebuilt
+const VERSION = 21, OTHERS = 1; // raise when conversion rules change, so saved articles are rebuilt: for PDFs, and for all other files
+const newest = kind => kind ? OTHERS : VERSION;
 const at = p => new URL(p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = at('./pdf4/pdf.worker.min.mjs');
 const openPdf = bytes => pdfjs.getDocument({ data: bytes.slice(), fontExtraProperties: true, verbosity: 0, standardFontDataUrl: at('./pdf4/standard_fonts/'), cMapUrl: at('./pdf4/cmaps/'), cMapPacked: true }).promise;
@@ -84,7 +86,11 @@ async function readShelf() { try { shelf = await store.allDocs(); } finally { as
 const sectionName = (d, id) => { const s = d.data.sections.find(s => id >= s.from && id <= s.to); return !s || s.title === 'Start' ? 'First page' : s.title; };
 const snippet = (d, h) => { const [a, m, z] = around(d.data.blocks[h.block].text, h.s, h.e); return el('span', {}, a, el('mark', { textContent: m }), z); };
 const hitButton = (d, h, go) => el('button', { className: 'hit', onclick: go }, el('b', { textContent: h.kind === 'note' ? 'Your note: ' + h.note : sectionName(d, h.block) }), snippet(d, h.kind === 'note' ? { ...h, e: Math.min(h.e, h.s + 120) } : h));
-const count = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, KIND = 'PDF';
+const count = (n, w) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`;
+// What kind of file an article came from. PDFs were here first, so they carry no word about it.
+const KINDS = { epub: 'EPUB', docx: 'DOCX', txt: 'TXT', md: 'Markdown' }, kindName = d => d.kind === 'md' && !wide() ? 'MD' : KINDS[d.kind] || 'PDF', KNOWN = 'PDF, EPUB, Word, text and Markdown files';
+// How long it is. Only a PDF has pages of its own; for the others a number of pages would be made up.
+const lengthOf = d => { const s = d.data.stats; return !d.kind ? count(s.pages, 'page') : s.chapters > 1 ? count(s.chapters, 'chapter') : count(s.words, 'word'); };
 const pctOf = d => Math.round((d.pos.pct || 0) * 100), begun = d => pctOf(d) > 0 || d.pos.block > 0, isRead = d => pctOf(d) >= 100;
 const verb = d => isRead(d) ? 'Reread' : begun(d) ? 'Resume' : 'Read', wide = () => innerWidth >= 700;
 // What an article holds from the reader's own hand.
@@ -118,15 +124,15 @@ function drawShelf() {
 function shelfRow(d, last, r) {
   const p = pctOf(d), state = isRead(d) ? 'Finished' : begun(d) ? [`${p}%`, el('i', { className: 'roomy', textContent: ' read' })] : null;
   const place = r && !r.title && (r.hits[0].kind === 'note' ? 'Match in notes' : 'Match in text');
-  const dot = () => el('i', { className: 'sep', textContent: '•' }), meta = el('span', { className: 'meta' }, KIND, ...(place ? [dot(), place] : state ? [dot(), ...[state].flat()] : [el('i', { className: 'wide' }, dot(), 'Not started')]), el('i', { className: 'wide' }, dot(), count(d.data.stats.pages, 'page')));
+  const dot = () => el('i', { className: 'sep', textContent: '•' }), meta = el('span', { className: 'meta' }, kindName(d), ...(place ? [dot(), place] : state ? [dot(), ...[state].flat()] : [el('i', { className: 'wide' }, dot(), 'Not started')]), el('i', { className: 'wide' }, dot(), lengthOf(d)));
   const mark = weekly().design, open = el('button', { className: 'open', onclick: () => load(d.id, r && !r.title ? r.hits[0] : null) }, ...(last ? [el('span', { className: 'last' }, mark ? design(mark) : icon('bookmark'), 'Last read')] : []), el('b', { className: 'title', textContent: d.title }), el('span', { className: 'verb' }, verb(d), icon('go')), meta);
-  open.setAttribute('aria-label', [`${verb(d)} ${d.title}`, KIND, isRead(d) ? 'finished' : begun(d) ? `${p}% read` : 'not started', place, last && 'last read'].filter(Boolean).join(', '));
+  open.setAttribute('aria-label', [`${verb(d)} ${d.title}`, kindName(d), isRead(d) ? 'finished' : begun(d) ? `${p}% read` : 'not started', place, last && 'last read'].filter(Boolean).join(', '));
   return el('li', { className: last ? 'now' : '' }, open, el('button', { className: 'more', ariaLabel: 'More about ' + d.title, onclick: () => itemSheet(d, r?.total) }, icon('more'), 'More'));
 }
 const turnShelf = d => { const id = groups[onPage + d]; if (id === undefined) return; anchor = id; drawShelf(); };
 const newList = () => { anchor = null; drawShelf(); };
 const logo = () => $('#nav .brand svg').cloneNode(true);
-const emptyLibrary = () => [logo(), el('h2', { textContent: 'What would you like to read?' }), el('p', { textContent: 'Choose PDF files. Your library stays on this device.' }), el('div', { className: 'here' }), act('reset', 'Restore a backup', () => $('#libfile').click(), 'plain')];
+const emptyLibrary = () => [logo(), el('h2', { textContent: 'What would you like to read?' }), el('p', { textContent: 'Choose PDF, EPUB, Word, text or Markdown files. Your library stays on this device.' }), el('div', { className: 'here' }), act('reset', 'Restore a backup', () => $('#libfile').click(), 'plain')];
 const noMatches = () => [el('h2', { textContent: 'No matches' }), el('p', { textContent: 'Check the spelling or try a shorter search.' }), act('close', 'Clear search', clearSearch)];
 function clearSearch() { $('#q').value = ''; anchor = before; before = null; drawShelf(); $('#q').focus(); }
 function sortSheet() {
@@ -135,7 +141,7 @@ function sortSheet() {
 /* one article: details, starting again, removing, and bringing back */
 function itemSheet(d, hits) {
   const made = madeIn(d), inside = fn => async () => { sheet.close(); await load(d.id, null, true); fn(); }, q = $('#q').value.trim();
-  openSheet('Item details', el('h3', { textContent: d.title }), dots([KIND, count(d.data.stats.pages, 'page'), isRead(d) ? 'Finished' : begun(d) ? pctOf(d) + '% read' : 'Not started']), ...(made.text.length ? [dots(made.text, 'quiet')] : []),
+  openSheet('Item details', el('h3', { textContent: d.title }), dots([kindName(d), lengthOf(d), isRead(d) ? 'Finished' : begun(d) ? pctOf(d) + '% read' : 'Not started']), ...(made.text.length ? [dots(made.text, 'quiet')] : []),
     act('book', verb(d), () => { sheet.close(); load(d.id); }, 'primary full'),
     rowsOf([made.marks && ['pencil', 'Marks and notes', inside(() => notes())], made.pages && ['book', 'Notebook', inside(() => openNotebook())], hits && ['search', `Find all matches (${hits})`, inside(() => searchSheet(q))],
       begun(d) && ['reset', 'Reset position', () => resetSheet(d)], ['trash', 'Remove item', () => removeSheet(d), 'danger']]));
@@ -170,39 +176,60 @@ async function build(bytes, name, seen) {
   if (data.title === 'Untitled') data.title = name.replace(/\.pdf$/i, '');
   return data;
 }
+// The other kinds of files are read by a module of their own, which is loaded when the first one comes.
+async function buildAs(kind, bytes, name, encoding) {
+  if (!kind) return build(bytes, name); stage = 'reading the text'; say('Reading the text…');
+  if (kind === 'epub') return (await import('./book.js')).readBook(bytes, name); if (kind === 'docx') return (await import('./word.js')).readWord(bytes, name);
+  const { decodeText, readText } = await import('./plaintext.js'), text = decodeText(bytes, encoding);
+  return kind === 'md' ? (await import('./markdown.js')).readMarkdown(text, name) : readText(text, name);
+}
+// What a file is. Its first bytes say it for a PDF, a book and a Word file, whatever its name; only plain text has to be told by the name.
+function kindOf(bytes, name) {
+  const is = (...s) => s.every((c, i) => bytes[i] === c), no = (n, text) => { throw Object.assign(new Error(text), { name: n }); };
+  const at = new TextDecoder('latin1').decode(bytes.subarray(0, 1024)).indexOf('%PDF'); if (at === 0 || at > 0 && !/\.(txt|md|markdown)$/i.test(name)) return undefined; // a text may speak about PDFs
+  if (is(0x50, 0x4b, 3, 4)) { const zip = openZip(bytes); if (zip.has('META-INF/container.xml')) return 'epub'; if (zip.has('word/document.xml') || zip.names.some(n => /^word\/document\d*\.xml$/.test(n))) return 'docx'; no('KindError', 'another archive'); }
+  if (is(0xd0, 0xcf, 0x11, 0xe0)) no(/\.docx$/i.test(name) ? 'PasswordException' : 'OldWordError', 'an older Office file');
+  if (/\.(md|markdown)$/i.test(name)) return 'md'; if (/\.txt$/i.test(name)) return 'txt';
+  const ext = name.match(/\.(pdf|epub|docx)$/i)?.[1]; if (ext) no('BrokenError', `${bytes.length} bytes, not ${ext}`); no('KindError', 'unknown');
+}
 // Say which step failed and why, so a problem on a tablet can be diagnosed without its console.
 let stage = '';
 function reason(e) {
   console.error(stage, e);
   if (e?.name === 'PasswordException') return { short: 'needs a password', text: 'This file needs a password. Choose an unlocked copy. Your library has not changed.' };
+  if (e?.name === 'ProtectedError') return { short: 'protected by the shop it came from', text: 'This book is protected, so only the app of the shop can open it. Choose an edition without protection.' };
+  if (e?.name === 'OldWordError') return { short: 'an older Word file', text: 'This is an older Office file. Open it in Word or Google Docs, save it as .docx, and add that copy.' };
+  if (e?.name === 'KindError') return { short: 'not a kind Plainpage can open', text: `Plainpage can open ${KNOWN}.` };
+  if (e?.name === 'BinaryError') return { short: 'not a text file', text: 'This file does not hold text, although its name says so.' };
+  if (e?.name === 'EncodingError') return { short: 'unknown letters. Add it alone to choose them', text: 'The letters of this file could not be read.' };
+  if (e?.name === 'EmptyError') return { short: 'no text inside', text: 'There is no text in this file.' };
+  if (e?.name === 'ArchiveError' || e?.name === 'BrokenError') return { short: 'not a complete file', text: 'This file is not complete. Download it again, or choose another file.' };
   if (e?.name === 'ScanError') return { short: 'a scan without text', text: 'This PDF is a scan: it holds pictures of pages, not text. Plainpage cannot read scans yet.' };
-  if (stage === 'checking the file') return { short: 'not a complete PDF', text: 'This file is not a complete PDF. Download it again, or choose another file.' };
   const v = navigator.userAgent.match(/(?:Chrome|Firefox|Version)\/[\d.]+/)?.[0] || navigator.userAgent;
-  const text = { 'reading the file': 'The file could not be read. If it is in cloud storage, download it to this device first.', 'saving': 'The article was converted, but it could not be saved. Is there enough free space?' }[stage] || 'Something went wrong while converting this PDF.';
+  const text = { 'reading the file': 'The file could not be read. If it is in cloud storage, download it to this device first.', 'saving': 'The article was converted, but it could not be saved. Is there enough free space?' }[stage] || 'Something went wrong while reading this file.';
   return { short: 'could not be read', text, more: `${stage}; ${e?.name || 'Error'}: ${e?.message || e}; ${v}` };
 }
 function explain(e, name) {
   const { text, more } = reason(e); say('');
-  openSheet('Couldn’t add PDF', ...(name ? [el('h3', { textContent: name })] : []), el('p', { textContent: text }), ...(more ? [el('p', { className: 'small quiet', textContent: `Details: ${more}` })] : []),
+  openSheet('Couldn’t add this file', ...(name ? [el('h3', { textContent: name })] : []), el('p', { textContent: text }), ...(more ? [el('p', { className: 'small quiet', textContent: `Details: ${more}` })] : []),
     act('page', 'Choose another file', chooseFiles, 'primary full'), plainBtn('Cancel', () => sheet.close()));
 }
 const chooseFiles = () => { if (sheet.open) sheet.close(); $('#file').click(); };
-const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+const isBook = f => /\.(pdf|epub|docx|txt|md|markdown)$/i.test(f.name) || /^application\/(pdf|epub\+zip|vnd\.openxmlformats-officedocument\.wordprocessingml\.document)$/.test(f.type);
 const asList = files => [...files].map(f => ({ name: f.name, read: async () => new Uint8Array(await f.arrayBuffer()) }));
 function addFiles(files) {
-  const good = [...files].filter(isPdf); if (good.length || !files.length) return addAll(asList(good), files.length - good.length);
-  openSheet('Unsupported file', el('p', { textContent: 'Plainpage can open PDF files.' }), act('page', 'Choose other files', chooseFiles, 'primary full'), plainBtn('Cancel', () => sheet.close()));
+  const good = [...files].filter(isBook); if (good.length || !files.length) return addAll(asList(good), files.length - good.length);
+  openSheet('Unsupported file', el('p', { textContent: `Plainpage can open ${KNOWN}.` }), act('page', 'Choose other files', chooseFiles, 'primary full'), plainBtn('Cancel', () => sheet.close()));
 }
-// Put one PDF in the library. Tells whether it is new, or was here already.
-async function take(bytes, name, when) {
+// Put one file in the library. Tells whether it is new, or was here already.
+async function take(bytes, name, when, encoding) {
   stage = 'checking the file';
-  if (!new TextDecoder('latin1').decode(bytes.subarray(0, 1024)).includes('%PDF')) throw new Error(`${bytes.length} bytes, no PDF header`);
-  stage = 'looking in the library';
+  const kind = kindOf(bytes, name); stage = 'looking in the library';
   const id = store.idOf(bytes), old = await store.getDoc(id); if (old?.removed) { await bringBack(id); hideUndo(); return { id, was: 'new' }; } if (old) return { id, was: 'here' };
-  say('Opening the PDF…'); stage = 'opening the PDF';
-  const data = await build(bytes, name); if (data.scanned) throw Object.assign(new Error('no text'), { name: 'ScanError' });
+  say('Opening the file…'); stage = 'opening the file';
+  const data = await buildAs(kind, bytes, name, encoding); if (data.scanned) throw Object.assign(new Error('no text'), { name: 'ScanError' });
   stage = 'saving'; await store.putFile(id, bytes);
-  await store.putDoc({ id, title: data.title, name, data, v: VERSION, marks: [], pos: { sec: 0, block: 0 }, opened: when });
+  await store.putDoc({ id, title: data.title, name, ...(kind ? { kind } : {}), ...(encoding ? { encoding } : {}), data, v: newest(kind), marks: [], pos: { sec: 0, block: 0 }, opened: when });
   return { id, was: 'new' };
 }
 // One file opens at once. Several files, or a folder, only go to the library, with a report at the end.
@@ -212,8 +239,8 @@ async function addAll(list, other = 0) {
   try {
     if (list.length === 1) {
       try {
-        stage = 'reading the file'; say('Opening the PDF…'); const r = await take(await list[0].read(), list[0].name, now); stage = 'showing the article'; await load(r.id); if (r.was === 'here') $('#where').textContent = 'Already in your library';
-      } catch (e) { explain(e, list[0].name); }
+        stage = 'reading the file'; say('Opening the file…'); const bytes = await list[0].read(), r = await take(bytes, list[0].name, now, list[0].encoding); stage = 'showing the article'; await load(r.id); if (r.was === 'here') $('#where').textContent = 'Already in your library';
+      } catch (e) { e?.name === 'EncodingError' ? lettersSheet(list[0]) : explain(e, list[0].name); }
       return;
     }
     const n = { new: 0, here: 0 }, bad = [], done = el('h3'), busy = () => sheet.open && done.isConnected; let i = 0;
@@ -225,31 +252,37 @@ async function addAll(list, other = 0) {
       i++; tell();
     }
     lead = ''; say(''); if (!$('#library').hidden) await readShelf(); const free = busy() || !sheet.open;
-    const lines = [n.here && `${count(n.here, 'duplicate')} skipped. Your saved place and notes are unchanged.`, other && `${count(other, 'other file')} skipped. Plainpage can open PDF files.`, stopAdding && 'Stopped before the last file.'].filter(Boolean);
+    const lines = [n.here && `${count(n.here, 'duplicate')} skipped. Your saved place and notes are unchanged.`, other && `${count(other, 'other file')} skipped. Plainpage can open ${KNOWN}.`, stopAdding && 'Stopped before the last file.'].filter(Boolean);
     if (!free || $('#library').hidden) return say([`${count(n.new, 'item')} added.`, ...lines].join(' '));
     openSheet('Import complete', el('h3', { textContent: `${count(n.new, 'item')} added` }), ...lines.map(t => el('p', { textContent: t })), ...bad.map(([name, why]) => el('p', { className: 'quiet', textContent: `${name}: ${why}.` })),
       el('button', { className: 'btn primary full', textContent: 'View library', onclick: () => sheet.close() }), plainBtn('Choose other files', chooseFiles));
   } finally { doneLooking(); adding = false; lead = ''; $('#stopBtn').hidden = true; if ($('#reader').hidden && list.length === 1) say(''); }
+}
+// A text file that does not say which letters it uses: the reader sees the first words in each way of reading them, and picks the right one.
+async function lettersSheet(f) {
+  say(''); const { ENCODINGS, decodeText } = await import('./plaintext.js'), bytes = await f.read(), from = Math.max(0, bytes.findIndex(b => b > 127) - 30);
+  const rows = ENCODINGS.map(([v, where]) => { const t = decodeText(bytes.subarray(from, from + 90), v).replace(/\s+/g, ' ').trim(); return el('li', {}, el('button', { onclick: () => { sheet.close(); addAll([{ ...f, encoding: v }]); } }, el('b', { textContent: where }), el('div', { textContent: t }))); });
+  openSheet('Which one reads well?', el('p', { textContent: 'This text file does not say which letters it uses. Tap the line without strange signs.' }), el('ul', { className: 'list' }, ...rows), plainBtn('Cancel', () => sheet.close()));
 }
 // Only where a folder can be chosen: phones and tablets cannot do that from a web page, the Android app can.
 const canFolder = !!native?.openFolder || (!native && 'webkitdirectory' in HTMLInputElement.prototype && !/Android|iPhone|iPad|Mobile/.test(navigator.userAgent));
 const chooseFolder = () => { if (sheet.open) sheet.close(); native ? native.openFolder() : $('#dir').click(); };
 function moreSheet() {
   openSheet('More options', rowsOf([['folder', 'Add a folder', chooseFolder, '', 'Include files in subfolders']]), el('p', { className: 'quiet', textContent: 'For individual files, use Add files. You can select several at once.' }),
-    ...(native ? [el('details', {}, el('summary', { textContent: 'Adding from Google Drive or Download' }), el('p', { textContent: 'Google Drive may not be offered when you choose a folder. Tap Add files instead, choose Drive in the menu of the file window and open the folder. Hold your finger on one PDF, then tap the others or choose Select all.' }),
+    ...(native ? [el('details', {}, el('summary', { textContent: 'Adding from Google Drive or Download' }), el('p', { textContent: 'Google Drive may not be offered when you choose a folder. Tap Add files instead, choose Drive in the menu of the file window and open the folder. Hold your finger on one file, then tap the others or choose Select all.' }),
       el('p', { textContent: 'Android does not allow the main Download folder itself. Open a folder inside it, or choose the files instead.' }))] : []));
 }
 function folderSheet(name, list, other = 0) {
   const what = name ? [el('h3', { textContent: name })] : [];
-  if (!list.length) return openSheet('No PDF files here', ...what, el('p', { textContent: 'There are no PDF files in this folder. Plainpage can open PDF files.' }), act('folder', 'Choose another folder', chooseFolder, 'primary full'), plainBtn('Cancel', () => sheet.close()));
-  openSheet('Add this folder?', ...what, el('p', { textContent: `${count(list.length, 'PDF file')}, including subfolders. Duplicates will be skipped.` }),
+  if (!list.length) return openSheet('Nothing to read here', ...what, el('p', { textContent: `Plainpage can open ${KNOWN}. There are none in this folder.` }), act('folder', 'Choose another folder', chooseFolder, 'primary full'), plainBtn('Cancel', () => sheet.close()));
+  openSheet('Add this folder?', ...what, el('p', { textContent: `${count(list.length, 'file')} to read, including subfolders. ${other ? `${count(other, 'other file')} will be left out. ` : ''}Duplicates will be skipped.` }),
     act('add', `Add ${count(list.length, 'file')}`, () => { sheet.close(); addAll(list, other); }, 'primary full'), plainBtn('Cancel', () => sheet.close()));
 }
 async function load(id, hit, stay) {
   rec = await store.getDoc(id); hideUndo();
   const bytes = await store.getFile(id);
-  if (rec.v !== VERSION) {
-    const was = rec.data; say('Updating this article to the newest conversion…'); rec.data = await build(bytes, rec.name, was.layout); doneLooking(); rec.v = VERSION;
+  if (rec.v !== newest(rec.kind)) {
+    const was = rec.data; say('Updating this article to the newest conversion…'); rec.data = rec.kind ? await buildAs(rec.kind, bytes, rec.name, rec.encoding) : await build(bytes, rec.name, was.layout); doneLooking(); rec.v = newest(rec.kind);
     rec.marks = remap(rec.marks, was.blocks, rec.data.blocks);
     const [here] = remap([{ block: rec.pos.block, s: 0, e: 1 }], was.blocks, rec.data.blocks), S = rec.data.sections;
     rec.pos = { ...rec.pos, block: here.block, sec: Math.max(0, S.findIndex(s => here.block >= s.from && here.block <= s.to)) };
@@ -262,7 +295,8 @@ async function load(id, hit, stay) {
   afresh = !hit && !stay && isRead(rec); if (afresh) rec.pos = { ...rec.pos, sec: 0, block: rec.data.sections[0].from, at: undefined }; lastPct = pctOf(rec); wasRead = isRead(rec);
   places.clear(); leaves.clear(); zoom = 1; orig = rec.view === 'pdf'; if (orig) { one = false; if (compare) setCompare(false, true); }
   owned = ownedNotes(rec.data.blocks); peek = false; rec.opened = Date.now(); await store.putDoc(rec); say('');
-  pdf = await openPdf(bytes);
+  // Only a PDF has an original page to show. Pictures of the other files come out of the file when they are needed.
+  if (rec.kind && compare) setCompare(false, true); dropPictures(); pdf = rec.kind ? null : await openPdf(bytes); parts = ['epub', 'docx'].includes(rec.kind) ? openZip(bytes) : null;
   mainNav(); $('#reader').hidden = false; document.title = rec.title;
   await document.fonts.ready;
   applyChrome();
@@ -278,7 +312,7 @@ const save = (wait = 250) => { clearTimeout(saveT); unsaved = rec; saveT = setTi
 addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 
 /* ---------- drawing the text ---------- */
-const TAGS = { b: 'b', i: 'i', sup: 'sup', sub: 'sub' };
+const TAGS = { b: 'b', i: 'i', sup: 'sup', sub: 'sub', s: 's', code: 'code' };
 // Same length in, same length out: only ordinary spaces become unbreakable ones.
 const keepTogether = t => t.replace(/\b(\p{L}{1,3})\s([<>=≤≥±])\s(?=[-−.\d])/gu, '$1\u00a0$2\u00a0').replace(/\b(Figs?\.|Figure|Table|Eqs?\.|Section|No\.|pp?\.|vol\.)\s(?=\d)/gi, '$1\u00a0').replace(/\bet\sal\b/g, 'et\u00a0al');
 // Hyphenated words and number ranges stay on one line. Each piece knows its place in the text.
@@ -291,7 +325,8 @@ function signOf({ crop: { page, x, x2, y, y2 }, size, low }) {
   const k = 1 / size, cv = el('canvas', { className: 'sign' }), w = x2 - x + 1, h = y2 - y + 1; cv.crop = { page, x: x - 0.5, x2: x2 + 0.5, y: y - 0.5, y2: y2 + 0.5 }; cv.cssW = w * k * set.size;
   cv.style.width = w * k + 'em'; cv.style.height = h * k + 'em'; cv.style.verticalAlign = -(low + 0.5) * k + 'em'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'a sign of a formula'); return cv;
 }
-function fill(node, b) {
+// `from` and `to` draw only a part of the text, for one cell of a table.
+function fill(node, b, from = 0, to = b.text.length) {
   // A whole paragraph in bold is tiring and stresses nothing, so it is shown in the normal weight.
   const heavy = b.text.length > 200 && b.marks.filter(m => m.t === 'b').reduce((n, m) => n + m.e - m.s, 0) > b.text.length * 0.8;
   const slanted = b.marks.filter(m => m.t === 'i').reduce((n, m) => n + m.e - m.s, 0), ital = set.ital === 'keep' ? 'i' : b.type === 'ref' || slanted > b.text.length * 0.5 ? null : 'b';
@@ -299,9 +334,9 @@ function fill(node, b) {
   for (const c of set.cites === 'full' ? [] : b.cites || []) { const h = set.cites === 'hide' ? hidden(t, c) : c; if (h) fold.push({ ...h, cite: c, label: c.ids.length > 1 ? `${c.ids.length} refs` : 'ref' }); }
   for (const f of set.notes === 'full' ? [] : b.notes || []) fold.push({ ...(set.notes === 'hide' ? hidden(t, f) || f : f), foot: f, label: 'note ' + f.key });
   const hl = rec.marks.filter(m => m.block === b.id).concat(pick?.ranges.filter(r => r.block === b.id).map(r => ({ ...r, kind: 'pick' })) || [], found?.block === b.id ? [{ s: found.s, e: found.e, kind: 'found' }] : []);
-  const cuts = new Set([0, t.length]);
+  const cuts = new Set([from, to]);
   for (const m of [...b.marks, ...hl, ...fold]) { cuts.add(m.s); cuts.add(m.e); }
-  const pts = [...cuts].filter(p => p >= 0 && p <= t.length).sort((a, z) => a - z);
+  const pts = [...cuts].filter(p => p >= from && p <= to).sort((a, z) => a - z);
   for (let i = 0; i < pts.length - 1; i++) {
     const s = pts[i], e = pts[i + 1], c = fold.find(c => s >= c.s && e <= c.e);
     if (c) { if (s === c.s && (c.cite ? set.cites : set.notes) === 'fold') node.append(Object.assign(el('button', { className: 'cite', type: 'button', textContent: c.label }), { cite: c.cite, foot: c.foot, _s: c.s, _e: c.e })); }
@@ -309,6 +344,7 @@ function fill(node, b) {
       let n = el('span'); const sign = b.marks.find(m => m.t === 'sign' && m.s <= s && m.e >= e); if (sign) n.append(signOf(sign)); else pieces(n, view.slice(s, e), s); n._s = s; n._e = e; const leaf = n;
       for (const m of b.marks) { const tag = m.t === 'i' ? ital : m.t === 'b' && heavy ? null : TAGS[m.t]; if (m.s <= s && m.e >= e && tag && b.type !== 'heading') n = el(tag, {}, n); }
       for (const m of hl) if (m.s <= s && m.e >= e) { leaf.classList.add('hl', m.id ? 'key' : m.kind); if (m.id) leaf.markId = m.id; }
+      const link = b.marks.find(m => m.t === 'a' && m.s <= s && m.e >= e); if (link) { leaf.classList.add('link'); leaf.link = link.to; }
       node.append(n);
     }
     for (const m of hl) if (m.id && m.e === e && m.last && (m.note || m.ink)) node.append(Object.assign(el('button', { className: 'pin', type: 'button', textContent: 'my note' }), { pin: m.id }));
@@ -322,11 +358,25 @@ function blockNode(b, W, H) {
     cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', b.inside || b.text);
     n = el('figure', {}, cv);
     if (b.type !== 'math') { const cap = el('figcaption'); fill(cap, b); n.append(cap); }
-  } else {
+  } else if (b.type === 'figure') {
+    // A picture from a book or a Word file, or the words that say what could not be shown.
+    let pic; if (b.gone) pic = el('p', { className: 'gone', textContent: b.gone }); else { const w = Math.min(W, b.w, H * 0.72 * b.w / b.h); pic = el('img', { alt: b.alt || b.text || 'Picture', width: Math.round(w), height: Math.round(w * b.h / b.w) }); pic.from = b; }
+    const cap = el('figcaption'); fill(cap, b); n = el('figure', {}, pic, ...(b.text ? [cap] : []));
+  } else if (b.type === 'table') n = tableNode(b, W);
+  else {
     n = el(b.type === 'title' ? 'h1' : b.type === 'heading' ? 'h' + Math.min(4, b.level + 1) : b.type === 'code' ? 'pre' : 'p', { className: b.type });
     fill(n, b);
   }
+  if (b.depth) n.style.marginLeft = Math.min(4, b.depth) * 1.4 + 'em'; if (b.lines) n.classList.add('lines'); if (b.gap) n.classList.add('gap');
   n.dataset.b = b.id; return n;
+}
+// A table that is too wide for the page is read row by row, with the name of the column in front of each cell.
+function tableNode(b, W) {
+  const cell = (c, tag) => { const n = el(tag); fill(n, b, c.s, c.e); if (c.span) n.colSpan = c.span; if (c.down) n.rowSpan = c.down; return n; }, wideAt = Math.max(...b.rows.map(r => r.reduce((n, c) => n + (c.span || 1), 0)));
+  const plain = b.rows.every(r => r.every(c => !c.span && !c.down)), head = b.rows[0].every(c => c.head) && b.rows[0], narrow = wideAt > 2 && W / wideAt < set.size * 5;
+  if (!narrow || !plain || b.rows.length < 2) return el('table', { className: W / wideAt < set.size * 6 ? 'dense' : '' }, ...b.rows.map(r => el('tr', {}, ...r.map(c => cell(c, c.head ? 'th' : 'td')))));
+  const name = i => head ? b.text.slice(head[i].s, head[i].e).trim() : '';
+  return el('div', { className: 'bycell' }, ...(head ? [el('p', { className: 'names' }, ...head.map((c, i) => { const s = cell(c, 'span'); return el('span', {}, ...(i ? [' · '] : []), s); }))] : []), ...b.rows.slice(head ? 1 : 0).map(r => el('div', {}, ...r.filter(c => c.e > c.s).map(c => { const i = r.indexOf(c), n = cell(c, 'p'); if (name(i)) n.dataset.name = name(i) + ': '; return n; }))));
 }
 let owned = new Set(); const shown = b => b.type !== 'note' || set.notes === 'full' || !owned.has(b.id);
 const inSection = (i = sec) => { const s = rec.data.sections[i]; return rec.data.blocks.slice(s.from, s.to + 1).filter(shown); };
@@ -445,7 +495,7 @@ const clock = {
   go() { if (this.since === null && !document.hidden && !sheet.open) this.since = Date.now(); }, start() { this.ms = 0; this.since = null; this.go(); },
 };
 sheet.addEventListener('close', () => clock.go());
-const wordsIn = b => b.type === 'note' ? 0 : b.crop ? 30 : b.text.split(/\s+/).length;
+const wordsIn = b => b.type === 'note' ? 0 : b.crop || b.img ? 30 : b.text.split(/\s+/).length;
 // Where this page starts, counted in words from the start of the article. On the original page: how many words the page holds.
 function stamp() {
   const B = rec.data.blocks;
@@ -579,7 +629,12 @@ async function paint(cv, { page, turn, as, ...c }, cssW) {
   cv.width = Math.round((crop.x2 - crop.x) * scale); cv.height = Math.round((crop.y2 - crop.y) * scale);
   await p.render({ canvas: cv, canvasContext: cv.getContext('2d'), viewport: vp }).promise;
 }
-async function drawPictures(token, within = flow) { for (const cv of within.querySelectorAll('canvas')) { if (token !== drawn) return; try { await paint(cv, cv.crop, cv.cssW); } catch (e) { console.error(e); } } }
+// Pictures of books and Word files. They are shown as pictures only, so nothing in them can run or load anything.
+let parts = null; const blobs = new Map(); const dropPictures = () => { for (const u of blobs.values()) URL.revokeObjectURL(u); blobs.clear(); };
+async function drawImages(token, within) {
+  for (const im of within.querySelectorAll('img')) { const f = im.from, zip = parts; if (token !== drawn || !f || !zip) return; try { if (!blobs.has(f.img)) { const b = await zip.read(f.img); if (parts !== zip) return; blobs.set(f.img, URL.createObjectURL(new Blob([b], { type: f.kind }))); } im.src = blobs.get(f.img); } catch (e) { console.error(e); } }
+}
+async function drawPictures(token, within = flow) { drawImages(token, within); for (const cv of within.querySelectorAll('canvas')) { if (token !== drawn) return; try { await paint(cv, cv.crop, cv.cssW); } catch (e) { console.error(e); } } }
 
 let origPage = 0, origBusy = Promise.resolve();
 function drawOriginal() {
@@ -656,6 +711,7 @@ function wholeWords(out) {
   return out.filter(q => q.e > q.s);
 }
 function sentenceAt(b, off) {
+  if (b.rows) { const c = b.rows.flat().find(c => off >= c.s && off <= c.e); if (c) return { s: c.s, e: c.e }; }
   const t = b.text; let from = 0;
   // Do not end a sentence at an abbreviation or an initial.
   for (const m of t.matchAll(/[.!?]['”"’)\]]*(?:\s*\[[\d,\s–-]+\])?\s+(?=[\p{Lu}\d“"‘([])/gu)) {
@@ -665,7 +721,7 @@ function sentenceAt(b, off) {
   }
   return { s: from, e: t.length };
 }
-const redraw = ids => { if (orig) return drawOver(); for (const id of new Set(ids)) { const n = flow.querySelector(`[data-b="${id}"]`); if (!n) continue; const t = n.querySelector('figcaption') || n; if (t.tagName === 'FIGURE') continue; t.replaceChildren(); fill(t, rec.data.blocks[id]); drawPictures(drawn, t); } flow.scrollLeft = page * step; };
+const redraw = ids => { if (orig) return drawOver(); for (const id of new Set(ids)) { const n = flow.querySelector(`[data-b="${id}"]`); if (!n) continue; if (rec.data.blocks[id].rows) { n.replaceWith(blockNode(rec.data.blocks[id], parseFloat(flow.style.width), 0)); continue; } const t = n.querySelector('figcaption') || n; if (t.tagName === 'FIGURE') continue; t.replaceChildren(); fill(t, rec.data.blocks[id]); drawPictures(drawn, t); } flow.scrollLeft = page * step; };
 function setPick(ranges, group) {
   const old = pick?.ranges || []; pick = { ranges, group }; redraw([...old, ...ranges].map(r => r.block));
   const act = n => marker.querySelector(`[data-act=${n}]`), noted = group && rec.marks.some(m => m.id === group && (m.note || m.ink));
@@ -694,6 +750,7 @@ flow.addEventListener('click', e => {
   const c = e.target.closest('.cite'), p = e.target.closest('.pin');
   if (c) return c.foot ? showNotes([c.foot]) : showRefs(c.cite);
   if (p) return noteSheet(p.pin);
+  const l = e.target.closest('.link'); if (l && !pick && !l.closest('.hl') && getSelection().isCollapsed && !(down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12)) return linkSheet(l.link);
   if (!getSelection().isCollapsed) return;
   if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) return;
   if (pick) return hidePick();
@@ -748,12 +805,12 @@ function menu() {
     el('div', { className: 'quick' }, tile('contents', 'Contents', contents), tile('search', 'Search', () => searchSheet('')), tile('marks', `Marks and notes (${n})`, notes),
       tile('notebook', 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook()), nbOpen), orig ? tile('text', 'Page size', fitSheet) : tile('text', 'Text and spacing', textSheet),
       ...(full ? [tile('unfull', 'Exit full screen', then(toggleFull)), tile('library', 'Library', then(showLibrary))] : [])),
-    choice('Show the article as', [['text', 'text', 'Text'], ['pdf', 'page', 'Original PDF'], ['both', 'both', 'Both']], orig ? 'pdf' : compare ? 'both' : 'text', setView),
+    ...(rec.kind ? [] : [choice('Show the article as', [['text', 'text', 'Text'], ['pdf', 'page', 'Original PDF'], ['both', 'both', 'Both']], orig ? 'pdf' : compare ? 'both' : 'text', setView)]),
     el('p', { textContent: 'To highlight, draw the pen along the words, or draw a loop around them.' }),
     el('div', { className: 'switches' },
-      ...(orig ? [] : [toggle('paragraph', 'One paragraph at a time', one, v => { one = v; showSection(sec, rec.pos.block, false, rec.pos.at); }), toggle('refs', 'References in the text', set.cites !== 'hide', chip('cites')), toggle('note', 'Footnotes in the text', set.notes !== 'hide', chip('notes'))]),
+      ...(orig ? [] : [toggle('paragraph', 'One paragraph at a time', one, v => { one = v; showSection(sec, rec.pos.block, false, rec.pos.at); }), ...(rec.kind ? [] : [toggle('refs', 'References in the text', set.cites !== 'hide', chip('cites'))]), ...(rec.kind && !owned.size ? [] : [toggle('note', 'Footnotes in the text', set.notes !== 'hide', chip('notes'))])]),
       ...(full ? [] : [toggle('bar', 'Progress and page buttons', set.buttons, then(toggleButtons))])),
-    act('info', 'What was changed in this PDF', report, 'plain'));
+    ...(rec.kind === 'md' ? [act('page', 'Show the source text', sourceSheet, 'plain')] : []), act('info', rec.kind ? 'About this file' : 'What was changed in this PDF', report, 'plain'));
 }
 function fitSheet() {
   openSheet('Page size', el('div', { className: 'quick' }, ...[['page', 'page', 'Whole page'], ['width', 'move', 'Fill the width']].map(([v, ic, t]) => { const b = act(ic, t, () => { set.fit = v; applySettings(); relayout(); fitSheet(); }); b.setAttribute('aria-pressed', set.fit === v); return b; })),
@@ -767,7 +824,17 @@ function searchSheet(q) {
 function contents() { openSheet('Contents', listOf(rec.data.sections.map((s, i) => [s.title === 'Start' ? 'Title page' : s.title, () => { sheet.close(); showSection(i, s.from); }, i === sec]))); }
 function showRefs(c) { hidePick(); openSheet(c.ids.length > 1 ? 'References' : 'Reference', ...c.ids.map(i => el('p', { textContent: rec.data.blocks[i].text }))); }
 function showNotes(list) { hidePick(); openSheet('Footnote', ...list.map(n => el('p', { textContent: unnumbered(rec.data.blocks[n.id]) }))); }
+function linkSheet(to) { hidePick(); openSheet('Open this link?', el('p', { className: 'address', textContent: to }), el('p', { textContent: 'It opens outside Plainpage and uses the internet.' }), el('a', { className: 'btn primary full', href: to, target: '_blank', rel: 'noopener noreferrer', textContent: 'Open link', onclick: () => sheet.close() }), plainBtn('Stay here', () => sheet.close())); }
+async function sourceSheet() { const { decodeText } = await import('./plaintext.js'); openSheet('Source text', el('pre', { className: 'source', textContent: decodeText(await store.getFile(rec.id), rec.encoding) })); upTo(menu); }
+// The other kinds of files already hold their text in order, so there is less to tell.
+function about() {
+  const s = rec.data.stats, B = rec.data.blocks, lost = B.filter(b => b.gone), tables = B.filter(b => b.rows).length;
+  openSheet('About this file', dots([rec.name, lengthOf(rec)]), ...[tables && `${count(tables, 'table')} rebuilt as text. A wide table is shown row by row.`, s.pictures && `${count(s.pictures, 'picture')} kept.`, s.formulas && `${count(s.formulas, 'formula')} written in one line of text.`,
+    s.toc && 'The printed contents list is replaced by the Contents menu.', s.aside && `${count(s.aside, 'part')} that the book sets apart from its text ${s.aside === 1 ? 'is' : 'are'} not shown.`, 'The colours, letters and page layout of the file are left out. The words are the same.'].filter(Boolean).map(t => el('p', { textContent: t })),
+    ...(lost.length ? [el('h3', { textContent: 'Could not be shown' }), ...lost.slice(0, 100).map(b => el('p', { className: 'small', textContent: b.gone }))] : []));
+}
 function report() {
+  if (rec.kind) return about();
   const s = rec.data.stats, heads = s.removed.filter(r => !r.toc), toc = s.removed.length - heads.length, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const lines = [`${plural(s.pages, 'page')} rebuilt${s.twoColumn ? `, ${s.twoColumn} with two columns` : ''}.`, `Figures, tables and equations kept as original pictures: ${s.pictures}.`, `Page headers, footers and page numbers left out: ${heads.length}.`];
   if (toc) lines.push(`${plural(toc, 'line')} of the printed contents list replaced by the Contents menu.`);
@@ -816,6 +883,8 @@ function drawInk(cv, ink) {
   const g = cv.getContext('2d'); g.setTransform(cv.width, 0, 0, cv.width, 0, 0); g.lineCap = g.lineJoin = 'round';
   for (const s of ink) drawStroke(g, s, 2.8 / w);
 }
+// Where a mark stands, in words that fit the file.
+const placeOf = m => { if (!rec.kind) return `Page ${m.page}`; const S = rec.data.sections[m.sec], n = S.title === 'Start' ? 'Title page' : S.title; return rec.kind === 'txt' ? `Paragraph ${m.block + 1}` : n.length > 60 ? n.slice(0, 58) + '…' : n; };
 function markList() {
   return [...new Set(rec.marks.map(m => m.id))].map(id => { const all = rec.marks.filter(m => m.id === id).sort((a, b) => a.block - b.block || a.s - b.s), last = all.find(m => m.last); return { id, note: last.note, ink: last.ink, block: all[0].block, s: all[0].s, text: quote(id), sec: rec.data.sections.findIndex(s => all[0].block >= s.from && all[0].block <= s.to), page: rec.data.blocks[all[0].block].page }; }).sort((a, b) => a.block - b.block || a.s - b.s);
 }
@@ -825,7 +894,7 @@ function notes() {
   if (!all.length && books.length) return openSheet('Marks and notes', ...bookList);
   if (!all.length) return openSheet('Marks and notes', el('p', { textContent: 'Nothing marked yet. Tap a sentence in the article to mark it or add a note.' }));
   const ul = el('ul', { className: 'list' }, ...all.map(m => {
-    const b = el('button', { onclick: () => { sheet.close(); showSection(m.sec, m.block, false, m.s); openHidden(m.block); } }, el('b', { textContent: `Page ${m.page}` }), el('div', { textContent: m.text }));
+    const b = el('button', { onclick: () => { sheet.close(); showSection(m.sec, m.block, false, m.s); openHidden(m.block); } }, el('b', { textContent: placeOf(m) }), el('div', { textContent: m.text }));
     if (m.note) b.append(el('div', {}, el('b', { textContent: 'Note: ' }), m.note));
     if (m.ink) { const cv = el('canvas', { className: 'inkimg' }); b.append(cv); requestAnimationFrame(() => { cv.style.height = cv.clientWidth * 220 / 560 + 'px'; drawInk(cv, m.ink); }); }
     return el('li', {}, b);
@@ -834,7 +903,7 @@ function notes() {
 }
 function exportNotes() {
   let out = `# ${rec.title}\n`, s = -1;
-  for (const m of markList()) { if (m.sec !== s) { s = m.sec; out += `\n## ${rec.data.sections[s].title}\n`; } out += `\nPage ${m.page}\n\n> ${m.text.replace(/\n/g, '\n> ')}\n`; if (m.note) out += `\nNote: ${m.note}\n`; if (m.ink) out += '\n(Handwritten note: open the article to see it)\n'; }
+  for (const m of markList()) { if (m.sec !== s) { s = m.sec; out += `\n## ${rec.data.sections[s].title}\n`; } out += `\n${placeOf(m)}\n\n> ${m.text.replace(/\n/g, '\n> ')}\n`; if (m.note) out += `\nNote: ${m.note}\n`; if (m.ink) out += '\n(Handwritten note: open the article to see it)\n'; }
   saveFile(new Blob([out], { type: 'text/markdown' }), rec.title.replace(/[^\p{L}\p{N} -]/gu, '').slice(0, 60).trim() + ' notes.md');
 }
 async function saveFile(blob, name) {
@@ -880,7 +949,7 @@ function welcome(n) {
     kids.push(head('Now the text', 'Pick what is easiest for you to read. You can change it later.'), el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Move a slider and watch this text change.' })),
       el('div', { className: 'set' }, ...spacing(), pickOne('Letters', 'font', ['Atkinson', 'Lexend'].map(f => [f, f])), pickOne('Text edges', 'edges', EDGES.map(([v, name]) => [name, v]))), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(4) })));
   } else {
-    kids.push(head('You are ready' + you, 'What would you like to read first?'), el('div', { className: 'ways' }, way('add', 'Add my own PDF', 'Choose an article from this device', () => $('#file').click(), 'primary'),
+    kids.push(head('You are ready' + you, 'What would you like to read first?'), el('div', { className: 'ways' }, way('add', 'Add my own file', 'PDF, EPUB, Word, text or Markdown', () => $('#file').click(), 'primary'),
       way('page', 'Try a short sample', 'Two pages, to see how it works', () => addAll([{ name: 'sample.pdf', read: () => bytesOf(at('./sample.pdf')) }])), way('library', 'I will do it later', 'Go to my library', done)),
       el('div', { className: 'foot' }, back(), el('p', { className: 'small', textContent: 'Your files stay on this device.' })));
   }
@@ -1039,7 +1108,7 @@ async function bringIn(lib) {
 
 /* ---------- controls ---------- */
 $('#file').onchange = e => { const list = [...e.target.files]; e.target.value = ''; addFiles(list); };
-$('#dir').onchange = e => { const all = [...e.target.files], list = all.filter(isPdf); e.target.value = ''; if (all.length) folderSheet(all[0].webkitRelativePath.split('/')[0], asList(list), all.length - list.length); };
+$('#dir').onchange = e => { const all = [...e.target.files], list = all.filter(isBook); e.target.value = ''; if (all.length) folderSheet(all[0].webkitRelativePath.split('/')[0], asList(list), all.length - list.length); };
 $('#libfile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreSheet(f); };
 $('#addBtn').onclick = chooseFiles; $('#moreAdd').hidden = !canFolder; $('#moreAdd').onclick = moreSheet; $('#stopBtn').onclick = () => { stopAdding = true; };
 $('#sortBtn').onclick = sortSheet; $('#undoBtn').onclick = async () => { const id = gone; hideUndo(); await bringBack(id); anchor = id; drawShelf(); $('#shelf .open')?.focus(); };
@@ -1192,8 +1261,8 @@ applySettings(); showLibrary();
 /* ---------- inside the Android app ---------- */
 window.plainpageOpen = async (url, name) => { if (sheet.open) sheet.close(); await showLibrary(); try { await addAll([{ name, read: () => bytesOf(url) }]); } catch (e) { explain(e); } };
 const bytesOf = async url => { const r = await fetch(url); if (!r.ok) throw new Error('The file could not be read.'); return new Uint8Array(await r.arrayBuffer()); };
-// The PDFs of a folder picked in Android: [address, name] pairs.
-window.plainpageFolder = list => folderSheet('', list.map(([url, name]) => ({ name, read: () => bytesOf(url) })));
+// The files of a folder picked in Android: [address, name] pairs, and how many others there were.
+window.plainpageFolder = (list, other = 0) => folderSheet('', list.map(([url, name]) => ({ name, read: () => bytesOf(url) })), other);
 // The tablet's Back gesture closes the nearest thing first. False means there is nothing left to close.
 window.plainpageBack = () => {
   if (sheet.open) dismiss(); else if (pick) hidePick(); else if (full) toggleFull(); else if (!$('#stats').hidden && statsView !== 'over') openView('over'); else if (!$('#reader').hidden || $('#library').hidden) showLibrary(); else if (setupStep > 1) welcome(setupStep - 1); else return false;

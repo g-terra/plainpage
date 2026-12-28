@@ -33,7 +33,7 @@ if (job === 'main') {
   await tap('Continue'); await wait(500); shot('1-first-article');
   sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#hello h1').textContent"), 'Now the text'); await tap('Continue');
   // The file picker of Android opens from here too
-  await press('Add my own PDF'); await wait(3000); assert.match(sh('adb shell dumpsys activity activities | grep -iE "ResumedActivity" || true'), /documentsui/i); sh('adb shell input keyevent BACK'); await wait(1200);
+  await press('Add my own file'); await wait(3000); assert.match(sh('adb shell dumpsys activity activities | grep -iE "ResumedActivity" || true'), /documentsui/i); sh('adb shell input keyevent BACK'); await wait(1200);
   await tap('I will do it later'); assert.equal(await run("return document.querySelector('#hello').hidden"), true); await wait(300); shot('1-library');
   assert.match(await run("try { await fetch('https://example.com/'); return 'reached' } catch (e) { return 'blocked' }"), /blocked/);
   // The update check: a real answer from GitHub, and only Android may ask
@@ -123,8 +123,11 @@ if (job === 'main') {
   // A whole folder, with a PDF in a folder inside it
   await run("document.querySelector('#sheet').close()"); await tap('Library'); await wait(700); await tap('More options'); await wait(700); shot('12-add-folder'); await press('Add a folder');
   await pickerTap(/^Download$/, '13-pick-download'); await pickerTap(/^Articles$/, '13-pick-folder'); await pickerTap(/^use this folder$/i, '14-use-folder'); await pickerTap(/^allow$/i, '15-allow');
-  await until("/Add this folder/.test(document.querySelector('#sheetbody').textContent)", 'the folder is read'); shot('16-folder-found'); await tap('Add 3 files');
-  await until("/Import complete/.test(document.querySelector('#sheetbody').textContent)", 'the folder is added'); const said = await run("return document.querySelector('#sheetbody').textContent"); console.log('folder:', said); shot('17-folder-added'); assert.match(said, /2 items added1 duplicate skipped/);
+  await until("/Add this folder/.test(document.querySelector('#sheetbody').textContent)", 'the folder is read'); shot('16-folder-found'); assert.match(await run("return document.querySelector('#sheetbody').textContent"), /1 other file will be left out/); await tap('Add 6 files');
+  await until("/Import complete/.test(document.querySelector('#sheetbody').textContent)", 'the folder is added'); const said = await run("return document.querySelector('#sheetbody').textContent"); console.log('folder:', said); shot('17-folder-added'); assert.match(said, /5 items added1 duplicate skipped/);
+  // A book, a Word file and a Markdown file open like a PDF
+  await tap('View library'); await wait(500); assert.deepEqual((await run("const s=await import('/store.js'); return (await s.allDocs()).filter(d=>d.kind).map(d=>d.kind+': '+d.title)")).sort(), ['docx: A Word file', 'epub: A small book', 'md: Notes in Markdown']);
+  await run("[...document.querySelectorAll('#shelf li')].find(l=>/A small book/.test(l.textContent)).querySelector('.open').click()"); await until("/Words of the first chapter/.test(document.querySelector('#flow').textContent)", 'the book opens'); shot('18-book');
 } else if (job === 'empty') { await run("const s=await import('/store.js'); for (const d of await s.allDocs()) await s.removeDoc(d.id)");
 } else { await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'PDF from another app'); console.log('opened from another app:', await run('return document.title')); }
 console.log(job, 'ok'); ws.close();
