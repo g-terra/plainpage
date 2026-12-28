@@ -239,7 +239,7 @@ async function addAll(list, other = 0) {
   try {
     if (list.length === 1) {
       try {
-        stage = 'reading the file'; say('Opening the file…'); const bytes = await list[0].read(), r = await take(bytes, list[0].name, now, list[0].encoding); stage = 'showing the article'; await load(r.id); if (r.was === 'here') $('#where').textContent = 'Already in your library';
+        stage = 'reading the file'; say('Opening the file…'); const bytes = await list[0].read(), r = await take(bytes, list[0].name, now, list[0].encoding); stage = 'showing the article'; await load(r.id); if (r.was === 'here') { told = 'Already in your library'; sayPages(); }
       } catch (e) { e?.name === 'EncodingError' ? lettersSheet(list[0]) : explain(e, list[0].name); }
       return;
     }
@@ -293,7 +293,7 @@ async function load(id, hit, stay) {
   if (!rec.seen) { rec.seen = rec.data.blocks.filter(b => (rec.pos.pct || 0) >= 0.97 || b.id < rec.pos.block).map(b => b.id); rec.pos.pct = readShare(rec.data, rec.seen); }
   rec.done ??= isRead(rec); // finished before there was a Finish button
   // A finished article opens at the beginning for a new pass, which starts with the first page that is turned.
-  afresh = !hit && !stay && isRead(rec); if (afresh) rec.pos = { ...rec.pos, sec: 0, block: rec.data.sections[0].from, at: undefined }; lastPct = pctOf(rec); wasRead = isRead(rec); wayBack = null; sought = ''; unsafe = false;
+  afresh = !hit && !stay && isRead(rec); if (afresh) rec.pos = { ...rec.pos, sec: 0, block: rec.data.sections[0].from, at: undefined }; lastPct = pctOf(rec); wasRead = isRead(rec); wayBack = null; told = ''; sought = ''; unsafe = false;
   places.clear(); leaves.clear(); zoom = 1; orig = rec.view === 'pdf'; if (orig) { one = false; if (compare) setCompare(false, true); }
   owned = ownedNotes(rec.data.blocks); peek = false; rec.opened = Date.now(); await store.putDoc(rec); say('');
   // Only a PDF has an original page to show. Pictures of the other files come out of the file when they are needed.
@@ -314,7 +314,7 @@ let saveT, unsaved = null; const flush = async () => { clearTimeout(saveT); cons
 let unsafe = false;
 function notSaved() {
   if (unsafe || sheet.open || $('#reader').hidden) return; unsafe = true;
-  openSheet('Your place is not saved', el('p', { textContent: 'The device could not save. Its storage may be full. This article stays open.' }), el('p', { textContent: `You are here: ${$('#where').textContent}` }), act('reset', 'Try again', async () => { sheet.close(); unsafe = false; await flush(); }, 'primary full'), plainBtn('Continue reading', () => sheet.close()));
+  openSheet('Your place is not saved', el('p', { textContent: 'The device could not save. Its storage may be full. This article stays open.' }), el('p', { textContent: `You are here: ${whereNow()}` }), act('reset', 'Try again', async () => { sheet.close(); unsafe = false; await flush(); }, 'primary full'), plainBtn('Continue reading', () => sheet.close()));
 }
 const save = (wait = 250) => { clearTimeout(saveT); unsaved = rec; saveT = setTimeout(flush, wait); };
 addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
@@ -444,8 +444,9 @@ function countPages(W, H) {
 const share = () => rec.done ? 1 : Math.min(0.99, readShare(rec.data, rec.seen)); // only Finish makes it 100
 let atEnd = false, wayBack = null, turned = 0;
 const allWords = () => rec.data.blocks.reduce((n, b) => n + wordsIn(b), 0), through = () => atEnd ? 100 : Math.min(99, Math.round(stamp().at / (allWords() || 1) * 100));
+let told = ''; // said in place of the page until the reader goes on
 function sayPages() {
-  if (orig) $('#count').textContent = `Page ${leaf} of ${pdf.numPages}`;
+  if (told) $('#count').textContent = told; else if (orig) $('#count').textContent = `Page ${leaf} of ${pdf.numPages}`;
   else if (one) { const n = rec.data.sections.map((_, i) => units(i).length), sum = a => a.reduce((x, y) => x + y, 0); $('#count').textContent = `Paragraph ${sum(n.slice(0, sec)) + para + 1} of ${sum(n)}`; }
   else $('#count').textContent = pageOf();
   const b = $('#aside'); b.hidden = !wayBack && !one; b.textContent = wayBack ? 'Back to my place' : 'Show full page';
@@ -454,11 +455,10 @@ function pageOf() {
   if (!counts) return ''; const sum = a => a.reduce((x, n) => x + n, 0);
   return `${sum(counts.slice(0, sec).flat()) + sum(counts[sec].slice(0, one ? para : 0)) + page + 1} of ${sum(counts.flat())}`;
 }
-// The place above the text: the printed page of a PDF, the chapter of a book. The heading is not repeated where it stands on the page.
-function sayWhere(first) {
-  const S = rec.data.sections[sec], name = S.title === 'Start' ? '' : S.title, top = page === 0 && (!one || para === 0), B = rec.data.blocks, w = $('#where');
-  const parts = rec.kind === 'txt' ? [`Paragraph ${first + 1} of ${B.length}`] : rec.kind ? [top ? rec.title : name || rec.title] : [`PDF page ${orig ? leaf : B[first].page} of ${orig ? pdf.numPages : rec.data.stats.pages}`, !top && name];
-  w.textContent = parts.filter(Boolean).join(' • '); w.style.paddingLeft = orig ? '' : Math.max(0, flow.getBoundingClientRect().left - w.getBoundingClientRect().left) + 'px';
+// The place in words: the printed page of a PDF, the chapter of a book. It stands in Tools, not beside the text.
+function whereNow() {
+  const S = rec.data.sections[sec], name = S.title === 'Start' ? rec.title : S.title, b = firstBlock();
+  return rec.kind === 'txt' ? `Paragraph ${b + 1} of ${rec.data.blocks.length}` : rec.kind ? name : `Page ${orig ? leaf : rec.data.blocks[b].page} of ${rec.data.stats.pages}`;
 }
 // At the end, Next becomes Finish.
 function ends(first, last) {
@@ -472,7 +472,7 @@ function go(keep) {
   flow.scrollLeft = page * step;
   const S = rec.data.sections, n = one ? units().length : 0, first = firstBlock();
   const end = sec === S.length - 1 && page === pages - 1 && (!one || para === n - 1);
-  sayWhere(first); ends(sec === 0 && page === 0 && (!one || para === 0), end);
+  ends(sec === 0 && page === 0 && (!one || para === 0), end);
   if (end) markRead(); // there is no next page to turn to; the article is finished only when the reader says so
   const top = keep ? rec.pos : topOf(first);
   rec.pos = { sec, block: top.block, at: top.at, pct: share() }; sayPages(); save();
@@ -494,6 +494,7 @@ function markRead() {
 }
 const turn = d => d > 0 && atEnd ? finishText() : orig ? onLeaf(() => turnNow(d)) : turnNow(d);
 async function turnNow(d) {
+  told = '';
   const was = stamp(), ms = clock.read(); if (d > 0) { startPass(); markRead(); } if (wayBack && ++turned > 3) wayBack = null; // the reader has gone on from here
   await (orig ? moveLeaf(d) : move(d));
   if (!orig || was.leaf !== leaf) { if (d > 0) logPage(was, orig ? 0 : stamp().at, ms); clock.start(); }
@@ -604,7 +605,7 @@ function zoomTo(z, cx, cy) {
 const slide = (dx, dy) => onLeaf(() => { hidePick(); return showLeaf({ no: leaf, pan: { x: view.x + dx / view.k, y: view.y + dy / view.k } }); });
 function atLeaf(keep, went) {
   const S = rec.data.sections, there = went != null && rec.data.blocks[went].type !== 'note', first = there ? went : firstBlock(), N = pdf.numPages; sec = Math.max(0, S.findIndex(s => first >= s.from && first <= s.to));
-  sayWhere(first); ends(leaf === 1 && page === 0, leaf === N && page === pages - 1); if (atEnd) markRead();
+  ends(leaf === 1 && page === 0, leaf === N && page === pages - 1); if (atEnd) markRead();
   const top = keep ? rec.pos : there ? { block: went } : topOf(first); rec.pos = { sec, block: top.block, at: top.at, pct: share() }; sayPages(); save();
 }
 // Highlights, the picked sentence, a search hit and note buttons, drawn over the printed words.
@@ -826,7 +827,7 @@ function menu() {
     wayBack && ['undo', 'Back to my place', then(aside)],
     ['contents', 'Contents', contents, '', S.title === 'Start' ? '' : S.title], ['search', 'Find in item', () => searchSheet(sought)], ['marks', 'Marks and notes', notes, '', n ? count(n, 'mark') : ''],
     ['notebook', nbOpen ? 'Close notebook' : 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook())],
-    rec.kind ? ['info', 'About this file', about] : ['page', 'Original PDF', pdfSheet, '', orig ? 'Shown now' : compare ? 'Shown beside the text' : ''], rec.kind === 'md' && ['page', 'Source text', sourceSheet],
+    rec.kind ? ['info', 'About this file', about, '', rec.kind === 'txt' ? whereNow() : ''] : ['page', 'Original PDF', pdfSheet, '', whereNow() + (orig ? ', shown now' : compare ? ', shown beside the text' : '')], rec.kind === 'md' && ['page', 'Source text', sourceSheet],
     !orig && ['text', 'Reading layout', textSheet], !full && ['full', 'Full screen', then(toggleFull)]]),
     ...(full ? [] : [toggle('bar', 'Page buttons', set.buttons, then(toggleButtons))]));
 }
