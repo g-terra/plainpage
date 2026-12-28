@@ -21,8 +21,6 @@
 .lv{display:block;background:var(--accent);border-radius:2px;width:0;height:0}.lv1{width:32%;height:32%}.lv2{width:52%;height:52%}.lv3{width:74%;height:74%}.lv4{width:100%;height:100%}.key4{display:inline-flex;gap:4px;align-items:center;margin:0 8px;vertical-align:middle}.key4 span{width:22px;height:22px;border:1px solid;border-radius:4px;display:flex;align-items:center;justify-content:center}
 .calnav{display:flex;align-items:center;justify-content:space-between;gap:12px}.day{border:2px solid;border-radius:8px;padding:12px 18px;margin:16px 0}.day h3{margin:0;font-size:20px}.day p{margin:4px 0 12px}
 #stats .arts{list-style:none;margin:8px 0;padding:0;border-top:2px solid}#stats .arts li{border-bottom:2px solid;padding:14px 0}
-/* On a phone the lines of an article stay even on the left, whatever is chosen, and so does the sample. */
-@media (max-width:767px){#hello #preview p{text-align:left}}
 /* The third screen has the most on it: closer together on a phone or a tablet on its side. */
 @media (max-height:950px){#hello[data-step="3"]{gap:14px}#hello[data-step="3"] #preview{height:130px}#hello[data-step="3"] .pick .btn{min-height:48px}#hello[data-step="3"] div>b{margin-bottom:4px}#hello[data-step="3"] .head{padding-block:12px}}
 /* E-ink rules: solid black on a flat page, thick lines, no shadows, no motion. */

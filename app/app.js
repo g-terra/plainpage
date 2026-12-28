@@ -44,11 +44,14 @@ if (set.size < 16) set.size = [18, 20, 22, 25, 28, 32, 37][set.size] || 22; // s
 if (!set.leftNotebook) { set.side = { wide: 'left', tall: 'left' }; set.leftNotebook = true; } // the notebook moved to the left; Move still changes it
 set.colour ||= 'yellow'; // the colour scheme, one of COLOURS
 if (set.cites === 'full' || set.notes === 'full') set.chips = 'full';
+// Few words fit on a narrow line, so even edges would leave holes in it.
+const edgesFor = width => width < 14 * set.size ? 'left' : '';
 function applySettings() {
   const r = document.documentElement;
   r.dataset.paper = set.paper; r.dataset.colour = set.colour;
   // Word gaps grow with letter gaps, otherwise words run together.
   for (const [k, v] of Object.entries({ '--font': set.font, '--size': set.size + 'px', '--ls': set.letters / 100 + 'em', '--ws': set.letters * 0.04 + 'em', '--lead': set.lines / 10, '--margin': set.margin + '%', '--align': set.edges === 'both' ? 'justify' : 'left' })) r.style.setProperty(k, v);
+  const sample = $('#preview p'); if (sample) sample.style.textAlign = edgesFor(sample.clientWidth);
   localStorage.setItem('plainpage-settings', JSON.stringify(set));
 }
 
@@ -276,7 +279,7 @@ function render(block, last, at, keep) {
   // Beside another pane the space is already narrow, so margins shrink with it.
   const side = (compare || nbOpen) && $('#stage').clientWidth > box.clientWidth * 1.3 ? 0.4 : 1;
   const W = Math.floor(Math.max(180, availW * (1 - 2 * set.margin * side / 100))), gap = 40;
-  Object.assign(flow.style, { width: W + 'px', columnWidth: W + 'px', columnGap: gap + 'px', textAlign: W < 14 * set.size ? 'left' : '' }); // few words fit on a narrow line, so even edges would leave holes in it
+  Object.assign(flow.style, { width: W + 'px', columnWidth: W + 'px', columnGap: gap + 'px', textAlign: edgesFor(W) });
   const list = one ? units()[para] : inSection();
   flow.replaceChildren(...list.map(b => blockNode(b, W, H)));
   step = W + gap; pages = Math.max(1, Math.round((flow.scrollWidth + gap) / step));
@@ -737,6 +740,7 @@ function textSheet() {
   openSheet('Text size and spacing', el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Move a slider and watch this text change.' })),
     ...spacing(relayout),
     group('Text edges', 'edges', EDGES), group('Letters', 'font', [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['OpenDyslexic', 'OpenDyslexic']]), group('Page colour', 'paper', [['white', 'White'], ['cream', 'Cream'], ['blue', 'Pale blue']]), group('Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]), group('References and footnotes', 'chips', [['fold', 'Small buttons'], ['full', 'Printed in full']]));
+  applySettings();
 }
 function noteSheet(id, fresh) {
   hidePick();
@@ -829,7 +833,7 @@ function welcome(n) {
       way('page', 'Try a short sample', 'Two pages, to see how it works', () => addAll([{ name: 'sample.pdf', read: () => bytesOf(at('./sample.pdf')) }])), way('library', 'I will do it later', 'Go to my library', done)),
       el('div', { className: 'foot' }, back(), el('p', { className: 'small', textContent: 'Your files stay on this device.' })));
   }
-  $('#hello').dataset.step = n; $('#hello').replaceChildren(...kids); if (moved) { say(''); $('#library').scrollIntoView(); $('#hello h1').focus(); }
+  $('#hello').dataset.step = n; $('#hello').replaceChildren(...kids); if (n === 3) applySettings(); if (moved) { say(''); $('#library').scrollIntoView(); $('#hello h1').focus(); }
 }
 const saveName = v => { set.name = v.trim().slice(0, 40); set.askedName = true; applySettings(); if (!$('#stats').hidden) drawStats(); else drawShelf(); };
 function nameSheet() {
