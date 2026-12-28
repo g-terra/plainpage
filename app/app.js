@@ -810,7 +810,7 @@ function welcome(n) {
       return el('div', {}, el('b', { textContent: title }), box);
     };
     kids.push(head('Nice to meet you' + you, 'Pick the text that is easiest for you. You can change it later.'), el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line.' })),
-      pickOne('Text size', 'size', SIZES), pickOne('Letters', 'font', ['Atkinson', 'Lexend', 'OpenDyslexic'].map(f => [f, f])), pickOne('Margins', 'margin', MARGINS), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(3) })));
+      pickOne('Text size', 'size', SIZES), pickOne('Letters', 'font', ['Atkinson', 'Lexend'].map(f => [f, f])), pickOne('Margins', 'margin', MARGINS), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(3) })));
   } else {
     const way = (ic, title, text, onclick, cls = '') => el('button', { className: 'btn way ' + cls, onclick }, icon(ic), el('span', {}, el('b', { textContent: title }), el('span', { textContent: text })));
     kids.push(head('You are ready' + you, 'What would you like to read first?'), el('div', { className: 'ways' }, way('add', 'Add my own PDF', 'Choose an article from this device', () => $('#file').click(), 'primary'),
