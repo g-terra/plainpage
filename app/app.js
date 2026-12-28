@@ -14,7 +14,7 @@ import { addPage, timeFor, sumOf, paceOf, back, dropDays, mergeLog } from './log
 import { addVisit, splitDays, mergeVisits, dropVisits, summary, titlesIn, insight, historyRows, rangeOf, firstDay, spent, mins, inWords, capital, keyDate, mondayOf } from './activity.js';
 import { DESIGNS, NEW, credit, save as saveGoal, pause, turnOff, daysThisWeek, forget, erase, mergeGoal, nextDesign, stampsOf } from './weekly.js';
 import { openZip } from './zip.js';
-import { hidden, ownedNotes, unnumbered, addressesIn } from './chips.js';
+import { hidden, ownedNotes, unnumbered, addressesIn, numbersIn } from './chips.js';
 import { newer } from './update.js';
 import { icon, design } from './icons.js';
 import { PICTURE, COLOURS } from './welcome.js';
@@ -308,7 +308,7 @@ const loadFonts = () => Promise.all([set.font, 'Atkinson'].flatMap(f => ['', 'bo
 let found = null;
 function goTo(h) { found = h; const i = rec.data.sections.findIndex(s => h.block >= s.from && h.block <= s.to); showSection(i, h.block); openHidden(h.block); }
 // Something inside a folded footnote: the page shows its paragraph, so open the footnote itself too.
-function openHidden(id) { if (orig) return; const b = rec.data.blocks[id]; if (!shown(b)) b.who ? showAbout(rec.data.blocks.find(n => n.about?.includes(id))) : showNotes([{ id }]); }
+function openHidden(id) { if (orig) return; const b = rec.data.blocks[id]; if (!shown(b)) b.who ? showAbout() : showNotes([{ id }]); }
 let saveT, unsaved = null; const flush = async () => { clearTimeout(saveT); const r = unsaved; unsaved = null; if (r) try { await store.putDoc(r); unsafe = false; } catch (e) { console.error(e); unsaved ??= r; notSaved(); } };
 // The article stays open when its place cannot be saved. It is said once, with the place in words.
 let unsafe = false;
@@ -341,13 +341,15 @@ function fill(node, b, from = 0, to = b.text.length) {
   const t = b.text, view = keepTogether(t), fold = [];
   for (const c of set.cites === 'full' ? [] : b.cites || []) { const h = set.cites === 'hide' ? hidden(t, c) : c; if (h) fold.push({ ...h, cite: c, label: c.ids.length > 1 ? `${c.ids.length} refs` : 'ref' }); }
   for (const f of set.notes === 'full' ? [] : b.notes || []) fold.push({ ...(set.notes === 'hide' ? hidden(t, f) || f : f), foot: f, label: 'note ' + f.key });
+  // Without the addresses, the raised numbers after the names point to nothing. Tools shows both together.
+  if (b.about) for (const m of numbersIn(b)) fold.push({ ...(hidden(t, m) || m), quiet: true });
   const hl = rec.marks.filter(m => m.block === b.id).concat(pick?.ranges.filter(r => r.block === b.id).map(r => ({ ...r, kind: 'pick' })) || [], found?.block === b.id ? [{ s: found.s, e: found.e, kind: 'found' }] : []);
   const cuts = new Set([from, to]);
   for (const m of [...b.marks, ...hl, ...fold]) { cuts.add(m.s); cuts.add(m.e); }
   const pts = [...cuts].filter(p => p >= from && p <= to).sort((a, z) => a - z);
   for (let i = 0; i < pts.length - 1; i++) {
     const s = pts[i], e = pts[i + 1], c = fold.find(c => s >= c.s && e <= c.e);
-    if (c) { if (s === c.s && (c.cite ? set.cites : set.notes) === 'fold') node.append(Object.assign(el('button', { className: 'cite', type: 'button', textContent: c.label }), { cite: c.cite, foot: c.foot, _s: c.s, _e: c.e })); }
+    if (c) { if (!c.quiet && s === c.s && (c.cite ? set.cites : set.notes) === 'fold') node.append(Object.assign(el('button', { className: 'cite', type: 'button', textContent: c.label }), { cite: c.cite, foot: c.foot, _s: c.s, _e: c.e })); }
     else {
       let n = el('span'); const sign = b.marks.find(m => m.t === 'sign' && m.s <= s && m.e >= e); if (sign) n.append(signOf(sign)); else pieces(n, view.slice(s, e), s); n._s = s; n._e = e; const leaf = n;
       for (const m of b.marks) { const tag = m.t === 'i' ? ital : m.t === 'b' && heavy ? null : TAGS[m.t]; if (m.s <= s && m.e >= e && tag && b.type !== 'heading') n = el(tag, {}, n); }
@@ -357,7 +359,6 @@ function fill(node, b, from = 0, to = b.text.length) {
     }
     for (const m of hl) if (m.id && m.e === e && m.last && (m.note || m.ink)) node.append(Object.assign(el('button', { className: 'pin', type: 'button', textContent: 'my note' }), { pin: m.id }));
   }
-  if (b.about && to === t.length && set.notes === 'fold') node.append(Object.assign(el('button', { className: 'cite', type: 'button', textContent: 'about the authors' }), { about: b, _s: to, _e: to }));
 }
 function blockNode(b, W, H) {
   let n;
@@ -373,7 +374,7 @@ function blockNode(b, W, H) {
     const cap = el('figcaption'); fill(cap, b); n = el('figure', {}, pic, ...(b.text ? [cap] : []));
   } else if (b.type === 'table') n = tableNode(b, W);
   else {
-    n = el(b.type === 'title' ? 'h1' : b.type === 'heading' ? 'h' + Math.min(4, b.level + 1) : b.type === 'code' ? 'pre' : 'p', { className: b.who ? 'para' : b.type });
+    n = el(b.type === 'title' ? 'h1' : b.type === 'heading' ? 'h' + Math.min(4, b.level + 1) : b.type === 'code' ? 'pre' : 'p', { className: b.type });
     fill(n, b);
   }
   if (b.depth) n.style.marginLeft = Math.min(4, b.depth) * 1.4 + 'em'; if (b.lines) n.classList.add('lines'); if (b.gap) n.classList.add('gap');
@@ -387,7 +388,7 @@ function tableNode(b, W) {
   const name = i => head ? b.text.slice(head[i].s, head[i].e).trim() : '';
   return el('div', { className: 'bycell' }, ...(head ? [el('p', { className: 'names' }, ...head.map((c, i) => { const s = cell(c, 'span'); return el('span', {}, ...(i ? [' · '] : []), s); }))] : []), ...b.rows.slice(head ? 1 : 0).map(r => el('div', {}, ...r.filter(c => c.e > c.s).map(c => { const i = r.indexOf(c), n = cell(c, 'p'); if (name(i)) n.dataset.name = name(i) + ': '; return n; }))));
 }
-let owned = new Set(); const shown = b => b.type !== 'note' || set.notes === 'full' || !owned.has(b.id);
+let owned = new Set(); const shown = b => !b.who && (b.type !== 'note' || set.notes === 'full' || !owned.has(b.id));
 const inSection = (i = sec) => { const s = rec.data.sections[i]; return rec.data.blocks.slice(s.from, s.to + 1).filter(shown); };
 
 const units = i => unitsOf(inSection(i));
@@ -776,7 +777,7 @@ let down = null;
 flow.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: Date.now() }; });
 flow.addEventListener('click', e => {
   const c = e.target.closest('.cite'), p = e.target.closest('.pin');
-  if (c?.about) return showAbout(c.about); if (c) return c.foot ? showNotes([c.foot]) : showRefs(c.cite);
+  if (c) return c.foot ? showNotes([c.foot]) : showRefs(c.cite);
   if (p) return noteSheet(p.pin);
   const l = e.target.closest('.link'); if (l && !pick && !l.closest('.hl') && getSelection().isCollapsed && !(down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12)) return linkSheet(l.link);
   if (!getSelection().isCollapsed) return;
@@ -829,6 +830,7 @@ function menu() {
     ['contents', 'Contents', contents, '', S.title === 'Start' ? '' : S.title], ['search', 'Find in item', () => searchSheet(sought)], ['marks', 'Marks and notes', notes, '', n ? count(n, 'mark') : ''],
     ['notebook', nbOpen ? 'Close notebook' : 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook())],
     rec.kind ? ['info', 'About this file', about, '', rec.kind === 'txt' ? whereNow() : ''] : ['page', 'Original PDF', pdfSheet, '', whereNow() + (orig ? ', shown now' : compare ? ', shown beside the text' : '')], rec.kind === 'md' && ['page', 'Source text', sourceSheet],
+    rec.data.blocks.some(b => b.about) && ['info', 'About the authors', () => { showAbout(); upTo(menu); }],
     !orig && ['text', 'Reading layout', textSheet], !full && ['full', 'Full screen', then(toggleFull)]]),
     ...(full ? [] : [toggle('bar', 'Page buttons', set.buttons, then(toggleButtons))]));
 }
@@ -849,7 +851,10 @@ function searchSheet(q) {
 function contents() { openSheet('Contents', listOf(rec.data.sections.map((s, i) => [s.title === 'Start' ? 'Title page' : s.title, jump(() => showSection(i, s.from)), i === sec]))); }
 function showRefs(c) { hidePick(); openSheet(c.ids.length > 1 ? 'References' : 'Reference', ...c.ids.map(i => el('p', { textContent: rec.data.blocks[i].text }))); }
 function showNotes(list) { hidePick(); openSheet('Footnote', ...list.map(n => el('p', { textContent: unnumbered(rec.data.blocks[n.id]) }))); }
-function showAbout(b) { hidePick(); openSheet('About the authors', ...b.about.flatMap(i => addressesIn(rec.data.blocks[i])).map(a => el('p', {}, ...(a.key ? [el('b', { textContent: a.key + ' ' })] : []), a.text))); }
+function showAbout() {
+  hidePick(); const line = (key, text) => el('p', {}, ...(key ? [el('b', { textContent: key + ' ' })] : []), text), namesOf = b => { const p = el('p'); let at = 0; for (const m of numbersIn(b)) { p.append(b.text.slice(at, m.s), el('sup', { textContent: b.text.slice(m.s, m.e) })); at = m.e; } p.append(b.text.slice(at)); return p; };
+  openSheet('About the authors', ...rec.data.blocks.filter(b => b.about).flatMap(b => [namesOf(b), ...b.about.flatMap(i => addressesIn(rec.data.blocks[i])).map(a => line(a.key, a.text))]));
+}
 function linkSheet(to) { hidePick(); openSheet('Open this link?', el('p', { className: 'address', textContent: to }), el('p', { textContent: 'It opens outside Plainpage and uses the internet.' }), el('a', { className: 'btn primary full', href: to, target: '_blank', rel: 'noopener noreferrer', textContent: 'Open link', onclick: () => sheet.close() }), plainBtn('Stay here', () => sheet.close())); }
 async function sourceSheet() { const { decodeText } = await import('./plaintext.js'); openSheet('Source text', el('pre', { className: 'source', textContent: decodeText(await store.getFile(rec.id), rec.encoding) })); upTo(menu); }
 // The other kinds of files already hold their text in order, so there is less to tell.
