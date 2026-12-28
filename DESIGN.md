@@ -205,7 +205,7 @@ faults around and removed almost none, because the page model compares a line wi
 - Spacing comes first, font second: research supports spacing more than special fonts.
 - "One paragraph at a time" hides everything else. A title is never alone on a page: it comes with the text under it.
 - A new installation starts with four short screens: welcome and name, the colours, the text (the spacing sliders, letters, text edges), the first article (an own PDF,
-  the sample, or later). OpenDyslexic is offered only in Text and spacing. Every answer can be left out. The screens never come back, and nobody who
+  the sample, or later). OpenDyslexic is offered only in Text, More text options. Every answer can be left out. The screens never come back, and nobody who
   already has articles sees them. Settings can add or change the name.
 - Colour schemes: yellow (at first), green, pink, blue, or black and white. Chosen while setting up, changed in Settings. A scheme is a light field
   behind black words and a dark colour under white words, so all of them read in greys. The page of an article keeps its own page colour, and pictures
@@ -225,13 +225,18 @@ faults around and removed almost none, because the page model compares a line wi
 - Restoring a backup shows what is in it first, and only adds. It never replaces notes that are here.
 - Sliders for text size, letter/word spacing, line spacing and margins, with a live preview.
 - Pages turn only with a sideways swipe or the two arrow buttons, never by tapping the text or margins.
-- Full screen has its own button beside Menu. It hides every bar: swipe up for progress and page buttons, down to hide them;
-  three dots open the menu. The bars can also be hidden without full screen.
+- Full screen is in Tools. It hides every bar: swipe up for progress and page buttons, down to hide them;
+  three dots open Tools. The bars can also be hidden without full screen.
 - The hidden bar keeps its strip of the page free, so calling it up never moves or covers the text.
-- Text runs even to both edges, or only to the left (Text size and spacing). Lines too narrow for a few words always stay
+- Text runs even to both edges, or only to the left (Text, More text options). Lines too narrow for a few words always stay
   even on the left, because stretching them would leave holes. Words are never hyphenated.
 - The saved place stays put when the layout changes, for example when the notebook opens and closes.
-- One Menu button: five large buttons, two choices, then on and off switches. No animation, no grey text, large touch targets.
+- The bar in an article has three buttons: Library, Text and Tools. Text opens the four sliders, all on one sheet. Letters, page colour and formatting are one
+  step further. Tools is one list with a word on every row. The article is laid out again when the sheet closes, so e-ink flashes once.
+- Above the text stands the place: the printed page of a PDF, the chapter of a book. Below it the share of the text before this page, counted in words, so a
+  change of size does not change it. The number of pages left is in Tools.
+- After a jump from Contents, a search or a note, "Back to my place" stands in the footer. It goes away when it is used or after four turned pages.
+- On the last page Next becomes Finish. Only Finish makes an article finished; leaving early keeps it at 99% or less.
 - Icons stand alone only where they are common (close, arrows, full screen, bin). Everything else keeps its words.
 
 ## Original page
