@@ -3,6 +3,10 @@ on:
   push: { branches: [main, android], tags: ['v*'] }
   pull_request:
 permissions: { contents: read }
+# A newer push to a pull request stops the tests of the older one. Versions and main always run to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   code:
     runs-on: ubuntu-latest
@@ -13,8 +17,10 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci --ignore-scripts && npm test
   test:
-    # Three virtual tablets at once: a crash that only happens sometimes should still show up
-    strategy: { fail-fast: false, matrix: { tablet: [1, 2, 3] } }
+    # A version is tested on three virtual tablets at once: a crash that only happens sometimes should still show up.
+    # A pull request gets one, and main none, because its pull request was just tested: a private repository has few free minutes.
+    if: github.ref != 'refs/heads/main'
+    strategy: { fail-fast: false, matrix: { tablet: "${{ fromJSON(startsWith(github.ref, 'refs/tags/v') && '[1, 2, 3]' || '[1]') }}" } }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -35,7 +41,8 @@ jobs:
         with: { api-level: 34, arch: x86_64, target: google_apis, disable-animations: true, script: ./android/smoke.sh }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'shots-${{ matrix.tablet }}', path: shots }
+        continue-on-error: true # full storage must not stop a version
+        with: { name: 'shots-${{ matrix.tablet }}', path: shots, retention-days: 3 }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [code, test]
