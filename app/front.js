@@ -7,14 +7,15 @@ const SORT = /^(?:(?:open access|original|research|review|brief|short|regular|fu
 export const isBadge = t => { const s = t.replace(/\bopen access\b/i, ' ').trim(); return s !== t.trim() && (!s || SORT.test(s) || /^(?:original|case|review|research|short)$/i.test(s)); };
 const STOP = /^(?:(?:graphical |visual )?abstract|in brief|a\s?b\s?s\s?t\s?r\s?a\s?c\s?t|summary|resumo|introduction|1\.?\s+introduction|background|synopsis|highlights|key ?words?|key points|significance|objectives?|aims?|purpose|article\s*info(?:rmation)?|importance)\b[\s.:—-]*/i;
 const DATES = /^(?:received|accepted|published|revised|submitted|doi|https?:|©|copyright|\*?\s*correspond(?:ence|ing)|open access|how to cite|e-?mail)\b/i;
+const DATED = /^(?:received|accepted|published|revised|https?:)/i; // the publisher's own column, close to the names
 const count = t => t.trim().split(/\s+/).length;
 const raisedAt = l => l.marks.some(m => m.t === 'sup' && m.s === 0);
 
 // A manuscript set with double line spacing has more room between the lines of one piece.
 let air = 1;
 const airOf = lines => {
-  const ls = lines.filter(l => l.w > 90).sort((a, b) => a.y - b.y), gaps = ls.slice(1).map((l, i) => (l.y - ls[i].y) / l.size).filter(g => g > 0.8 && g < 2.7);
-  return gaps.length > 7 && gaps.filter(g => g > 1.85).length > gaps.length * 0.7 ? 1.4 : 1;
+  const ls = lines.filter(l => l.w > 90).sort((a, b) => a.y - b.y), gaps = ls.slice(1).map((l, i) => (l.y - ls[i].y) / l.size).filter(g => g > 0.8 && g < 2.7), own = ls.map(l => l.size).sort((a, b) => a - b)[ls.length >> 1], far = ls.slice(1).map((l, i) => Math.abs(l.size - own) < 0.5 && Math.abs(ls[i].size - own) < 0.5 ? (l.y - ls[i].y) / l.size : 0).filter(g => g > 0.8 && g < 3.1);
+  return gaps.length > 7 && gaps.filter(g => g > 1.85).length > gaps.length * 0.7 || far.length > 4 && far.every(g => g > 1.85) ? 1.4 : 1;
 };
 // Lines of one kind that go on below each other.
 function stack(lines, near = 1.75, like = 0.12) {
@@ -24,7 +25,7 @@ function stack(lines, near = 1.75, like = 0.12) {
   const out = [];
   const rows = []; for (const l of [...lines].sort((a, b) => a.y - b.y)) { const r = rows.at(-1); if (r && l.y - r[0].y < 1) r.push(l); else rows.push([l]); }
   for (const l of rows.flatMap(r => r.sort((a, b) => a.x - b.x))) {
-    const s = out.findLast(s => s.some(o => Math.abs(o.y - l.y) < 2 && !apart(o, l) && Math.abs(o.size - l.size) < o.size * like && l.x >= o.x2 - 2 && (l.x - o.x2 < o.size * 3 || l.x - o.x2 < o.size * 12 && lines.some(n => Math.abs(n.size - l.size) < 0.3 && Math.abs(n.y - l.y) > 2 && Math.abs(n.y - l.y) < l.size * 1.9 && n.x < o.x2 - 3 && n.x2 > l.x + 3))) || (q => Math.abs(q.size - l.size) < q.size * like && q.bold === l.bold && l.y - q.y < Math.max(q.size, l.size) * near && s.some(o => l.y - o.y < o.size * near * 1.1 && Math.min(o.x2, l.x2) - Math.max(o.x, l.x) > Math.min(o.w, l.w) * 0.3))(s.at(-1)));
+    const s = out.findLast(s => s.some(o => Math.abs(o.y - l.y) < 2 && !apart(o, l) && !(o.bold !== l.bold && DATED.test(o.text) !== DATED.test(l.text)) && Math.abs(o.size - l.size) < o.size * like && l.x >= o.x2 - 2 && (l.x - o.x2 < o.size * 3 || l.x - o.x2 < o.size * 12 && lines.some(n => Math.abs(n.size - l.size) < 0.3 && Math.abs(n.y - l.y) > 2 && Math.abs(n.y - l.y) < l.size * 1.9 && n.x < o.x2 - 3 && n.x2 > l.x + 3))) || (q => Math.abs(q.size - l.size) < q.size * like && q.bold === l.bold && l.y - q.y < Math.max(q.size, l.size) * near && s.some(o => l.y - o.y < o.size * near * 1.1 && Math.min(o.x2, l.x2) - Math.max(o.x, l.x) > Math.min(o.w, l.w) * 0.3))(s.at(-1)));
     if (s) s.push(l); else out.push([l]);
   }
   return out;
