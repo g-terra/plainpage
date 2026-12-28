@@ -813,7 +813,7 @@ function welcome(n) {
   } else if (n === 3) {
     const pickOne = (title, key, opts) => {
       const all = opts.map(([name, v]) => { const b = el('button', { className: 'btn', textContent: name, onclick: () => { set[key] = v; applySettings(); show(); } }); if (key === 'font') b.style.fontFamily = v; return [b, v]; });
-      const show = () => { for (const [b, v] of all) b.setAttribute('aria-pressed', set[key] === v); }, box = el('div', { className: 'swatches' }, ...all.map(x => x[0])); show(); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title);
+      const show = () => { for (const [b, v] of all) b.setAttribute('aria-pressed', set[key] === v); }, box = el('div', { className: 'pair' }, ...all.map(x => x[0])); show(); box.setAttribute('role', 'group'); box.setAttribute('aria-label', title);
       return el('div', {}, el('b', { textContent: title }), box);
     };
     kids.push(head('Now the text', 'Pick what is easiest for you to read. You can change it later.'), el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Move a slider and watch this text change.' })),

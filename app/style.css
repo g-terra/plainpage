@@ -12,7 +12,7 @@
 #hello .brand{display:flex;justify-content:space-between;align-items:center;min-height:40px}.dots{display:flex;gap:8px}.dots i{width:30px;height:12px;border:2px solid;border-radius:6px}.dots .on{background:var(--accent)}
 #hello .art1,#hello:not([data-step="1"]) .head{border-radius:16px;color:#000}#hello .art1{display:block;width:100%;height:min(31vh,350px,46vw);flex:none;background:var(--soft);padding:14px}#hello:not([data-step="1"]) .head{padding:clamp(14px,2.4vh,30px) clamp(16px,3vw,28px);background:var(--soft)}#hello label,#hello div>b{display:block;font-weight:700;margin-bottom:8px}#hello .brand b{margin:0}#hello .small{margin-top:8px}
 #hello .foot{position:sticky;bottom:0;background:var(--paper);padding:10px 0;margin:auto 0 -10px;display:flex;align-items:center;gap:12px}#hello .foot .primary{flex:1;min-height:56px;font-weight:700}#hello .foot .btn{min-height:56px}#hello .foot .small{margin:0}#hello #preview{height:clamp(130px,24vh,270px);margin:0;flex:none;position:sticky;top:0;z-index:1;background:var(--paper)}#hello .set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px 28px}#hello .slide{margin:0}
-.swatches{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}.swatches .btn{padding:4px;min-height:56px;line-height:1}
+.pair{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}.pair .btn{padding:4px;min-height:56px;line-height:1}
 .ways{display:grid;gap:14px}#hello .way{justify-content:flex-start;gap:16px;padding:14px 20px;text-align:left}.way span{display:block}#hello .way b{display:block;margin:0}
 #stats .top .row{flex-wrap:nowrap}.sums{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0;padding:0;list-style:none}.sums li{border:2px solid;border-radius:8px;padding:10px 14px;font-size:16px}.sums b{display:block;white-space:nowrap;font-size:26px;line-height:1.25;font-variant-numeric:tabular-nums}
 /* The calendar: a fuller square means more was read. Size, not grey, because grey is hard to tell apart on e-ink. */
@@ -22,7 +22,7 @@
 .calnav{display:flex;align-items:center;justify-content:space-between;gap:12px}.day{border:2px solid;border-radius:8px;padding:12px 18px;margin:16px 0}.day h3{margin:0;font-size:20px}.day p{margin:4px 0 12px}
 #stats .arts{list-style:none;margin:8px 0;padding:0;border-top:2px solid}#stats .arts li{border-bottom:2px solid;padding:14px 0}
 /* The third screen has the most on it: closer together on a phone or a tablet on its side. */
-@media (max-height:950px){#hello[data-step="3"]{gap:14px}#hello[data-step="3"] #preview{height:130px}#hello[data-step="3"] .swatches .btn{min-height:48px}#hello[data-step="3"] div>b{margin-bottom:4px}#hello[data-step="3"] .head{padding-block:12px}}
+@media (max-height:950px){#hello[data-step="3"]{gap:14px}#hello[data-step="3"] #preview{height:130px}#hello[data-step="3"] .pair .btn{min-height:48px}#hello[data-step="3"] div>b{margin-bottom:4px}#hello[data-step="3"] .head{padding-block:12px}}
 /* E-ink rules: solid black on a flat page, thick lines, no shadows, no motion. */
 :root{--paper:#fff;--ink:#000;--font:Atkinson;--size:22px;--lead:1.7;--ls:.04em;--ws:.16em;--align:justify;--key:#ffe45c}
 :root[data-paper=cream]{--paper:#fbf3dc}:root[data-paper=blue]{--paper:#e3eff8}
