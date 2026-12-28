@@ -166,7 +166,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:34px;heigh
 #flow .ref,#flow .note{font-size:.88em}.whole{white-space:nowrap}#flow p{overflow-wrap:anywhere}
 #flow .note{border:2px solid;border-left-width:8px;border-radius:6px;padding:.6em .9em;box-decoration-break:clone;-webkit-box-decoration-break:clone}#flow .note::before{content:"Note ";font-weight:700}
 #flow pre{font:.8em/1.5 ui-monospace,Menlo,monospace;letter-spacing:0;word-spacing:0;white-space:pre-wrap;overflow-wrap:anywhere;border-left:4px solid;padding-left:14px}
-#flow figure{break-inside:avoid}#flow .sign{display:inline-block;background:#fff}
+#flow figure{break-inside:avoid}#flow figure img{display:block;max-width:100%;background:#fff}#flow .gone{border:2px dashed;border-radius:6px;padding:.6em .9em;font-size:.88em;text-align:left;margin:0}
+#flow .lines{white-space:pre-line;text-align:left}#flow .gap{margin-top:2.2em}#flow .quote{border-left:4px solid;padding-left:1em}#flow code{font:.88em ui-monospace,Menlo,monospace;letter-spacing:0;word-spacing:0}#flow .link{text-decoration:underline;text-underline-offset:.2em}
+#flow table{border-collapse:collapse;font-size:.85em;line-height:1.45;text-align:left;max-width:100%}#flow table.dense{font-size:.7em;letter-spacing:0;word-spacing:0}#flow tr{break-inside:avoid}#flow th,#flow td{border:1.35px solid;padding:.4em .6em;vertical-align:top;white-space:pre-line;overflow-wrap:break-word}#flow .dense th,#flow .dense td{padding:.25em .3em;overflow-wrap:anywhere}#flow th{font-weight:700}
+#flow .bycell{font-size:.9em;text-align:left}#flow .bycell>div{border-top:1.35px solid;padding:.5em 0;break-inside:avoid}#flow .bycell p{margin:0 0 .3em;white-space:pre-line}#flow .bycell [data-name]::before{content:attr(data-name);font-weight:700}#flow .bycell .names{font-weight:700}
+a.btn{text-decoration:none}.address{overflow-wrap:anywhere}.source{font:15px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}#flow .sign{display:inline-block;background:#fff}
 #flow figure canvas{display:block;background:#fff;max-width:100%}
 #flow figcaption{font-size:.85em;margin-top:.5em}
 #flow sup,#flow sub{font-size:.7em;line-height:0}
@@ -202,3 +206,5 @@ blockquote{margin:0;padding-left:14px;border-left:6px solid}
 #preview{color:var(--ink);background:var(--paper);border:2px solid var(--edge);border-radius:10px;height:190px;overflow:hidden;padding:12px var(--margin)}#preview p{margin:0;text-align:var(--align);font-family:var(--font),sans-serif;font-size:var(--size);line-height:var(--lead);letter-spacing:var(--ls);word-spacing:var(--ws)}
 
 @media (max-width:767px){#progress{font-size:15px}#zoom{display:none}.quick{grid-template-columns:repeat(2,minmax(0,1fr))}.parts .btn{flex-direction:column;gap:4px;padding:8px 4px}#reader header,#reader footer{padding-inline:14px;gap:8px}#reader header .btn,#exitFull{padding-inline:10px}.btn.icon{min-width:48px}.turn{min-width:84px;padding-inline:12px}#page{padding-inline:16px}#stage.compare{flex-direction:column}#stage.compare #original{border-right:0;border-bottom:2px solid}}
+/* Where there is no next page, the button looks like the one before the first page. */
+#next:disabled{background:none;color:var(--muted);border:2px dashed var(--edge);opacity:1}

@@ -185,6 +185,21 @@ The article answers first: how does it write the word in the middle of a line? O
 What was tried and left out: learning the style of the article first (size, bold, italic, place) and sorting its lines again with it. It moved
 faults around and removed almost none, because the page model compares a line with the rest of its article already.
 
+## Other files than PDFs
+- EPUB, Word, text and Markdown files have a reader each (`book.js`, `word.js`, `plaintext.js`, `markdown.js`). All end in the same blocks as a PDF (`shape.js`),
+  so pages, marks, notes, search and progress need no second version. Nothing is turned into a PDF on the way, and no page numbers are made up: a book is
+  counted in chapters, the others in words, and a mark is found by its chapter, heading or paragraph.
+- No library was added. The archives are read by `zip.js` with the unpacker of the browser, and the markup by a small forgiving reader (`markup.js`) that also runs in Node for the tests.
+- What a file is, is decided by its first bytes. Only plain text and Markdown have to be told apart by their names.
+- A file is text and pictures, never a program: scripts, macros, style sheets and addresses on the internet are not used. Pictures are shown from the file only.
+  A link is opened only after the reader has seen its address and said yes.
+- Nothing is left out in silence. A picture, chart or film that cannot be shown leaves a note in its place, and "About this file" lists them.
+- Footnotes from another part of the file move behind the paragraph that calls them, so they fold like the ones of a PDF.
+- Chapters come from the contents of the book. The parts inside a chapter are listed only where it is long, because each entry begins on a new page.
+- A table is text here, not a picture. Where its columns would get too narrow it is read row by row, with the name of the column before each cell.
+- A formula becomes one line of text, such as `(a + b)/2`. It can be read and searched; a drawn formula could be added later.
+- A text file that does not say which letters it uses is shown in several ways, and the reader taps the one that reads well.
+
 ## Reading
 - One section at a time, in pages, not scrolling (scrolling smears on e-ink).
 - Spacing comes first, font second: research supports spacing more than special fonts.
@@ -203,7 +218,7 @@ faults around and removed almost none, because the page model compares a line wi
 - Each row of the library has one main action, by its state: Read, Resume or Reread. Reread starts at the front and counts as a new pass. "More" holds
   the rest: marks, notebook, reset position, remove. The article read last stands first, on a tint, unless the reader sorts by title.
 - Removing can be undone at once, and for 7 days from Recently removed (Settings, Back up or restore). Then the copy and its notes are deleted.
-- One PDF opens at once, several go to the library. A folder is read with the folders inside it, and its files are counted before anything is added.
+- One file opens at once, several go to the library. A folder is read with the folders inside it, and its files are counted before anything is added.
   After adding, a short report says what was added, already there, or could not be read, with the reason. Google
   Drive is reported not to offer whole folders to other apps, so there the reader selects all files in the folder.
 - Settings is a page: colours, reading layout, weekly goal, name, backup, history, about and updates.

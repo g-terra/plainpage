@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Plainpage</title>
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
 <header id="nav" hidden><div>
@@ -14,7 +14,7 @@
 <main id="library" class="first">
   <section id="hello" aria-label="Setting up" hidden></section>
   <div class="head2"><h1>Library</h1><div class="adder"><button class="btn primary" id="addBtn" data-icon="add">Add files</button><button class="btn primary" id="moreAdd" data-icon="down" aria-label="More options, add a folder" aria-haspopup="dialog"></button></div>
-    <input id="file" type="file" accept="application/pdf,.pdf" multiple class="vh" tabindex="-1" aria-hidden="true">
+    <input id="file" type="file" accept=".pdf,.epub,.docx,.txt,.md,.markdown,application/pdf,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown" multiple class="vh" tabindex="-1" aria-hidden="true">
     <input id="dir" type="file" webkitdirectory class="vh" tabindex="-1" aria-hidden="true">
     <input id="libfile" type="file" class="vh" tabindex="-1" aria-hidden="true">
   </div>
@@ -55,6 +55,6 @@
   <button data-act="highlight" data-icon="marks">Highlight</button><button data-act="note" data-icon="pen">Add note</button><button data-act="remove" data-icon="trash">Remove</button><button data-act="cancel" data-icon="close" aria-label="Cancel"></button>
 </div>
 <dialog id="sheet"><div id="sheetbody"></div></dialog>
-<script type="module" src="app.js?v=22"></script>
+<script type="module" src="app.js?v=23"></script>
 </body>
 </html>
