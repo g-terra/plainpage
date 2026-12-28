@@ -128,7 +128,7 @@ export function weigh(M, order, X, pages) {
 export function agree(lines, P, next, link) {
   const K = KINDS.length;
   lines.forEach((l, i) => {
-    const j = next[i], t = lines[j]; if (!t || j === i || !(link[i] > 0.98) || t.page !== l.page || !/^\p{Ll}/u.test(t.text) || /[.!?:;]['”"’)\]]*$/.test(l.text)) return;
+    const j = next[i], t = lines[j]; if (!t || j === i || !(link[i] > 0.98) || t.page !== l.page || !/^\p{Ll}/u.test(t.text) && !/\s(?:with|of|and|the|in|for|to|a|an|by|on|or|from|between)$/.test(l.text) || /[.!?:;]['”"’)\]]*$/.test(l.text)) return;
     const p = (n, c) => P[n * K + c] + 0.003, text = n => P[n * K] > 0.5, head = n => P[n * K + 1] > 0.5;
     if (!(head(i) && text(j) || text(i) && head(j))) return;
     const to = p(i, 1) * p(j, 1) > p(i, 0) * p(j, 0) ? 1 : 0, wrong = [i, j].find(n => !(to ? head(n) : text(n)));
