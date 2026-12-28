@@ -8,7 +8,12 @@ export function hidden(text, c) {
   return { s, e: c.e };
 }
 // Footnotes that some paragraph points to. Only these can be folded or hidden: the others have no place to open from.
-export const ownedNotes = blocks => new Set(blocks.flatMap(b => (b.notes || []).map(n => n.id)));
+export const ownedNotes = blocks => new Set(blocks.flatMap(b => [...(b.notes || []).map(n => n.id), ...(b.about || [])]));
+// The addresses of the authors, one to a line: a paragraph can hold several, each behind its raised number.
+export function addressesIn(b) {
+  const cuts = b.marks.filter(m => m.t === 'sup' && m.s > 0 && /[\s.,;|]$/.test(b.text.slice(0, m.s)) && /^\s*[\p{L}\d]/u.test(b.text.slice(m.e))).map(m => m.s), at = [0, ...cuts, b.text.length];
+  return at.slice(1).map((e, i) => b.text.slice(at[i], e).replace(/[\s,;|]+$/, '').trim()).filter(Boolean).map(t => { const k = t.match(/^(?:\d{1,2}(?!\d)|[*∗†‡§¶#✉])\.?\s*(?=\S)/u)?.[0] || ''; return { key: k.trim(), text: t.slice(k.length) }; });
+}
 // A footnote opened from its own button needs no number: "1Growth mindset" reads as "Growth mindset". The raised number is
 // marked in the text, so "8" and "33% analyzing" are told apart even when they are printed without a space.
 export function unnumbered(b) {

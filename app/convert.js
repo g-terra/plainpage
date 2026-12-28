@@ -648,7 +648,7 @@ function hasCover(pages) {
 function withCover([cover, ...rest], model) {
   const doc = convert(rest, model), front = convert([cover], model), up = r => ({ ...r, page: r.page + 1 }), name = only(doc.title || '');
   for (const b of doc.blocks) { b.page++; b.boxes = (b.boxes || []).map(up); if (b.crop) b.crop = up(b.crop); }
-  const again = b => (['title', 'heading'].includes(b.type) && name.includes(only(b.text).slice(0, 40)) && only(b.text).length > 12) || (b.type === 'para' && only(b.text) === name), all = front.blocks.filter(b => !again(b)), small = b => b.type === 'note' || (b.made && b.text === 'Footnotes'), own = all.filter(b => !small(b)), at = doc.blocks[0]?.type === 'title' ? 1 : 0;
+  const again = b => (['title', 'heading'].includes(b.type) && name.includes(only(b.text).slice(0, 40)) && only(b.text).length > 12) || (b.type === 'para' && only(b.text) === name), all = front.blocks.filter(b => !again(b)), small = b => (b.type === 'note' && !b.who) || (b.made && b.text === 'Footnotes'), own = all.filter(b => !small(b)), at = doc.blocks[0]?.type === 'title' ? 1 : 0;
   // Some list signs are stored as the letter d.
   const dots = own.filter(b => /^d (?=\S+ )/.test(b.text)); if (dots.length > 1) dots.forEach(b => { b.text = '•' + b.text.slice(1); });
   // Notes and references name blocks by number, so the numbers move along.
@@ -656,7 +656,7 @@ function withCover([cover, ...rest], model) {
   const blocks = [...doc.blocks.slice(0, at), ...own, ...doc.blocks.slice(at, end), ...(foot >= 0 ? notes.filter(b => b.type === 'note') : notes), ...doc.blocks.slice(end)];
   for (const bs of [doc.blocks, all]) {
     const to = new Map(bs.map(b => [b.id, blocks.indexOf(b)])), id = i => to.get(i) ?? i;
-    for (const b of bs) { if (b.notes) b.notes = b.notes.map(n => ({ ...n, id: id(n.id) })); if (b.cites) b.cites = b.cites.map(c => ({ ...c, ids: c.ids.map(id) })); }
+    for (const b of bs) { if (b.notes) b.notes = b.notes.map(n => ({ ...n, id: id(n.id) })); if (b.about) b.about = b.about.map(id); if (b.cites) b.cites = b.cites.map(c => ({ ...c, ids: c.ids.map(id) })); }
     if (bs !== all) doc.refs = doc.refs.map(r => ({ ...r, id: id(r.id) }));
   }
   blocks.forEach((b, i) => { b.id = i; });
@@ -1647,7 +1647,7 @@ function build(rawPages, model, areas = []) {
       // Between the title and the names stands sometimes the name of the journal.
       top0.who = top0.who.filter(s => { const t = s.map(l => l.text).join(' '); if (!JOURNAL.test(t) || /[,;@\d]/.test(t) || t.split(/\s+/).length > 8 || s.some(l => PLACE.test(l.text))) return true; s.forEach((l, i) => i ? append(l) : start('note', l, { side: true })); notes.push(cur); cur = null; return false; });
       top0.title.forEach((l, i) => i ? append(l) : start('title', l));
-      const numbers = top0.who.map(q => { let n = 0; return new Set(q.filter(l => +l.text.match(/^(\d{1,2})\s\p{Lu}/u)?.[1] === n + 1 && ++n)); }), place = l => PLACE.test(l.text), mark = l => l.marks.some(m => m.t === 'sup' && m.s === 0);
+      const numbers = top0.who.map(q => { let n = 0; return new Set(q.filter(l => +l.text.match(/^(\d{1,2})\s\p{Lu}/u)?.[1] === n + 1 && ++n)); }), prose = l => { const w = l.text.match(/\p{L}{2,}/gu) || []; return w.length > 5 && w.filter(q => /^\p{Lu}/u.test(q)).length < w.length * 0.3; }, place = l => PLACE.test(l.text) && !prose(l), mark = l => l.marks.some(m => m.t === 'sup' && m.s === 0);
       for (const [k, s] of top0.who.entries()) s.forEach((l, i) => { if (!i || numbers[k].size > 1 && numbers[k].has(l) || (mark(l) && (place(l) || place(cur))) || (place(l) && !place(cur) && l.x < s[i - 1].x2 && !/(?:[,&]|\s(?:et|and|of|de|for|y|und|di|da|the))$/.test(cur.text))) start('para', l, { own: true }); else append(l); });
       close();
       for (const s of top0.foot) { s.forEach((l, i) => { if (!i || mark(l)) { if (cur) notes.push(cur); cur = null; start('note', l, { side: true }); } else append(l); }); notes.push(cur); cur = null; }
@@ -1898,7 +1898,22 @@ function build(rawPages, model, areas = []) {
 
   const refs = flat.filter(b => b.type === 'ref').map(b => ({ id: b.id, key: b.no ? String(b.no) : (b.text.match(/^\[(\w{1,6})\]/) || b.text.match(KEYED))?.[1] || null, text: b.text }));
   linkCitations(flat, refs);
+  foldAddresses(flat, fronts);
   return { seen, title, blocks: flat, sections: makeSections(flat, title), refs, stats: { pages: pages.length, twoColumn: pages.filter(p => p.gutter).length, removed: furniture, pictures: flat.filter(b => b.crop).length } };
+}
+
+// The addresses of the authors are not for reading. They fold behind the names, which keep a list of them in `about`.
+function foldAddresses(flat, fronts) {
+  const share = b => { const w = b.text.match(/\p{L}{2,}/gu) || []; return w.filter(q => /^\p{Lu}/u.test(q)).length / (w.length || 1); };
+  const marked = b => b.marks.some(m => m.t === 'sup' && m.s === 0) || /^(?:\d{1,2}(?!\d)|[*∗†‡§¶#✉])/u.test(b.text), REACH = /@|\be-?mail\b|contributed equally|\bcorrespond(?:ence|ing)\b/i;
+  const list = flat.filter(b => fronts.has(b) && b.type === 'para'), home = b => marked(b) ? PLACE.test(b.text) || REACH.test(b.text) || share(b) > 0.5 : PLACE.test(b.text) && share(b) > 0.5;
+  let names = null;
+  for (const [i, b] of list.entries()) {
+    // "Ann Lee, PhD" over the address to write to is a part of that address.
+    const again = names && list[i + 1] && home(list[i + 1]) && b.text.length < 60 && b.text.split(',')[0].length > 5 && names.text.includes(b.text.split(',')[0]);
+    if (names && (again || home(b))) { b.type = 'note'; b.who = true; (names.about ||= []).push(b.id); }
+    else if (!PLACE.test(b.text) && !marked(b) && share(b) > 0.6 && !/\d{4}|\b(?:grants?|[Pp]rogram(?:me)?|[Ff]und(?:s|ed|ing)?)\b/.test(b.text)) names = b;
+  }
 }
 
 // Move each figure or table to just after the first paragraph that mentions it.

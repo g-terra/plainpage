@@ -13,7 +13,8 @@ test('title, names and each address stand apart, dates go to the notes', () => {
   const c = convert([sheet([[60, 72, 'How tutors teach in small groups:', 18], [82, 72, 'a cohort study', 18], [110, 72, ['Ann Baker', ['1', 1], ', Carl Dean', ['2', 1], ' and Eva Fox', ['1', 1]], 11],
     [130, 72, [['1', 1], 'Department of Letters, University of Rome, Italy'], 8], [141, 72, [['2', 1], 'School of Arts, University of Paris, France'], 8], [156, 72, 'Received: 1 May 2024 Accepted: 2 June 2024', 8], [180, 72, 'Abstract', 11, B], ...run(196, 30)])]);
   assert.equal(c.title, 'How tutors teach in small groups: a cohort study');
-  assert.deepEqual(paras(c).slice(0, 3), ['Ann Baker1, Carl Dean2 and Eva Fox1', '1Department of Letters, University of Rome, Italy', '2School of Arts, University of Paris, France']);
+  const names = c.blocks.find(b => b.about); assert.equal(names.text, 'Ann Baker1, Carl Dean2 and Eva Fox1'); assert.equal(paras(c)[1].slice(0, 5), 'words');
+  assert.deepEqual(names.about.map(i => c.blocks[i].text), ['1Department of Letters, University of Rome, Italy', '2School of Arts, University of Paris, France']); assert.ok(names.about.every(i => c.blocks[i].who));
   assert.ok(kinds(c, 'note').some(t => /^Received/.test(t))); assert.ok(!paras(c).some(t => /Received/.test(t)));
 });
 test('names in the narrow column beside the abstract come before it', () => {
@@ -391,4 +392,14 @@ test('the name of the journal in large type is no title when the line above shor
 test('whom to write to stands in the notes, not before the text', () => {
   const c = convert([sheet([[80, 72, 'Learning to choose between two applicators in radiotherapy', 16], ...people(110), [140, 72, 'Correspondence to: Ann B. Lee, Department of Physics, a@b.org', 8], ...run(230, 20)])]);
   assert.doesNotMatch(paras(c).join(' '), /Correspondence/); assert.match(kinds(c, 'note').join(' '), /Correspondence to: Ann/);
+});
+test('an abstract that names a college stays in the text, and so do lines about the money', () => {
+  const said = 'college students learn more at the university when they read, as this trial of a new lesson shows';
+  const c = convert([sheet([[60, 72, 'How tutors teach in small groups', 18], [110, 72, ['Ann Baker', ['1', 1], ' and Carl Dean', ['1', 1]], 11], [130, 72, [['1', 1], 'Department of Letters, University of Rome, Italy'], 8], [160, 72, said, 9], [172, 72, said + '.', 9], ...run(196, 40)])]);
+  assert.ok(paras(c).some(t => t.includes(said))); assert.deepEqual(c.blocks.filter(b => b.who).map(b => b.text), ['1Department of Letters, University of Rome, Italy']);
+});
+test('a line of the abstract that names a college does not start a new paragraph', () => {
+  const a = 'Little is known about how this new technology should be used in a lesson, and how', b = 'effective it is. Here we report a trial with college students and what they learned.';
+  const c = convert([sheet([[60, 72, 'How tutors teach in small groups', 18], [110, 72, ['Ann Baker', ['1', 1], ' and Carl Dean', ['1', 1]], 11], [130, 72, a, 9, B], [141, 72, b, 9, B], ...run(196, 40), [760, 72, [['1', 1], 'Department of Letters, University of Rome, Italy'], 8]])]);
+  assert.ok(paras(c).includes(`${a} ${b}`), paras(c).slice(0, 4).join('\n'));
 });
