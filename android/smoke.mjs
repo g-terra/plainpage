@@ -43,6 +43,10 @@ if (job === 'main') {
   // The layout pass runs inside Android's own browser part: the marks are saved with the article
   const marks = await run("const s=await import('/store.js'); const l=(await s.allDocs())[0].data.layout; return l&&[l.model,l.pages.length]"); console.log('layout pass:', marks); assert.ok(marks?.[1] > 0, 'the layout pass did not run');
   await tap('Next page'); await wait(800); shot('2-reading');
+  // Tapping a sentence selects it, and no line of the text moves
+  const lay = () => run("return [...document.querySelectorAll('#flow p')].map(n=>{const r=n.getBoundingClientRect(); return Math.round(r.top)+','+Math.round(r.height)}).join(' ')"), still = await lay();
+  const s1 = await run("const r=document.querySelectorAll('#flow p')[0].getBoundingClientRect(); return [(r.left+60)*devicePixelRatio,(r.top+20)*devicePixelRatio]"); sh(`adb shell input tap ${Math.round(s1[0])} ${Math.round(s1[1] + origin())}`); await wait(700); shot('2b-tapped');
+  assert.ok(await run("return document.querySelectorAll('#flow .hl.pick').length"), 'a tap selects a sentence'); assert.equal(await lay(), still, 'the text stays still'); await tap('Cancel'); await wait(300);
   // Highlight with a real stylus event
   const q = await run("const r=document.querySelectorAll('#flow p')[0].getBoundingClientRect(); return [r.left,r.top,devicePixelRatio,screen.height,innerHeight]"), d = q[2], top = origin(); console.log('geometry', q, 'top', top);
   const px = (x, y) => `${Math.round(x * d)} ${Math.round(y * d + top)}`;
