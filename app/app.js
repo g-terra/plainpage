@@ -14,7 +14,7 @@ import { addPage, timeFor, sumOf, paceOf, back, dropDays, mergeLog } from './log
 import { addVisit, splitDays, mergeVisits, dropVisits, summary, titlesIn, insight, historyRows, rangeOf, firstDay, spent, mins, inWords, capital, keyDate, mondayOf } from './activity.js';
 import { DESIGNS, NEW, credit, save as saveGoal, pause, turnOff, daysThisWeek, forget, erase, mergeGoal, nextDesign, stampsOf } from './weekly.js';
 import { openZip } from './zip.js';
-import { hidden, ownedNotes, unnumbered } from './chips.js';
+import { hidden, ownedNotes, unnumbered, addressesIn } from './chips.js';
 import { newer } from './update.js';
 import { icon, design } from './icons.js';
 import { PICTURE, COLOURS } from './welcome.js';
@@ -23,7 +23,7 @@ import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './le
 import { isLoop, circled } from './lasso.js';
 
 const native = window.PlainpageNative; // present only inside the Android app
-const VERSION = 22, OTHERS = 1; // raise when conversion rules change, so saved articles are rebuilt: for PDFs, and for all other files
+const VERSION = 23, OTHERS = 1; // raise when conversion rules change, so saved articles are rebuilt: for PDFs, and for all other files
 const newest = kind => kind ? OTHERS : VERSION;
 const at = p => new URL(p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = at('./pdf4/pdf.worker.min.mjs');
@@ -308,7 +308,7 @@ const loadFonts = () => Promise.all([set.font, 'Atkinson'].flatMap(f => ['', 'bo
 let found = null;
 function goTo(h) { found = h; const i = rec.data.sections.findIndex(s => h.block >= s.from && h.block <= s.to); showSection(i, h.block); openHidden(h.block); }
 // Something inside a folded footnote: the page shows its paragraph, so open the footnote itself too.
-function openHidden(id) { if (orig) return; const b = rec.data.blocks[id]; if (!shown(b)) showNotes([{ id }]); }
+function openHidden(id) { if (orig) return; const b = rec.data.blocks[id]; if (!shown(b)) b.who ? showAbout(rec.data.blocks.find(n => n.about?.includes(id))) : showNotes([{ id }]); }
 let saveT, unsaved = null; const flush = async () => { clearTimeout(saveT); const r = unsaved; unsaved = null; if (r) try { await store.putDoc(r); unsafe = false; } catch (e) { console.error(e); unsaved ??= r; notSaved(); } };
 // The article stays open when its place cannot be saved. It is said once, with the place in words.
 let unsafe = false;
@@ -357,6 +357,7 @@ function fill(node, b, from = 0, to = b.text.length) {
     }
     for (const m of hl) if (m.id && m.e === e && m.last && (m.note || m.ink)) node.append(Object.assign(el('button', { className: 'pin', type: 'button', textContent: 'my note' }), { pin: m.id }));
   }
+  if (b.about && to === t.length && set.notes === 'fold') node.append(Object.assign(el('button', { className: 'cite', type: 'button', textContent: 'about the authors' }), { about: b, _s: to, _e: to }));
 }
 function blockNode(b, W, H) {
   let n;
@@ -372,7 +373,7 @@ function blockNode(b, W, H) {
     const cap = el('figcaption'); fill(cap, b); n = el('figure', {}, pic, ...(b.text ? [cap] : []));
   } else if (b.type === 'table') n = tableNode(b, W);
   else {
-    n = el(b.type === 'title' ? 'h1' : b.type === 'heading' ? 'h' + Math.min(4, b.level + 1) : b.type === 'code' ? 'pre' : 'p', { className: b.type });
+    n = el(b.type === 'title' ? 'h1' : b.type === 'heading' ? 'h' + Math.min(4, b.level + 1) : b.type === 'code' ? 'pre' : 'p', { className: b.who ? 'para' : b.type });
     fill(n, b);
   }
   if (b.depth) n.style.marginLeft = Math.min(4, b.depth) * 1.4 + 'em'; if (b.lines) n.classList.add('lines'); if (b.gap) n.classList.add('gap');
@@ -775,7 +776,7 @@ let down = null;
 flow.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: Date.now() }; });
 flow.addEventListener('click', e => {
   const c = e.target.closest('.cite'), p = e.target.closest('.pin');
-  if (c) return c.foot ? showNotes([c.foot]) : showRefs(c.cite);
+  if (c?.about) return showAbout(c.about); if (c) return c.foot ? showNotes([c.foot]) : showRefs(c.cite);
   if (p) return noteSheet(p.pin);
   const l = e.target.closest('.link'); if (l && !pick && !l.closest('.hl') && getSelection().isCollapsed && !(down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12)) return linkSheet(l.link);
   if (!getSelection().isCollapsed) return;
@@ -848,6 +849,7 @@ function searchSheet(q) {
 function contents() { openSheet('Contents', listOf(rec.data.sections.map((s, i) => [s.title === 'Start' ? 'Title page' : s.title, jump(() => showSection(i, s.from)), i === sec]))); }
 function showRefs(c) { hidePick(); openSheet(c.ids.length > 1 ? 'References' : 'Reference', ...c.ids.map(i => el('p', { textContent: rec.data.blocks[i].text }))); }
 function showNotes(list) { hidePick(); openSheet('Footnote', ...list.map(n => el('p', { textContent: unnumbered(rec.data.blocks[n.id]) }))); }
+function showAbout(b) { hidePick(); openSheet('About the authors', ...b.about.flatMap(i => addressesIn(rec.data.blocks[i])).map(a => el('p', {}, ...(a.key ? [el('b', { textContent: a.key + ' ' })] : []), a.text))); }
 function linkSheet(to) { hidePick(); openSheet('Open this link?', el('p', { className: 'address', textContent: to }), el('p', { textContent: 'It opens outside Plainpage and uses the internet.' }), el('a', { className: 'btn primary full', href: to, target: '_blank', rel: 'noopener noreferrer', textContent: 'Open link', onclick: () => sheet.close() }), plainBtn('Stay here', () => sheet.close())); }
 async function sourceSheet() { const { decodeText } = await import('./plaintext.js'); openSheet('Source text', el('pre', { className: 'source', textContent: decodeText(await store.getFile(rec.id), rec.encoding) })); upTo(menu); }
 // The other kinds of files already hold their text in order, so there is less to tell.
