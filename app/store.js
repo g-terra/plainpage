@@ -5,7 +5,9 @@ const open = new Promise((ok, no) => {
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
 });
 const run = async (store, mode, fn) => { const db = await open; return new Promise((ok, no) => { const t = db.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error); }); };
-export const allDocs = () => run('docs', 'readonly', s => s.getAll());
+// A removed article waits for a week before it is gone. Until then only `removedDocs` shows it.
+const every = () => run('docs', 'readonly', s => s.getAll());
+export const allDocs = async () => (await every()).filter(d => !d.removed), removedDocs = async () => (await every()).filter(d => d.removed).sort((a, b) => b.removed - a.removed);
 export const getDoc = id => run('docs', 'readonly', s => s.get(id));
 export const putDoc = d => run('docs', 'readwrite', s => s.put(d));
 export const getFile = id => run('files', 'readonly', s => s.get(id));

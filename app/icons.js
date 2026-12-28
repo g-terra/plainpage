@@ -1,23 +1,44 @@
-// Simple line icons, drawn for this app. Each is one path on a 24 by 24 grid.
-const gear = (() => {
-  const p = (r, deg) => [12 + r * Math.cos(deg * Math.PI / 180), 12 + r * Math.sin(deg * Math.PI / 180)].map(n => n.toFixed(1)).join(' ');
-  let d = ''; for (let i = 0; i < 8; i++) { const a = i * 45; d += `${i ? 'L' : 'M'}${p(7.2, a - 14)}L${p(10, a - 9)}L${p(10, a + 9)}L${p(7.2, a + 14)}`; }
-  return d + 'zM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0';
-})();
+// Simple line icons. Each is one path on a 24 by 24 grid.
+const ring = (x, y, r) => `M${x + r} ${y}a${r} ${r} 0 1 1-${2 * r} 0a${r} ${r} 0 1 1 ${2 * r} 0`;
 const PATHS = {
-  add: 'M12 4v16M4 12h16', folder: 'M3 6h6l2 3h10v10H3zM12 11.5v5M9.5 14h5', settings: gear, close: 'M5 5l14 14M19 5L5 19', menu: 'M4 6h16M4 12h16M4 18h16',
-  library: 'M4 4h4v16H4zM8 4h4v16H8zM13.5 5l3.7-1 4 15.3-3.8 1z', full: 'M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6', unfull: 'M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6',
-  prev: 'M15 4l-8 8 8 8', next: 'M9 4l8 8-8 8', search: 'M17 10.5a6.5 6.5 0 1 1-13 0a6.5 6.5 0 1 1 13 0M15.5 15.5L21 21', contents: 'M4 6h.1M4 12h.1M4 18h.1M9 6h11M9 12h11M9 18h11',
+  add: 'M12 4v16M4 12h16', folder: 'M2 5h7l2 3h11v12H2zM3 11h18', settings: 'M3 6h5M14 6h7M3 17h10M19 17h2' + ring(11, 6, 3) + ring(16, 17, 3), close: 'M5 5l14 14M19 5L5 19', menu: 'M4 6h16M4 12h16M4 18h16',
+  library: 'M4 4v16M9 4v16M13 5l4-1 4 15-4 1z', full: 'M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6', unfull: 'M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6',
+  prev: 'M15 4l-8 8 8 8', next: 'M9 4l8 8-8 8', search: ring(10, 10, 7) + 'M15 15l6 6', contents: 'M4 6h.1M4 12h.1M4 18h.1M9 6h11M9 12h11M9 18h11',
   marks: 'M4 20h16M7 15l-1-3 9-9 5 5-9 9zM12 6l5 5', notebook: 'M6 3h13v18H6zM3.500 7.500H8M3.500 12H8M3.500 16.500H8M12 8h4M12 12h4', text: 'M2.500 19L8 5l5.500 14M4.500 14.500h7M21 19v-7M21 15.500a2.800 3.500 0 1 1-5.600 0a2.800 3.500 0 1 1 5.600 0',
-  star: 'M12 3l2.700 5.800 6.300.8-4.600 4.400 1.200 6.300-5.600-3.100-5.600 3.100 1.200-6.300L3 9.600l6.300-.8z', flame: 'M12 21c-4 0-6.500-2.600-6.500-6.200C5.500 10.500 10 8.500 10.500 3c4.500 2.500 8 6.800 8 11.500 0 4-2.500 6.500-6.500 6.500zM12 21c-1.700 0-2.700-1.300-2.700-2.900 0-1.900 1.600-2.700 2.200-4.600 2 1.200 3.200 2.800 3.200 4.600 0 1.700-1 2.900-2.700 2.900z',
   paragraph: 'M4 4h16M4 20h16M4 9.500h16M4 14.500h10', page: 'M5 3h9l5 5v13H5zM14 3v5h5M8.500 12.500h7M8.500 16.500h7', both: 'M3 4h18v16H3zM12 4v16M6 9h3M6 13h3M15 9h3M15 13h3',
   refs: 'M7 4H4v16h3M17 4h3v16h-3M10 9l2.500-1.500V17', note: 'M4 5h16M4 9h16M4 13h6M4 19h.1M8 19h9', bar: 'M3 9h18v6H3zM6 12h6', pen: 'M4 20l1.200-5L16 4.200 19.800 8 9 18.800zM13.500 6.700l3.800 3.800', eraser: 'M9 20H20M4 14l9-10 7 6-9 10H8zM8.500 9l7 6',
-  undo: 'M9 5L4 10l5 5M4 10h10a5.500 5.500 0 0 1 0 11h-3', move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3', trash: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10.500v6.500M14 10.500v6.500',
-  reset: 'M4 4v6h6M4.500 10A8 8 0 1 1 4 14', save: 'M12 3v12M7 10.500l5 5 5-5M4 20h16', bring: 'M12 16V4M7 8.500l5-5 5 5M4 20h16', backup: 'M4 8h16v12H4zM3 4h18v4H3zM12 11v6M9.500 14.500L12 17l2.500-2.500', update: 'M20 4v6h-6M4 20v-6h6M19.500 10A8 8 0 0 0 5 8M4.500 14A8 8 0 0 0 19 16',
+  undo: 'M9 5L4 10l5 5M4 10h10a5.500 5.500 0 0 1 0 11h-3', move: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3', trash: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7',
+  reset: 'M4 4v6h6M4 10C6-1 21 2 21 12S7 24 4 15', save: 'M12 3v12M6 10l6 6 6-6M3 17v4h18v-4',
   zoomin: 'M17 10.5a6.500 6.500 0 1 1-13 0a6.500 6.500 0 1 1 13 0M15.500 15.500L21 21M10.500 7.700v5.600M7.700 10.500h5.600', zoomout: 'M17 10.5a6.500 6.500 0 1 1-13 0a6.500 6.500 0 1 1 13 0M15.500 15.500L21 21M7.700 10.500h5.600',
-  chart: 'M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4z', user: 'M16 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7',
-  info: 'M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 11v6M12 7.500h.1', sort: 'M4 6h10M4 12h7M4 18h4M18 5v14M14.500 15.500L18 19l3.500-3.500',
+  chart: 'M4 4v16h17M9 15v-5M14 15V5M19 15V8', user: ring(12, 7, 4) + 'M4 21C4 11 20 11 20 21',
+  info: ring(12, 12, 9) + 'M12 12v4M12 8h.1', sort: 'M6 4v16M2 16l4 4 4-4M12 5h10M12 10h7M12 15h4',
+  bookmark: 'M6 3h12v18l-6-5-6 5z',
+  go: 'M3 12h17M13 5l7 7-7 7',
+  down: 'M6 9l6 6 6-6',
+  right: 'M9 5l7 7-7 7',
+  left: 'M15 5l-7 7 7 7',
+  colours: ring(12, 12, 9) + 'M12 3v18M15 6v12M18 8v8',
+  type: 'M3 4h18M3 4v4M21 4v4M12 4v16M8 20h8',
+  goal: ring(12, 12, 9) + ring(12, 12, 5) + ring(12, 12, 1),
+  clock: ring(12, 12, 9) + 'M12 7v5l4 2',
+  lock: 'M5 10h14v11H5zM8 10V7c0-6 8-6 8 0v3M12 14v3',
+  check: 'M4 12l6 6L20 6',
+  book: 'M2 4c4-1 8 1 10 3 2-2 6-4 10-3v15c-4-1-8 0-10 2-2-2-6-3-10-2zM12 7v14',
+  pencil: 'M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4',
+  more: 'M5 12h.1M12 12h.1M19 12h.1',
 };
 export function icon(name) {
   const t = document.createElement('template'); t.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`; return t.content.firstChild;
+}
+// The bookmark designs that stamps unlock.
+const stars = [[11, 16], [39, 57], [29, 10], [13, 62], [43, 10]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.3" fill="#ffe8b4"/>`).join('');
+const MARKS = {
+  alpine: ['#1c493f', '#bbdacd', '<circle cx="34" cy="20" r="8" fill="#ffdf80"/><path d="M2 52l16-26 8 14 6-7 18 21v27L26 68 2 81z" fill="#1c493f"/><path d="M13 38l5-9 5 10-5-3z" fill="#fff" stroke="#fff"/><path d="M2 57l11-6 11 5 15-8 11 6M8 64l16-4 10 2 10-4" fill="none" stroke="#fff"/>'],
+  coast: ['#215676', '#b9deee', '<circle cx="20" cy="27" r="11" fill="#f9cd70"/><path d="M2 40c16 5 32-8 48-2v43L26 68 2 81z" fill="#215676"/><path d="M6 48c16 5 28-8 40-2M6 56c16 6 28-8 40-2M6 64c16 6 28-8 40-2" fill="none" stroke="#fff" stroke-width="2"/>'],
+  dusk: ['#713f5c', '#fad0bc', '<circle cx="27" cy="30" r="16" fill="#ffedb0"/><path d="M2 43c16-6 24 9 48-5v43L26 68 2 81z" fill="#713f5c"/><path d="M2 57c22-13 29 8 48-9M2 66c18-11 28 2 48-9" fill="none" stroke="#fff"/><path d="M9 17l5 3 5-4M27 9l5 3 5-4" fill="none"/>'],
+  orbit: ['#272a49', '#414363', `<circle cx="26" cy="37" r="14" fill="#ffe8b4"/><path d="M19 30C4 37-9 63 26 43 62 22 51 18 37 23" fill="none" stroke="#fff" stroke-width="2"/>${stars}`],
+};
+export function design(name) {
+  const [line, sky, art] = MARKS[name], t = document.createElement('template');
+  t.innerHTML = `<svg class="design" viewBox="0 0 52 84" aria-hidden="true" stroke="${line}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M1 1h50v82L26 70 1 83z" fill="${sky}"/>${art}</svg>`; return t.content.firstChild;
 }

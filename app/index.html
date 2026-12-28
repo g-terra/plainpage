@@ -4,31 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Plainpage</title>
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
+<header id="nav" hidden><div>
+  <p class="brand"><svg viewBox="-1 0 36 36" aria-hidden="true"><path d="M0 5l14 6v22L0 27z"/><path class="lit" d="M18 10l15-8v23l-15 8z"/><path class="in" d="M23 13l6-3M23 19l6-3"/></svg><b>Plainpage</b></p>
+  <nav aria-label="Main"><button id="shelfBtn" data-icon="library">Library</button><button id="statsBtn" data-icon="chart">Activity</button><button id="setBtn" data-icon="settings">Settings</button></nav>
+</div></header>
 <main id="library" class="first">
-  <div class="top"><h1>Plainpage</h1><div class="row"><button class="btn" id="statsBtn" data-icon="chart">My reading</button><button class="btn icon" id="setBtn" data-icon="settings" aria-label="Settings" aria-haspopup="dialog"></button></div></div>
   <section id="hello" aria-label="Setting up" hidden></section>
-  <p class="lead" id="intro" hidden>Add a PDF article. It is turned into calm, well-spaced pages. Your files stay on this device.</p>
-  <div class="row">
-    <label class="btn primary" for="file" data-icon="add">Add</label>
-    <input id="file" type="file" accept="application/pdf,.pdf" multiple class="vh" aria-label="Add PDF files">
-    <button class="btn" id="folderBtn" data-icon="folder">Add a folder</button>
+  <div class="head2"><h1>Library</h1><div class="adder"><button class="btn primary" id="addBtn" data-icon="add">Add files</button><button class="btn primary" id="moreAdd" data-icon="down" aria-label="More options, add a folder" aria-haspopup="dialog"></button></div>
+    <input id="file" type="file" accept="application/pdf,.pdf" multiple class="vh" tabindex="-1" aria-hidden="true">
     <input id="dir" type="file" webkitdirectory class="vh" tabindex="-1" aria-hidden="true">
-    <button class="btn" id="stopBtn" data-icon="close" hidden>Stop adding</button>
+    <input id="libfile" type="file" class="vh" tabindex="-1" aria-hidden="true">
   </div>
+  <div id="find" hidden><div class="search"><span data-icon="search"></span><input id="q" type="search" placeholder="Search" aria-label="Search titles, text and notes" autocomplete="off"><button id="qclear" data-icon="close" aria-label="Clear the search" hidden></button></div><button class="btn" id="sortBtn" aria-haspopup="dialog"></button></div>
   <p id="status" role="status"></p>
-  <section id="shelfbox" hidden>
-    <div class="shelfhead"><h2>Library</h2><span id="today"></span><button class="btn" id="sortBtn"></button></div>
-    <div id="find"><input id="q" type="search" placeholder="Search titles, text and notes" aria-label="Search your library" autocomplete="off"><button class="btn icon" id="qclear" data-icon="close" aria-label="Clear the search" hidden></button></div>
-    <p id="found" role="status"></p>
-    <ul id="shelf"></ul>
-    <div id="pager" hidden><button class="btn turn" id="shelfPrev" data-icon="prev" aria-label="Previous articles"></button><span id="shelfNo" role="status"></span><button class="btn turn" id="shelfNext" data-icon="next" aria-label="More articles"></button></div>
-  </section>
+  <button class="btn" id="stopBtn" hidden>Stop adding</button>
+  <div id="undo" role="status" hidden><b>Item removed.</b><button class="btn" id="undoBtn">Undo</button></div>
+  <p id="found" role="status"></p>
+  <section id="empty" hidden></section>
+  <ul id="shelf"></ul>
 </main>
 
 <main id="stats" hidden></main>
+<main id="settings" hidden></main>
 
 <div id="reader" hidden>
   <header><button class="btn" id="libBtn" data-icon="library">Library</button><span id="where"></span><button class="btn icon" id="fullBtn" data-icon="full" aria-label="Full screen" title="Full screen"></button><button class="btn icon" id="menuBtn" data-icon="menu" aria-label="Menu" title="Menu" aria-haspopup="dialog"></button></header>
@@ -43,7 +43,7 @@
   </div>
   <footer>
     <button class="btn turn" id="prev" data-icon="prev" aria-label="Previous page" title="Previous page"></button>
-    <div id="progress"><div id="partbox" hidden><span id="partno"></span><div class="bar" id="partbar"><i></i></div></div><div><span id="count"></span><div class="bar" id="bar"><i></i></div></div></div>
+    <div id="progress"><div><span id="count"></span><div class="bar" id="bar"><i></i></div></div></div>
     <div id="zoom" hidden><button class="btn icon" id="zoomOut" data-icon="zoomout" aria-label="Zoom out"></button><button class="btn icon" id="zoomIn" data-icon="zoomin" aria-label="Zoom in"></button></div>
     <button class="btn icon" id="exitFull" data-icon="unfull" aria-label="Exit full screen" title="Exit full screen" hidden></button>
     <button class="btn turn primary" id="next" data-icon="next" aria-label="Next page" title="Next page"></button>
@@ -55,6 +55,6 @@
   <button data-act="highlight" data-icon="marks">Highlight</button><button data-act="note" data-icon="pen">Add note</button><button data-act="remove" data-icon="trash">Remove</button><button data-act="cancel" data-icon="close" aria-label="Cancel"></button>
 </div>
 <dialog id="sheet"><div id="sheetbody"></div></dialog>
-<script type="module" src="app.js?v=21"></script>
+<script type="module" src="app.js?v=22"></script>
 </body>
 </html>
