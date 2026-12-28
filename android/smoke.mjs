@@ -24,7 +24,7 @@ const pickerTap = async (want, name) => {
 const job = process.argv[2];
 if (job === 'main') {
   console.log('engine', await run('return navigator.userAgent'), 'secure', await run('return isSecureContext'));
-  assert.equal(await run('return !!window.PlainpageNative'), true); shot('1-welcome');
+  assert.equal(await run('return !!window.PlainpageNative'), true); await until("document.querySelector('#hello button')", 'the welcome'); shot('1-welcome');
   // A new installation starts with four screens, and shows nothing else until they are done
   const shown = () => run("return [...document.querySelectorAll('button,label.btn')].filter(b=>b.getClientRects().length).map(b=>b.textContent)");
   assert.deepEqual(await shown(), ['Continue']); await run("document.querySelector('#helloName').value='Ana'"); await tap('Continue'); await wait(500); shot('1-colours');

@@ -66,8 +66,9 @@ function applySettings() {
 
 /* ---------- library ---------- */
 // The three places of the app. The bar with their buttons is away while setting up and in an article.
+// At a first start it stays away until askName() knows if the welcome comes, so it never shows for a moment before it.
 function mainNav(on) {
-  $('#nav').hidden = !on; for (const [name, id, btn] of [['library', '#library', '#shelfBtn'], ['stats', '#stats', '#statsBtn'], ['settings', '#settings', '#setBtn']]) { $(id).hidden = on !== name; on === name ? $(btn).setAttribute('aria-current', 'page') : $(btn).removeAttribute('aria-current'); }
+  $('#nav').hidden = !on || !set.askedName; for (const [name, id, btn] of [['library', '#library', '#shelfBtn'], ['stats', '#stats', '#statsBtn'], ['settings', '#settings', '#setBtn']]) { $(id).hidden = on !== name; on === name ? $(btn).setAttribute('aria-current', 'page') : $(btn).removeAttribute('aria-current'); }
 }
 // Leave the article, if one is open, and show one of the three places.
 async function goPlace(name) {
