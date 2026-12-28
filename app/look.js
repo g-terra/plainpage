@@ -2,7 +2,7 @@
 // every caption have its picture? It names what is missing and where it stands. convert.js then builds the article once more with that
 // in hand, and keeps the second version only if fewer things are missing. It never changes a word.
 
-const LABEL = /^[◂◀▸▶►◄]?\s*(?:extended data |suppl(?:ementa(?:ry|l)|\.)? )?(?:fig(?:ure|ura)?|tab(?:le|ela)|scheme|algorithm|box)\.?[\s-]*(?:(?:[A-Z]{1,2}[.-]?)?\d+|[IVX]+|▯)(?:\s*[.:|–—]|\s+(?=\p{Lu})|\s*$)/iu, ONLY = /^(?:figure|table)[.:]\s+(?=\p{Lu})/iu, ELSEWHERE = /\((?:see|continued)[^()]{0,40} (?:previous|next) page\W*\)?\W*$/i, TABLE = /^\W*(?:extended data |suppl\S* )?tab/i;
+const LABEL = /^[◂◀▸▶►◄]?\s*(?:extended data |suppl(?:ementa(?:ry|l)|\.)? )?(?:fig(?:ure|ura)?|tab(?:le|ela)|scheme|graph|chart|algorithm|box)\.?[\s-]*(?:(?:[A-Z]{1,2}[.-]?)?\d+[a-z]?|[IVX]+|▯)(?:\s*[.:|–—]|\s+(?=\p{Lu})|\s*$)/iu, ONLY = /^(?:figure|table|scheme|graph|chart)[.:]\s+(?=\p{Lu})/iu, ELSEWHERE = /\((?:see|continued)[^()]{0,40} (?:previous|next) page\W*\)?\W*$/i, TABLE = /^\W*(?:extended data |suppl\S* )?tab/i;
 const letters = t => (t.match(/[\p{L}\d]/gu) || []).length, mid = l => l.y - l.size * 0.35, area = q => (q.x2 - q.x) * (q.y2 - q.y);
 const inside = (q, l, slack = 3) => { const x = (l.x + l.x2) / 2; return x > q.x - slack && x < q.x2 + slack && mid(l) > q.y - 1 && mid(l) < q.y2 + 1; };
 const over = (a, b) => Math.min(a.x2, b.x2) - Math.max(a.x, b.x), narrow = (a, b) => Math.min(a.x2 - a.x, b.x2 - b.x), meets = (a, b) => over(a, b) > 0 && a.y < b.y2 && a.y2 > b.y;
@@ -31,7 +31,7 @@ function captionFrom(l, page, body) {
     const usual = cap.length > 2 ? q.y - cap.at(-2).y : 0;
     if (LABEL.test(n.text) || n.cells > 2 || n.odds[5] > 0.5 || gap > Math.max(q.size, n.size) * (first && bare ? 2.4 : 1.9) || usual > 2 && gap > usual * 1.35) break;
     if (!(first && bare) && Math.abs(n.size - q.size) > 0.7) break;
-    if (Math.abs(n.x - (cap[1] || l).x) > body * 3) break;
+    if (!(first && bare) && Math.abs(n.x - (cap[1] || l).x) > body * 3) break; // a label can stand alone in the middle
     cap.push(n);
   }
   return cap;
@@ -40,7 +40,7 @@ function captionFrom(l, page, body) {
 export function look(built) {
   const { pages, body } = built, { to, pics } = places(built), areas = [], shown = l => ['text', 'note', 'gone', 'ref'].includes(to.get(l));
   let missing = 0, text = 0; for (const l of built.lines) if (to.get(l) === 'text' && l.odds[0] > 0.9) text += letters(l.text);
-  const heads = pages.map(p => p.lines.filter(l => (LABEL.test(l.text) || ONLY.test(l.text) && l.odds[4] > 0.8) && !ELSEWHERE.test(l.text) && ['text', 'note'].includes(to.get(l)) && !(l.odds[0] > 0.8 && /^\p{Ll}/u.test(l.text.replace(LABEL, '').trim()))));
+  const heads = pages.map(p => p.lines.filter(l => (LABEL.test(l.text) || ONLY.test(l.text) && l.odds[4] > 0.8) && !ELSEWHERE.test(l.text) && ['text', 'note', 'gone'].includes(to.get(l)) && !l.margin && !(l.odds[0] > 0.8 && /^\p{Ll}/u.test(l.text.replace(LABEL, '').trim()))));
   const named = new Set(); // captions that have found their picture
 
   // 1. Rows of a table that stand in the text, in the notes or nowhere.
@@ -91,7 +91,12 @@ export function look(built) {
     const here = free[n].filter(q => !q.taken && over(box, q) > narrow(box, q) * 0.3).map(q => ({ q, gap: Math.max(box.y - q.y2, q.y - box.y2, 0) })).filter(({ q, gap }) => gap < body * 6 && !p.lines.some(o => !cap.includes(o) && prose(o) && to.get(o) === 'text' && over(o, box) > 0 && (o.y > q.y2 && o.y < box.y || o.y > box.y2 && o.y < q.y))).sort((a, b) => a.gap - b.gap)[0]?.q;
     // Its picture can fill the page before or after.
     const far = here || hs.length > 1 ? null : [n + 1, n - 1].flatMap(k => (free[k] || []).filter(q => !q.taken && area(q) > pages[k].width * pages[k].height * 0.15 && !heads[k].length).map(q => ({ ...q, q, k })))[0], q = here || far?.q;
-    missing += 3; if (!q) continue;
+    missing += 3; if (!q) {
+      // Two pictures side by side were cut out as one, and only one of their captions came along. It keeps both.
+      const c = pics[n].find(c => c.named && !c.aside && box.y > c.y2 - body && box.y - c.y2 < body * 3 && over(box, c) > (box.x2 - box.x) * 0.8 && c.block.ls?.length && c.block.ls.every(o => o.page === n + 1) && Math.abs(c.block.ls[0].y - l.y) < body * 3 && over(round(c.block.ls), box) < 1 && !areas.some(a => a.crop.page === n + 1 && meets(a.crop, c)));
+      if (c) { named.add(l); areas.push({ kind: c.block.type, crop: { page: n + 1, x: c.x, x2: c.x2, y: c.y, y2: c.y2 }, cap: [...c.block.ls, ...cap].sort((a, b) => Math.abs(a.x - b.x) > body * 3 ? a.x - b.x : a.y - b.y) }); }
+      continue;
+    }
     q.taken = true; named.add(l); areas.push({ kind: q.block.type === 'table' && !TABLE.test(l.text) ? 'figure' : q.block.type, crop: { page: (here ? n : far.k) + 1, x: q.x, x2: q.x2, y: q.y, y2: q.y2 }, cap });
   } });
   // 3. Captions that lost a part of themselves: the label alone, or a line that went to the notes.
@@ -111,7 +116,8 @@ export function namesIn(b) {
   if (b.text.length > 1500) return [];
   const all = plain(b).replace(/[\d*†‡§¶#▯]+/g, ' ').split(/[,;|&·•]|\band\b/).map(t => t.replace(/\s+/g, ' ').trim()).filter(t => letters(t) > 2 && !/^(?:M\.?D\.?|Ph\.?D\.?|M\.?Sc\.?|B\.?Sc\.?|MPH|MBBS|RN|Dr\.?|Prof\.?|Jr\.?)(?:\s+\p{Ll})?$/u.test(t));
   const end = all.findIndex(t => WORDY.test(t)), parts = end < 0 ? all : all.slice(0, end); if (end >= 0 && end < 3) return []; // the addresses can follow the names
-  const names = parts.map(t => t.replace(/(?:\s+\p{Ll})+$/u, '')).filter(t => NAME.test(t) && /\p{Ll}{2}/u.test(t)); return names.length >= parts.length * 0.75 ? names : [];
+  const names = parts.map(t => t.replace(/(?:\s+\p{Ll})+$/u, '')).filter(t => NAME.test(t) && /\p{Ll}{2}/u.test(t)); if (names.filter(t => / \p{Lu}{1,3}$/u.test(t) || / (?:\p{Lu}\.){1,3}$/u.test(t)).length > names.length * 0.4) return []; // "Lima A, Silva J" is how a citation writes them
+  return names.length >= parts.length * 0.75 ? names : [];
 }
 export function namesBack(blocks, notes) {
   const at = blocks.findIndex(b => b.type === 'title'); if (at < 0) return;

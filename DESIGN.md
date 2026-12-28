@@ -167,6 +167,24 @@ which line comes next. It is a small transformer with 1.25 million numbers, not 
 - It needs the marks of the layout pass. Without them, or without the file, the rules work alone, as before.
 - A change to `measure()` in `lines.js` needs newly trained files. The tests check that they fit.
 
+## Look back
+When the article is built, `app/look.js` compares it with the printed pages. It asks where every printed line went: into the text, a caption,
+the notes, a picture, or nowhere. If something is missing, the article is built once more with that in hand. The second version is kept only when fewer
+things are missing and no text was lost. Most articles have nothing missing, so they are built once.
+
+- Rows of a table that stand in the text, in the notes or nowhere become one picture, with the caption beside them.
+- A caption without a picture and a picture without a caption are put together, also over the turn of a page.
+- A caption that lost a line gets it back. The parts of a chart right above the caption of a figure become one picture.
+- A list of authors that went to the notes goes back under the title.
+- It never changes a word. It needs the page model.
+
+## Hyphens at the end of a line
+`app/words.js` decides whether a hyphen at the end of a line belongs to the word ("cost-effective") or only to the line ("treat-ment").
+The article answers first: how does it write the word in the middle of a line? Only then come lists of word parts, counted in 445 open articles.
+
+What was tried and left out: learning the style of the article first (size, bold, italic, place) and sorting its lines again with it. It moved
+faults around and removed almost none, because the page model compares a line with the rest of its article already.
+
 ## Reading
 - One section at a time, in pages, not scrolling (scrolling smears on e-ink).
 - Spacing comes first, font second: research supports spacing more than special fonts.
