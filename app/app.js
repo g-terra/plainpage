@@ -148,7 +148,7 @@ function itemSheet(d, hits) {
   return d;
 }
 function resetSheet(d) {
-  askSheet('Reset position?', d.title, ['This item will open at the beginning. Your notes, marks, notebook and activity stay saved.'], ['Cancel', 'primary'], act('reset', 'Reset position', async () => { d.pos = { sec: 0, block: 0, pct: 0 }; d.seen = []; d.done = false; d.pass = (d.pass || 0) + 1; await store.putDoc(d); sheet.close(); again(); }), () => itemSheet(d));
+  askSheet('Reset position?', d.title, ['This item will open at the beginning. Your notes, marks, notebook and activity stay saved.'], ['Cancel', 'primary'], act('reset', 'Reset position', async () => { d.pos = { sec: 0, block: 0, pct: 0 }; delete d.back; d.seen = []; d.done = false; d.pass = (d.pass || 0) + 1; await store.putDoc(d); sheet.close(); again(); }), () => itemSheet(d));
 }
 function removeSheet(d) {
   const made = madeIn(d).text;
@@ -280,6 +280,7 @@ function folderSheet(name, list, other = 0) {
 }
 async function load(id, hit, stay) {
   rec = await store.getDoc(id); hideUndo();
+  if (rec.back) { rec.pos = { ...rec.back, pct: rec.pos.pct }; delete rec.back; } // closed while looking something up
   const bytes = await store.getFile(id);
   if (rec.v !== newest(rec.kind)) {
     const was = rec.data; say('Updating this article to the newest conversion…'); rec.data = rec.kind ? await buildAs(rec.kind, bytes, rec.name, rec.encoding) : await build(bytes, rec.name, was.layout); doneLooking(); rec.v = newest(rec.kind);
@@ -300,8 +301,9 @@ async function load(id, hit, stay) {
   if (rec.kind && compare) setCompare(false, true); dropPictures(); pdf = rec.kind ? null : await openPdf(bytes); parts = ['epub', 'docx'].includes(rec.kind) ? openZip(bytes) : null;
   mainNav(); $('#reader').hidden = false; document.title = rec.title;
   await loadFonts(); // before the first page is laid out: letters that arrive later would change the number of pages
-  applyChrome();
-  if (hit) goTo(hit); else showSection(Math.min(rec.pos.sec, rec.data.sections.length - 1), rec.pos.block, false, rec.pos.at);
+  applyChrome(); flow.hidden = orig; $('#leaf').hidden = $('#zoom').hidden = !orig; // an article left in the original view opens in it
+  if (hit) { if (begun(rec) && !isRead(rec)) { wayBack = { ...rec.pos }; turned = 0; } goTo(hit); }
+  else showSection(Math.min(rec.pos.sec, rec.data.sections.length - 1), rec.pos.block, false, rec.pos.at, true);
 }
 const loadFonts = () => Promise.all([set.font, 'Atkinson'].flatMap(f => ['', 'bold '].map(w => document.fonts.load(`${w}20px ${f}`, 'aąő')))).catch(e => console.warn(e));
 // Open the page that holds a search hit and outline the words.
@@ -316,7 +318,8 @@ function notSaved() {
   if (unsafe || sheet.open || $('#reader').hidden) return; unsafe = true;
   openSheet('Your place is not saved', el('p', { textContent: 'The device could not save. Its storage may be full. This article stays open.' }), el('p', { textContent: `You are here: ${whereNow()}` }), act('reset', 'Try again', async () => { sheet.close(); unsafe = false; await flush(); }, 'primary full'), plainBtn('Continue reading', () => sheet.close()));
 }
-const save = (wait = 250) => { clearTimeout(saveT); unsaved = rec; saveT = setTimeout(flush, wait); };
+// While the reader is looking something up, the place they came from is stored too: the article opens there the next time.
+const save = (wait = 250) => { clearTimeout(saveT); rec.back = wayBack || undefined; unsaved = rec; saveT = setTimeout(flush, wait); };
 addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 
 /* ---------- drawing the text ---------- */
@@ -392,13 +395,13 @@ let owned = new Set(); const shown = b => !b.who && (b.type !== 'note' || set.no
 const inSection = (i = sec) => { const s = rec.data.sections[i]; return rec.data.blocks.slice(s.from, s.to + 1).filter(shown); };
 
 const units = i => unitsOf(inSection(i));
-function showSection(i, block, last, at) {
+function showSection(i, block, last, at, keep) {
   clock.start();
-  if (orig) { sec = i; return onLeaf(() => showLeaf({ block: block ?? rec.data.sections[i].from, at })); }
+  if (orig) { sec = i; return onLeaf(() => showLeaf({ block: block ?? rec.data.sections[i].from, at, keep })); }
   while (block > 0 && !shown(rec.data.blocks[block])) { block--; at = undefined; } // a footnote opens from the paragraph before it
   sec = i;
   if (one) { const u = units(); para = last ? u.length - 1 : Math.max(0, u.findIndex(u => u.some(b => b.id === block))); }
-  render(block, last, at);
+  render(block, last, at, keep);
 }
 // Draw again after a change of size or settings. The saved place stays put, so changing back returns to the same page.
 const relayout = () => rec && !$('#reader').hidden && render(rec.pos.block, false, rec.pos.at, true);
@@ -468,8 +471,8 @@ function ends(first, last) {
 }
 // Go somewhere else in the article, and remember the place for a while.
 const jump = fn => () => { sheet.close(); wayBack ??= { ...rec.pos }; turned = 0; fn(); };
-function aside() { hidePick(); if (wayBack) { const p = wayBack; wayBack = null; found = null; showSection(p.sec, p.block, false, p.at); } else setOne(false); }
-const setOne = v => { one = v; showSection(sec, rec.pos.block, false, rec.pos.at); };
+function aside() { hidePick(); if (wayBack) { const p = rec.pos = wayBack; wayBack = null; found = null; showSection(p.sec, p.block, false, p.at, true); } else setOne(false); }
+const setOne = v => { one = v; showSection(sec, rec.pos.block, false, rec.pos.at, true); }; // the place stays put, so switching back shows the same words
 function go(keep) {
   flow.scrollLeft = page * step;
   const S = rec.data.sections, n = one ? units().length : 0, first = firstBlock();
@@ -908,6 +911,7 @@ function choose(title, groups) {
     el('button', { className: 'btn primary full', textContent: 'Done', onclick: moreText }));
   upTo(moreText); applySettings();
 }
+let lastPointer = ''; addEventListener('pointerdown', e => { lastPointer = e.pointerType; }, true);
 function noteSheet(id, fresh) {
   hidePick();
   const m = rec.marks.find(m => m.id === id && m.last), ink = structuredClone(m.ink || []);
@@ -915,15 +919,17 @@ function noteSheet(id, fresh) {
   const pad = el('canvas', { id: 'pad' }); pad.setAttribute('aria-label', 'Handwriting area');
   openSheet('Note', el('blockquote', { textContent: quote(id).slice(0, 260) }), ta, el('p', { textContent: 'Or write by hand:', className: 'small' }), pad,
     el('div', { className: 'row', style: 'margin-top:14px' }, el('button', { className: 'btn primary', textContent: 'Save note', onclick: () => sheet.close() }),
-      act('eraser', 'Clear handwriting', () => { ink.length = 0; drawInk(pad, ink); }),
+      act('eraser', 'Clear handwriting', () => { ink.length = 0; drawInk(pad, ink); keepNote(); }),
       act('trash', fresh ? 'Discard' : 'Delete mark and note', () => { onClose = null; sheet.close(); removeMark(id); })));
-  // Every way of closing keeps what was written.
-  onClose = () => { m.note = ta.value.trim(); m.ink = ink.length ? ink : undefined; save(); redraw(rec.marks.filter(x => x.id === id).map(x => x.block)); };
+  // What was written is saved during every pause, and by every way of closing.
+  const keepNote = () => { m.note = ta.value.trim(); m.ink = ink.length ? ink : undefined; save(500); }; ta.oninput = keepNote;
+  if (fresh && lastPointer !== 'pen') ta.focus(); // a pen writes by hand: the keyboard would cover the space for it
+  onClose = () => { keepNote(); save(); redraw(rec.marks.filter(x => x.id === id).map(x => x.block)); };
   drawInk(pad, ink); let cur = null, box = null; const base = () => 2.8 / box.width;
   const pt = e => [(e.clientX - box.left) / box.width, (e.clientY - box.top) / box.width, pressureOf(e)];
   pad.onpointerdown = e => { if (cur) return; pad.setPointerCapture(e.pointerId); box = pad.getBoundingClientRect(); cur = [pt(e)]; ink.push(cur); };
   pad.onpointermove = e => { if (!cur) return; const g = pad.getContext('2d'), more = e.getCoalescedEvents?.() || []; for (const q of more.length ? more : [e]) { cur.push(pt(q)); segment(g, cur, cur.length - 1, base()); } };
-  pad.onpointerup = pad.onpointercancel = e => { if (cur && e.type === 'pointerup' && lift(cur, pt(e), 0.002)) segment(pad.getContext('2d'), cur, cur.length - 1, base()); if (cur) finish(pad.getContext('2d'), cur, base()); cur = null; };
+  pad.onpointerup = pad.onpointercancel = e => { if (cur && e.type === 'pointerup' && lift(cur, pt(e), 0.002)) segment(pad.getContext('2d'), cur, cur.length - 1, base()); if (cur) { finish(pad.getContext('2d'), cur, base()); keepNote(); } cur = null; };
 }
 function drawInk(cv, ink) {
   const w = cv.clientWidth || 560, h = cv.clientHeight || 220, d = devicePixelRatio; cv.width = w * d; cv.height = h * d;
