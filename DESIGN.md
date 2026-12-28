@@ -239,6 +239,10 @@ faults around and removed almost none, because the page model compares a line wi
 - The footer shows the page and how many there are, such as "8 of 123". Nothing stands above the text. A percentage and a line with the PDF page were tried and
   taken out: one number is enough. The printed page of a PDF and the chapter are in Tools.
 - After a jump from Contents, a search or a note, "Back to my place" stands in the footer. It goes away when it is used or after four turned pages.
+  Until then the place before the jump is stored with the article: closed in between, it opens there. A search result opened from the Library does the same.
+- Turning "One paragraph at a time" on or off, or opening the article again, never moves the saved place. Only a turned page does.
+- A note is saved during every pause while it is written, not only when its window closes. A new note starts with the cursor in the box, except after a tap with
+  a pen, because the keyboard would cover the space for handwriting.
 - On the last page Next becomes Finish. Only Finish makes an article finished; leaving early keeps it at 99% or less.
 - Icons stand alone only where they are common (close, arrows, full screen, bin). Everything else keeps its words.
 
