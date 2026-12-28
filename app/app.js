@@ -422,7 +422,7 @@ function render(block, last, at, keep) {
   if (!last && block != null) { const n = flow.querySelector(`[data-b="${block}"]`); const f = found?.block === block && flow.querySelector('.found'), t = f || n; if (t) page = Math.min(pages - 1, Math.max(0, Math.floor((((f ? null : edgeOf(n, at)) ?? t.getBoundingClientRect().left) - flow.getBoundingClientRect().left + flow.scrollLeft + 5) / step))); }
   countPages(W, H); go(keep); drawPictures(drawn);
 }
-// How many pages every section takes at this size, so the footer can say how many are left. The other sections are laid out
+// How many pages every section takes at this size, so the footer can say how many there are. The other sections are laid out
 // out of sight, a little at a time, and the result is kept until the size or a setting changes.
 let counts = null, countKey = '';
 function countPages(W, H) {
@@ -440,19 +440,19 @@ function countPages(W, H) {
   };
   setTimeout(some, 60);
 }
-// The footer says how many pages are left; it is empty for the moment it takes to count them. After a jump it offers the way back, and with one paragraph at a time the way to the full page.
+// The footer says which page this is and how many there are; it is empty for the moment it takes to count them. After a jump it offers the way back, and with one paragraph at a time the way to the full page.
 const share = () => rec.done ? 1 : Math.min(0.99, readShare(rec.data, rec.seen)); // only Finish makes it 100
 let atEnd = false, wayBack = null, turned = 0;
 const allWords = () => rec.data.blocks.reduce((n, b) => n + wordsIn(b), 0), through = () => atEnd ? 100 : Math.min(99, Math.round(stamp().at / (allWords() || 1) * 100));
 function sayPages() {
   if (orig) $('#count').textContent = `Page ${leaf} of ${pdf.numPages}`;
   else if (one) { const n = rec.data.sections.map((_, i) => units(i).length), sum = a => a.reduce((x, y) => x + y, 0); $('#count').textContent = `Paragraph ${sum(n.slice(0, sec)) + para + 1} of ${sum(n)}`; }
-  else $('#count').textContent = pagesLeft();
+  else $('#count').textContent = pageOf();
   const b = $('#aside'); b.hidden = !wayBack && !one; b.textContent = wayBack ? 'Back to my place' : 'Show full page';
 }
-function pagesLeft() {
-  if (!counts) return ''; const sum = a => a.reduce((x, n) => x + n, 0), n = sum(counts.flat()) - 1 - sum(counts.slice(0, sec).flat()) - sum(counts[sec].slice(0, one ? para : 0)) - page;
-  return n > 0 ? `${count(n, 'page')} to the end` : 'Last page';
+function pageOf() {
+  if (!counts) return ''; const sum = a => a.reduce((x, n) => x + n, 0);
+  return `${sum(counts.slice(0, sec).flat()) + sum(counts[sec].slice(0, one ? para : 0)) + page + 1} of ${sum(counts.flat())}`;
 }
 // The place above the text: the printed page of a PDF, the chapter of a book. The heading is not repeated where it stands on the page.
 function sayWhere(first) {
