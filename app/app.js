@@ -239,7 +239,7 @@ async function addAll(list, other = 0) {
   try {
     if (list.length === 1) {
       try {
-        stage = 'reading the file'; say('Opening the file…'); const bytes = await list[0].read(), r = await take(bytes, list[0].name, now, list[0].encoding); stage = 'showing the article'; await load(r.id); if (r.was === 'here') $('#where').textContent = 'Already in your library';
+        stage = 'reading the file'; say('Opening the file…'); const bytes = await list[0].read(), r = await take(bytes, list[0].name, now, list[0].encoding); stage = 'showing the article'; await load(r.id); if (r.was === 'here') { told = 'Already in your library'; sayPages(); }
       } catch (e) { e?.name === 'EncodingError' ? lettersSheet(list[0]) : explain(e, list[0].name); }
       return;
     }
@@ -293,16 +293,17 @@ async function load(id, hit, stay) {
   if (!rec.seen) { rec.seen = rec.data.blocks.filter(b => (rec.pos.pct || 0) >= 0.97 || b.id < rec.pos.block).map(b => b.id); rec.pos.pct = readShare(rec.data, rec.seen); }
   rec.done ??= isRead(rec); // finished before there was a Finish button
   // A finished article opens at the beginning for a new pass, which starts with the first page that is turned.
-  afresh = !hit && !stay && isRead(rec); if (afresh) rec.pos = { ...rec.pos, sec: 0, block: rec.data.sections[0].from, at: undefined }; lastPct = pctOf(rec); wasRead = isRead(rec); wayBack = null; sought = ''; unsafe = false;
+  afresh = !hit && !stay && isRead(rec); if (afresh) rec.pos = { ...rec.pos, sec: 0, block: rec.data.sections[0].from, at: undefined }; lastPct = pctOf(rec); wasRead = isRead(rec); wayBack = null; told = ''; sought = ''; unsafe = false;
   places.clear(); leaves.clear(); zoom = 1; orig = rec.view === 'pdf'; if (orig) { one = false; if (compare) setCompare(false, true); }
   owned = ownedNotes(rec.data.blocks); peek = false; rec.opened = Date.now(); await store.putDoc(rec); say('');
   // Only a PDF has an original page to show. Pictures of the other files come out of the file when they are needed.
   if (rec.kind && compare) setCompare(false, true); dropPictures(); pdf = rec.kind ? null : await openPdf(bytes); parts = ['epub', 'docx'].includes(rec.kind) ? openZip(bytes) : null;
   mainNav(); $('#reader').hidden = false; document.title = rec.title;
-  await document.fonts.ready;
+  await loadFonts(); // before the first page is laid out: letters that arrive later would change the number of pages
   applyChrome();
   if (hit) goTo(hit); else showSection(Math.min(rec.pos.sec, rec.data.sections.length - 1), rec.pos.block, false, rec.pos.at);
 }
+const loadFonts = () => Promise.all([set.font, 'Atkinson'].flatMap(f => ['', 'bold '].map(w => document.fonts.load(`${w}20px ${f}`, 'aąő')))).catch(e => console.warn(e));
 // Open the page that holds a search hit and outline the words.
 let found = null;
 function goTo(h) { found = h; const i = rec.data.sections.findIndex(s => h.block >= s.from && h.block <= s.to); showSection(i, h.block); openHidden(h.block); }
@@ -313,7 +314,7 @@ let saveT, unsaved = null; const flush = async () => { clearTimeout(saveT); cons
 let unsafe = false;
 function notSaved() {
   if (unsafe || sheet.open || $('#reader').hidden) return; unsafe = true;
-  openSheet('Your place is not saved', el('p', { textContent: 'The device could not save. Its storage may be full. This article stays open.' }), el('p', { textContent: `You are here: ${$('#where').textContent}` }), act('reset', 'Try again', async () => { sheet.close(); unsafe = false; await flush(); }, 'primary full'), plainBtn('Continue reading', () => sheet.close()));
+  openSheet('Your place is not saved', el('p', { textContent: 'The device could not save. Its storage may be full. This article stays open.' }), el('p', { textContent: `You are here: ${whereNow()}` }), act('reset', 'Try again', async () => { sheet.close(); unsafe = false; await flush(); }, 'primary full'), plainBtn('Continue reading', () => sheet.close()));
 }
 const save = (wait = 250) => { clearTimeout(saveT); unsaved = rec; saveT = setTimeout(flush, wait); };
 addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
@@ -421,7 +422,7 @@ function render(block, last, at, keep) {
   if (!last && block != null) { const n = flow.querySelector(`[data-b="${block}"]`); const f = found?.block === block && flow.querySelector('.found'), t = f || n; if (t) page = Math.min(pages - 1, Math.max(0, Math.floor((((f ? null : edgeOf(n, at)) ?? t.getBoundingClientRect().left) - flow.getBoundingClientRect().left + flow.scrollLeft + 5) / step))); }
   countPages(W, H); go(keep); drawPictures(drawn);
 }
-// How many pages every section takes at this size, so the Tools sheet can say how many are left. The other sections are laid out
+// How many pages every section takes at this size, so the footer can say how many there are. The other sections are laid out
 // out of sight, a little at a time, and the result is kept until the size or a setting changes.
 let counts = null, countKey = '';
 function countPages(W, H) {
@@ -435,31 +436,29 @@ function countPages(W, H) {
     const t = performance.now(); $('#page').append(box);
     while (jobs.length && performance.now() - t < 40) { const [i, j, list] = jobs.shift(); box.replaceChildren(...list.map(b => blockNode(b, W, H))); out[i][j] = Math.max(1, Math.round((box.scrollWidth + gap) / (W + gap))); }
     box.remove(); if (jobs.length) return setTimeout(some, 10);
-    counts = out;
+    counts = out; sayPages();
   };
   setTimeout(some, 60);
 }
-// The footer says how far this page is in the text, counted in words, so a change of size does not change it. After a jump it
-// offers the way back, and with one paragraph at a time the way to the full page.
+// The footer says which page this is and how many there are; it is empty for the moment it takes to count them. After a jump it offers the way back, and with one paragraph at a time the way to the full page.
 const share = () => rec.done ? 1 : Math.min(0.99, readShare(rec.data, rec.seen)); // only Finish makes it 100
 let atEnd = false, wayBack = null, turned = 0;
 const allWords = () => rec.data.blocks.reduce((n, b) => n + wordsIn(b), 0), through = () => atEnd ? 100 : Math.min(99, Math.round(stamp().at / (allWords() || 1) * 100));
+let told = ''; // said in place of the page until the reader goes on
 function sayPages() {
-  if (orig) $('#count').textContent = `Page ${leaf} of ${pdf.numPages}`;
+  if (told) $('#count').textContent = told; else if (orig) $('#count').textContent = `Page ${leaf} of ${pdf.numPages}`;
   else if (one) { const n = rec.data.sections.map((_, i) => units(i).length), sum = a => a.reduce((x, y) => x + y, 0); $('#count').textContent = `Paragraph ${sum(n.slice(0, sec)) + para + 1} of ${sum(n)}`; }
-  else $('#count').replaceChildren(`${through()}%`, el('span', { className: 'roomy', textContent: ' through the text' }));
+  else $('#count').textContent = pageOf();
   const b = $('#aside'); b.hidden = !wayBack && !one; b.textContent = wayBack ? 'Back to my place' : 'Show full page';
 }
-// How many pages are left, for the Tools sheet. Empty while they are still being counted.
-function pagesLeft() {
-  if (orig || !counts) return ''; const sum = a => a.reduce((x, n) => x + n, 0), n = sum(counts.flat()) - 1 - sum(counts.slice(0, sec).flat()) - sum(counts[sec].slice(0, one ? para : 0)) - page;
-  return n > 0 ? `${count(n, 'page')} to the end` : 'Last page';
+function pageOf() {
+  if (!counts) return ''; const sum = a => a.reduce((x, n) => x + n, 0);
+  return `${sum(counts.slice(0, sec).flat()) + sum(counts[sec].slice(0, one ? para : 0)) + page + 1} of ${sum(counts.flat())}`;
 }
-// The place above the text: the printed page of a PDF, the chapter of a book. The heading is not repeated where it stands on the page.
-function sayWhere(first) {
-  const S = rec.data.sections[sec], name = S.title === 'Start' ? '' : S.title, top = page === 0 && (!one || para === 0), B = rec.data.blocks, w = $('#where');
-  const parts = rec.kind === 'txt' ? [`Paragraph ${first + 1} of ${B.length}`] : rec.kind ? [top ? rec.title : name || rec.title] : [`PDF page ${orig ? leaf : B[first].page} of ${orig ? pdf.numPages : rec.data.stats.pages}`, !top && name];
-  w.textContent = parts.filter(Boolean).join(' • '); w.style.paddingLeft = orig ? '' : Math.max(0, flow.getBoundingClientRect().left - w.getBoundingClientRect().left) + 'px';
+// The place in words: the printed page of a PDF, the chapter of a book. It stands in Tools, not beside the text.
+function whereNow() {
+  const S = rec.data.sections[sec], name = S.title === 'Start' ? rec.title : S.title, b = firstBlock();
+  return rec.kind === 'txt' ? `Paragraph ${b + 1} of ${rec.data.blocks.length}` : rec.kind ? name : `Page ${orig ? leaf : rec.data.blocks[b].page} of ${rec.data.stats.pages}`;
 }
 // At the end, Next becomes Finish.
 function ends(first, last) {
@@ -473,7 +472,7 @@ function go(keep) {
   flow.scrollLeft = page * step;
   const S = rec.data.sections, n = one ? units().length : 0, first = firstBlock();
   const end = sec === S.length - 1 && page === pages - 1 && (!one || para === n - 1);
-  sayWhere(first); ends(sec === 0 && page === 0 && (!one || para === 0), end);
+  ends(sec === 0 && page === 0 && (!one || para === 0), end);
   if (end) markRead(); // there is no next page to turn to; the article is finished only when the reader says so
   const top = keep ? rec.pos : topOf(first);
   rec.pos = { sec, block: top.block, at: top.at, pct: share() }; sayPages(); save();
@@ -495,6 +494,7 @@ function markRead() {
 }
 const turn = d => d > 0 && atEnd ? finishText() : orig ? onLeaf(() => turnNow(d)) : turnNow(d);
 async function turnNow(d) {
+  told = '';
   const was = stamp(), ms = clock.read(); if (d > 0) { startPass(); markRead(); } if (wayBack && ++turned > 3) wayBack = null; // the reader has gone on from here
   await (orig ? moveLeaf(d) : move(d));
   if (!orig || was.leaf !== leaf) { if (d > 0) logPage(was, orig ? 0 : stamp().at, ms); clock.start(); }
@@ -605,7 +605,7 @@ function zoomTo(z, cx, cy) {
 const slide = (dx, dy) => onLeaf(() => { hidePick(); return showLeaf({ no: leaf, pan: { x: view.x + dx / view.k, y: view.y + dy / view.k } }); });
 function atLeaf(keep, went) {
   const S = rec.data.sections, there = went != null && rec.data.blocks[went].type !== 'note', first = there ? went : firstBlock(), N = pdf.numPages; sec = Math.max(0, S.findIndex(s => first >= s.from && first <= s.to));
-  sayWhere(first); ends(leaf === 1 && page === 0, leaf === N && page === pages - 1); if (atEnd) markRead();
+  ends(leaf === 1 && page === 0, leaf === N && page === pages - 1); if (atEnd) markRead();
   const top = keep ? rec.pos : there ? { block: went } : topOf(first); rec.pos = { sec, block: top.block, at: top.at, pct: share() }; sayPages(); save();
 }
 // Highlights, the picked sentence, a search hit and note buttons, drawn over the printed words.
@@ -822,12 +822,12 @@ const listOf = rows => el('ul', { className: 'list' }, ...rows.map(([t, fn, cur]
 
 function menu() {
   hidePick(); const n = new Set(rec.marks.map(m => m.id)).size, then = fn => () => { sheet.close(); fn(); }, S = rec.data.sections[sec];
-  openSheet('Reading tools', dots([orig ? $('#count').textContent : `${through()}% through the text`, pagesLeft()].filter(Boolean), 'quiet'), rowsOf([
+  openSheet('Reading tools', dots([orig ? $('#count').textContent : `${through()}% through the text`], 'quiet'), rowsOf([
     ...(full ? [['library', 'Library', then(showLibrary)], ['unfull', 'Exit full screen', then(toggleFull)]] : []),
     wayBack && ['undo', 'Back to my place', then(aside)],
     ['contents', 'Contents', contents, '', S.title === 'Start' ? '' : S.title], ['search', 'Find in item', () => searchSheet(sought)], ['marks', 'Marks and notes', notes, '', n ? count(n, 'mark') : ''],
     ['notebook', nbOpen ? 'Close notebook' : 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook())],
-    rec.kind ? ['info', 'About this file', about] : ['page', 'Original PDF', pdfSheet, '', orig ? 'Shown now' : compare ? 'Shown beside the text' : ''], rec.kind === 'md' && ['page', 'Source text', sourceSheet],
+    rec.kind ? ['info', 'About this file', about, '', rec.kind === 'txt' ? whereNow() : ''] : ['page', 'Original PDF', pdfSheet, '', whereNow() + (orig ? ', shown now' : compare ? ', shown beside the text' : '')], rec.kind === 'md' && ['page', 'Source text', sourceSheet],
     !orig && ['text', 'Reading layout', textSheet], !full && ['full', 'Full screen', then(toggleFull)]]),
     ...(full ? [] : [toggle('bar', 'Page buttons', set.buttons, then(toggleButtons))]));
 }
@@ -878,7 +878,7 @@ function slider(name, key, show, done = () => {}) {
 const spacing = done => [slider('Text size', 'size', String, done), slider('Letter and word spacing', 'letters', v => v ? String(v) : 'None', done), slider('Line spacing', 'lines', v => (v / 10).toFixed(1), done), slider('Margins', 'margin', v => v + '%', done)];
 const EDGES = [['both', 'Even on both sides'], ['left', 'Even on the left']];
 // The article is laid out again when the sheet closes, not at every step: a page of e-ink would flash each time.
-let stale = false; sheet.addEventListener('close', () => { if (stale) { stale = false; relayout(); } });
+let stale = false; sheet.addEventListener('close', () => { if (stale) { stale = false; loadFonts().then(relayout); } });
 const later = () => { stale = true; };
 const preview = () => el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Change a setting and watch this text.' }));
 function textSheet() {
@@ -896,7 +896,7 @@ function moreText() {
   upTo(textSheet);
 }
 function choose(title, groups) {
-  const change = async (k, v) => { set[k] = v; applySettings(); later(); const y = sheet.scrollTop; choose(title, groups); sheet.scrollTop = y; await Promise.all(['', 'bold '].map(w => document.fonts.load(`${w}20px ${set.font}`))); };
+  const change = async (k, v) => { set[k] = v; applySettings(); later(); const y = sheet.scrollTop; choose(title, groups); sheet.scrollTop = y; await loadFonts(); };
   openSheet(title, preview(), ...groups.map(([name, key, opts]) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'row' }, ...opts.map(([v, t]) => { const b = el('button', { className: 'btn', textContent: t, onclick: () => change(key, v) }); b.setAttribute('aria-pressed', set[key] === v); if (key === 'font') b.style.fontFamily = v; return b; })))),
     el('button', { className: 'btn primary full', textContent: 'Done', onclick: moreText }));
   upTo(moreText); applySettings();
