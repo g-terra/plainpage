@@ -8,12 +8,12 @@ export function pack(items, extra = {}) {
 }
 export async function unpack(blob) {
   const n = MARK.length, start = new Uint8Array(await blob.slice(0, n + 4).arrayBuffer());
-  if (start.length < n + 4 || new TextDecoder().decode(start.subarray(0, n)) !== MARK) throw new Error('This is not a Plainpage library file.');
+  if (start.length < n + 4 || new TextDecoder().decode(start.subarray(0, n)) !== MARK) throw new Error('This is not a Plainpage backup.');
   const size = new DataView(start.buffer).getUint32(n); let at = n + 4 + size;
   const head = JSON.parse(await blob.slice(n + 4, at).text());
   const ok = d => d && typeof d.id === 'string' && typeof d.title === 'string' && Array.isArray(d.data?.blocks) && Array.isArray(d.data?.sections) && Array.isArray(d.marks) && d.pos;
   const list = head.docs.map(({ doc, size }) => { const item = { doc, file: blob.slice(at, at + size), size }; at += size; return item; });
-  if (at !== blob.size || !list.every(i => ok(i.doc))) throw new Error('This library file is incomplete. Save it again and retry.');
+  if (at !== blob.size || !list.every(i => ok(i.doc))) throw new Error('This backup file is incomplete. Save it again and retry.');
   return { ...head, docs: list.map(({ doc, file }) => ({ doc, bytes: async () => new Uint8Array(await file.arrayBuffer()) })) };
 }
 // The same article on both sides: keep everything the reader made, and the place where they read last.

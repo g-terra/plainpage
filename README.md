@@ -9,15 +9,15 @@ academic articles, into well-spaced pages, without changing the author's words.
   References and footnotes are small buttons in the text, or hidden.
 - **Pen first.** Drag the pen over text to highlight it, or draw a loop around it. Write in a notebook beside the article, with pen pressure.
 - **The original page too.** Read the PDF as it was printed, with the same highlights, notes, pen, search and notebook.
-- **Library.** Add one PDF, several, or a whole folder. Search titles, text and notes. See your progress, and reset it.
-- **My reading.** A calendar of the days you read, your time for each word, and ways to delete part or all of it. It stays on the device.
-- **Optional reading goals.** Small parts, a daily star and a streak of days.
+- **Library.** Add one PDF, several, or a whole folder. Search titles, text and notes. A removed article can be brought back for 7 days.
+- **Activity.** Your reading time this week or in 4 weeks, your progress in each article, and a history you can clear. It stays on the device.
+- **Optional weekly goal.** A few minutes a day, on the days you choose. Each such day gives a stamp, and stamps unlock bookmarks.
 
 ## Android app
 
 Download the `.apk` file from [Releases](https://github.com/g-terra/plainpage/releases) on the tablet and open it.
 It needs Android 9 or newer and works offline. It uses the internet for one thing: once a day it asks GitHub for the number
-of the newest version, and marks the Settings button when there is one. Your articles and notes are never sent. "Move or back up your library" carries
+of the newest version, and Settings says so when there is one. Your articles and notes are never sent. "Back up or restore" in Settings carries
 articles and notes between the browser version and the app.
 
 GitHub builds the app and tries it on a virtual tablet with every change (`android/`, `.github/workflows/`).
@@ -42,7 +42,7 @@ wrong: choose "Both" or "Original PDF" in the menu to check. The library lives i
 
 ## Third-party parts
 
-[PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0, `app/pdf4/`), and the typefaces Atkinson Hyperlegible, Lexend and
+[PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0, `app/pdf4/`), and the typefaces Rubik, Atkinson Hyperlegible, Lexend and
 OpenDyslexic (licences in `app/fonts/`).
 [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT) and the layout model
 [PP-DocLayout-S](https://huggingface.co/PaddlePaddle/PP-DocLayout-S) (Apache 2.0), both in `app/layout/`. The line model there was trained for Plainpage; its sources are in `app/layout/NOTICE.txt`.

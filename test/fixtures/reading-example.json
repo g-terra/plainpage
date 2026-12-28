@@ -1,0 +1,193 @@
+{
+  "asOfLocal": "2026-12-18T23:59:59",
+  "weekStartsOn": "Monday",
+  "titles": {
+    "A": "Working memory and reading in adults with attention difficulties",
+    "B": "Extra letter spacing helps some readers more than others",
+    "C": "Eye movements while reading long academic texts"
+  },
+  "events": [
+    {
+      "localDate": "2026-11-23",
+      "titleId": "C",
+      "visitMinutes": [
+        17
+      ],
+      "entryPercent": 41,
+      "exitPercent": 52,
+      "explicitFinish": false
+    },
+    {
+      "localDate": "2026-11-27",
+      "titleId": "A",
+      "visitMinutes": [
+        14
+      ],
+      "entryPercent": 9,
+      "exitPercent": 24,
+      "explicitFinish": false
+    },
+    {
+      "localDate": "2026-12-01",
+      "titleId": "C",
+      "visitMinutes": [
+        17
+      ],
+      "entryPercent": 52,
+      "exitPercent": 63,
+      "explicitFinish": false
+    },
+    {
+      "localDate": "2026-12-03",
+      "titleId": "A",
+      "visitMinutes": [
+        11
+      ],
+      "entryPercent": 24,
+      "exitPercent": 35,
+      "explicitFinish": false
+    },
+    {
+      "localDate": "2026-12-05",
+      "titleId": "C",
+      "visitMinutes": [
+        18
+      ],
+      "entryPercent": 63,
+      "exitPercent": 78,
+      "explicitFinish": false
+    },
+    {
+      "localDate": "2026-12-07",
+      "titleId": "A",
+      "visitMinutes": [
+        12
+      ],
+      "entryPercent": 35,
+      "exitPercent": 42,
+      "explicitFinish": false
+    },
+    {
+      "localDate": "2026-12-09",
+      "titleId": "C",
+      "visitMinutes": [
+        8
+      ],
+      "entryPercent": 78,
+      "exitPercent": 86,
+      "explicitFinish": false
+    },
+    {
+      "localDate": "2026-12-10",
+      "titleId": "B",
+      "visitMinutes": [
+        12
+      ],
+      "entryPercent": 0,
+      "exitPercent": 10,
+      "explicitFinish": false
+    },
+    {
+      "localDate": "2026-12-11",
+      "titleId": "A",
+      "visitMinutes": [
+        9
+      ],
+      "entryPercent": 42,
+      "exitPercent": 48,
+      "explicitFinish": false
+    },
+    {
+      "localDate": "2026-12-13",
+      "titleId": "C",
+      "visitMinutes": [
+        16
+      ],
+      "entryPercent": 86,
+      "exitPercent": 100,
+      "explicitFinish": true
+    },
+    {
+      "localDate": "2026-12-14",
+      "titleId": "A",
+      "visitMinutes": [
+        8
+      ],
+      "entryPercent": 48,
+      "exitPercent": 51,
+      "explicitFinish": false
+    },
+    {
+      "localDate": "2026-12-16",
+      "titleId": "B",
+      "visitMinutes": [
+        6,
+        14
+      ],
+      "entryPercent": 10,
+      "exitPercent": 18,
+      "explicitFinish": false
+    },
+    {
+      "localDate": "2026-12-18",
+      "titleId": "A",
+      "visitMinutes": [
+        9,
+        16
+      ],
+      "entryPercent": 51,
+      "exitPercent": 62,
+      "explicitFinish": false
+    }
+  ],
+  "expected": {
+    "weekDailyMinutes": [
+      8,
+      0,
+      20,
+      0,
+      25,
+      null,
+      null
+    ],
+    "weekMinutes": 53,
+    "weekReadingDays": 3,
+    "previousMondayThroughFridayMinutes": 41,
+    "differenceMinutes": 12,
+    "shortVisitsMinutes": [
+      8,
+      6,
+      9
+    ],
+    "shortTotalMinutes": 23,
+    "weekTitleMinutes": {
+      "A": 33,
+      "B": 20
+    },
+    "weekTitlePositions": {
+      "A": [
+        48,
+        62
+      ],
+      "B": [
+        10,
+        18
+      ]
+    },
+    "fourWeeksMinutes": [
+      31,
+      46,
+      57,
+      53
+    ],
+    "fourWeeksTotalMinutes": 187,
+    "fourWeeksReadingDays": 13,
+    "finishedTitles": [
+      "C"
+    ],
+    "returnedToUnfinishedTitles": [
+      "A",
+      "B"
+    ]
+  }
+}

@@ -196,13 +196,18 @@ faults around and removed almost none, because the page model compares a line wi
   behind black words and a dark colour under white words, so all of them read in greys. The page of an article keeps its own page colour, and pictures
   keep the colours of the author. Black and white also turns highlights grey; they keep their underline.
 - Library: search covers titles, article text and notes. The list is turned in pages, as many articles as fit, never scrolled.
-- One bar holds the main buttons: Library, My reading, Settings, each an icon with its word. It is the same in the library and in My reading,
-  the place you are in is a white tab with a frame, and it is away while setting up and in an article.
-- "Add articles" stands beside the title Library and is the only filled button above the list. It asks one thing: PDF files or a whole folder.
-  A browser on a phone cannot pick folders, so there it goes straight to the files.
-- One PDF opens at once, several go to the library. A folder is read with the folders inside it. Google
+- One bar holds the three places: Library, Activity, Settings, each an icon with its word. It is at the bottom of a phone and at the top of anything
+  wider than 700 px. It is away while setting up and in an article. The interface uses Rubik; an article keeps the typeface the reader chose.
+- "Add files" opens the file picker at once, because that is what people do most. The arrow beside it holds the rest: a folder, a backup, recently removed.
+  A browser on a phone cannot pick folders, so the folder is not offered there.
+- Each row of the library has one main action, by its state: Read, Resume or Reread. Reread starts at the front and counts as a new pass. "More" holds
+  the rest: marks, notebook, reset position, remove. The article read last stands first, on a tint, unless the reader sorts by title.
+- Removing can be undone at once, and for 7 days from Recently removed. Then the copy and its notes are deleted.
+- One PDF opens at once, several go to the library. A folder is read with the folders inside it, and its files are counted before anything is added.
+  After adding, a short report says what was added, already there, or could not be read, with the reason. Google
   Drive is reported not to offer whole folders to other apps, so there the reader selects all files in the folder.
-- Settings holds what is rarely needed: colours, reading goals, backup, updates.
+- Settings is a page: colours, reading layout, weekly goal, name, backup, history, about and updates.
+- Restoring a backup shows what is in it first, and only adds. It never replaces notes that are here.
 - Sliders for text size, letter/word spacing, line spacing and margins, with a live preview.
 - Pages turn only with a sideways swipe or the two arrow buttons, never by tapping the text or margins.
 - Full screen has its own button beside Menu. It hides every bar: swipe up for progress and page buttons, down to hide them;
@@ -220,20 +225,22 @@ faults around and removed almost none, because the page model compares a line wi
 - White edges are left out so the print is larger. Pinch zooms up to 5 times, one finger moves the page, and a swipe at the
   edge still turns it. The page is drawn again, sharp, only when the fingers lift, which suits e-ink. "Fill the width" shows a page in steps that never start inside a line.
 
-## Progress and goals
-- The library shows a progress bar for each article, with Reset. Reset keeps marks, notes and the notebook.
+## Progress and activity
+- The library says how much of each article is read. Reset position keeps marks, notes and the notebook.
 - Progress counts text the reader has turned past. Jumping ahead does not count; references and back matter are left out.
 - The footer bar covers the whole article and says how many pages are left to the end. It never shows a time: reading
   speed is personal.
-- My reading opens from the library only. A calendar square fills by size, not grey, because greys are hard to tell
-  apart on e-ink. A page counts when it is turned. Pages turned faster than 800 words a minute are skipped; below 15 the page
+- Activity answers three things: how much was read this week or in 4 weeks, what it did for each title, and one observation taken from the reader's
+  own visits (`activity.js`). It never compares with other people, and a day without reading is only a 0.
+- A page counts when it is turned. Pages turned faster than 800 words a minute are skipped; below 15 the page
   counts but its time does not. The clock stops in menus and while the app is out of sight.
-- Reading goals are optional and off at first. Short, medium or long parts end between paragraphs, and the
-  footer then has a second bar for the current part. Both bars follow the page on screen, so going back empties them. Reaching the daily goal gives a star.
-- Goals never interrupt reading. Parts and stars are counted silently, also at the end of an article. The result waits in the
-  library and in My reading. Reading goals are set in Settings; the menu of an article holds neither goals nor My reading. An earlier version asked after a part whether to go on; on a real tablet that was distracting.
-- Days in a row on which the goal was reached make a streak. Today is open until it ends, stars and the longest streak are
-  always kept, and nothing reminds or warns. No animation (e-ink).
+- The history lists visits. Its totals hold words and reading speed, which are not put forward. History can be cleared by date or as a whole;
+  the articles, places and notes stay.
+- The weekly goal is optional and off at first: minutes a day, on any days of the week (`weekly.js`). A day that reaches the minutes gives one stamp. Stamps
+  carry over from week to week and unlock bookmarks, which are only a picture beside the article read last. A missed day or week takes nothing away.
+- Goals never interrupt reading, and an article shows nothing about them. An earlier version asked after a part whether to go on; on a real tablet that was distracting.
+  The daily stars and streaks of that version are gone. Their data stays on the device and in the backup, and is not shown.
+- No animation (e-ink).
 
 ## Marking
 - Tap a sentence to select it, or drag for an exact range.

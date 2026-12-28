@@ -5,7 +5,7 @@ const [t] = await (await fetch('http://localhost:9222/json')).json(), ws = new W
 let id = 0; const open = new Map(); ws.onmessage = m => { const d = JSON.parse(m.data); open.get(d.id)?.(d); };
 const run = async code => { const n = ++id; ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression: `(async()=>{${code}})()`, awaitPromise: true, returnByValue: true } })); const r = await new Promise(ok => open.set(n, ok)); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails.exception)); return r.result.result.value; };
 const tap = t => run(`const b=[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&(b.getAttribute('aria-label')||b.textContent).startsWith(${JSON.stringify(t)})); if(!b) throw new Error('no button ${t}'); b.click();`);
-const until = async (code, what) => { for (let i = 0; i < 60; i++) { if (await run('return ' + code)) return; await wait(500); } throw new Error('timed out: ' + what + ' / ' + await run("return document.querySelector('#status').textContent")); };
+const until = async (code, what) => { for (let i = 0; i < 60; i++) { if (await run('return ' + code)) return; await wait(500); } throw new Error('timed out: ' + what + ' / ' + await run("return document.querySelector('#status').textContent + ' / ' + document.querySelector('#sheetbody').textContent")); };
 // CSS position on the page -> pixel on the screen
 const origin = () => { const x = sh('adb shell dumpsys window displays'); return +(x.match(/statusBars[^\n]*?frame=\[0,0\]\[\d+,(\d+)\]/)?.[1] || 0); };
 // A real finger tap on a button or label of the page (file inputs only react to real taps)
@@ -36,8 +36,8 @@ if (job === 'main') {
   await tap('I will do it later'); assert.equal(await run("return document.querySelector('#hello').hidden"), true); await wait(300); shot('1-library');
   assert.match(await run("try { await fetch('https://example.com/'); return 'reached' } catch (e) { return 'blocked' }"), /blocked/);
   // The update check: a real answer from GitHub, and only Android may ask
-  await tap('Settings'); if (await run("return [...document.querySelectorAll('#updates button')].some(b=>b.textContent.startsWith('Check'))")) await tap('Check for updates'); await until("/available|newest|Could not/.test(document.querySelector('#appver').textContent)", 'update check answers'); await wait(300);
-  const up = await run("return [document.querySelector('#appver').textContent, document.querySelector('#setBtn').classList.contains('dot')]"); console.log('update check:', up); assert.match(up[0], /^Version \d+\.\d+\.\d+ of Plainpage is available/); assert.equal(up[1], true); shot('1b-update');
+  await tap('Settings'); await tap('About Plainpage'); if (await run("return [...document.querySelectorAll('#updates button')].some(b=>b.textContent.startsWith('Check'))")) await tap('Check for updates'); await until("/available|newest|Could not/.test(document.querySelector('#appver').textContent)", 'update check answers'); await wait(300);
+  const up = await run("return [document.querySelector('#appver').textContent, /is available/.test(document.querySelector('#settings').textContent)]"); console.log('update check:', up); assert.match(up[0], /^Version \d+\.\d+\.\d+ of Plainpage is available/); assert.equal(up[1], true); shot('1b-update');
   await tap('Get the update'); await tap('Not now');
   await run("plainpageOpen('/sample.pdf','sample.pdf')"); await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'sample opens');
   // The layout pass runs inside Android's own browser part: the marks are saved with the article
@@ -88,37 +88,42 @@ if (job === 'main') {
   sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#reader').classList.contains('full')"), false);
   sh('adb shell input keyevent BACK'); await wait(1200); assert.equal(await run("return document.querySelector('#library').hidden"), false);
   const saved = await run("const s=await import('/store.js'); const d=(await s.allDocs())[0]; return {marks:d.marks.length,ink:d.notebook[0].ink.length}"); console.log('saved', saved); assert.ok(saved.marks > 0 && saved.ink > 0);
-  // My reading: the welcome does not come back, a page that was read is counted, and everything can be deleted
+  // Activity: the welcome does not come back, a page that was read is counted, and the history can be cleared
   assert.equal(await run("return document.querySelector('#hello').hidden"), true);
-  await tap('Open'); await until("document.querySelector('#flow p')", 'the article again'); await wait(900);
+  await run("document.querySelector('#shelf .open').click()"); await until("document.querySelector('#flow p')", 'the article again'); await wait(900);
   // Two minutes for each page, without waiting for them
   await run("const real=Date.now.bind(Date); window.ahead=0; Date.now=()=>real()+window.ahead; if(document.querySelector('#next').disabled) document.querySelector('#prev').click()"); await wait(600);
   await run("window.ahead+=120000; document.querySelector('#next').click()"); await wait(900);
-  await run("document.querySelector('#libBtn').click()"); await wait(1200); await tap('My reading'); await wait(900); shot('6a-my-reading');
-  const my = await run("return {title:document.querySelector('#stats h1').textContent, sums:[...document.querySelectorAll('.sums li')].map(n=>n.textContent), days:document.querySelectorAll('.cal button').length, log:localStorage.getItem('plainpage-log')}"); console.log('my reading', my);
-  assert.equal(my.title, 'Ana’s reading'); assert.equal(await run("return document.querySelector('#nav [aria-current]').textContent"), 'My reading'); assert.equal(my.sums[0], '1day read'); assert.ok(my.days > 80);
-  await tap('Delete all progress'); await wait(500); await run("[...document.querySelectorAll('#sheet button')].find(b=>b.textContent==='Delete').click()"); await wait(900);
-  const gone = await run("const s=await import('/store.js'); const d=(await s.allDocs())[0]; return {log:localStorage.getItem('plainpage-log'),pct:d.pos.pct,marks:d.marks.length}"); console.log('deleted', gone); assert.equal(gone.log, '{}'); assert.equal(gone.pct, 0); assert.equal(gone.marks, saved.marks);
+  await run("document.querySelector('#libBtn').click()"); await wait(1200); await tap('Activity'); await wait(900); shot('6a-activity');
+  const my = await run("return {sum:document.querySelector('#stats .sum').textContent, bars:document.querySelectorAll('.chart li').length, rows:document.querySelectorAll('.titles li').length, visits:JSON.parse(localStorage.getItem('plainpage-visits'))}"); console.log('activity', my);
+  assert.match(my.sum, /min1 reading day$/); assert.equal(await run("return document.querySelector('#nav [aria-current]').textContent"), 'Activity'); assert.equal(my.bars, 7); assert.equal(my.rows, 1); assert.ok(my.visits.length > 0);
+  await tap('View history'); await wait(500); shot('6b-history'); assert.equal(await run("return document.querySelectorAll('#stats .rows li').length"), 1); sh('adb shell input keyevent BACK'); await wait(700); assert.ok(await run("return !!document.querySelector('#stats .chart')"), 'Back returns to Activity');
+  const had = await run("const s=await import('/store.js'); return (await s.allDocs())[0].pos.pct");
+  await tap('Settings'); await tap('Manage history'); await tap('All dates'); await wait(500); shot('6c-clear'); await tap('Clear history'); await wait(900);
+  const gone = await run("const s=await import('/store.js'); const d=(await s.allDocs())[0]; return {log:localStorage.getItem('plainpage-log'),pct:d.pos.pct,marks:d.marks.length}"); console.log('cleared', gone); assert.equal(gone.log, '{}'); assert.equal(gone.pct, had); assert.equal(gone.marks, saved.marks);
   sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#library').hidden"), false);
+  // Remove an article and take it back
+  await tap('More about'); await tap('Remove item'); await wait(400); await run("document.querySelector('#sheetbody .btn.danger').click()"); await wait(700); shot('6d-removed'); assert.equal(await run("return document.querySelectorAll('#shelf li').length"), 0); await tap('Undo'); await wait(600); assert.equal(await run("return document.querySelectorAll('#shelf li').length"), 1);
   // Move the library out and in
   const r = await run("const s=await import('/store.js'),t=await import('/transfer.js'); const d=(await s.allDocs())[0], f=await s.getFile(d.id); const u=await t.unpack(t.pack([{doc:d,bytes:f}])); const b=await u.docs[0].bytes(); return s.idOf(b)===d.id"); assert.equal(r, true);
-  await tap('Settings'); await tap('Move or back up'); await tap('Save library'); await wait(3500); shot('7-save-library'); assert.match(sh('adb shell dumpsys activity activities | grep -iE "ResumedActivity" || true'), /documentsui/i); sh('adb shell input keyevent BACK'); await wait(1200);
+  await tap('Settings'); await tap('Back up or restore'); await tap('Save a backup'); await wait(3500); shot('7-save-library'); assert.match(sh('adb shell dumpsys activity activities | grep -iE "ResumedActivity" || true'), /documentsui/i); sh('adb shell input keyevent BACK'); await wait(1200);
   if (await run("return document.querySelector('#sheet').open")) await run("document.querySelector('#sheet').close()");
 } else if (job === 'files') {
   // Open a PDF, save the library, delete the article, bring it back: all through Android's file picker
-  await press('Add articles'); await wait(700); shot('8-add'); await press('Choose PDF files'); await pickerTap(/^From another app/, '8-pick-pdf'); await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'PDF from the picker'); console.log('opened through the picker');
+  shot('8-add'); await press('Add files'); await pickerTap(/^From another app/, '8-pick-pdf'); await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'PDF from the picker'); console.log('opened through the picker');
   // The open article saves its place a moment later, and would write over a mark made behind its back
   await run("document.querySelector('#libBtn').click()"); await until("!document.querySelector('#library').hidden", 'the library'); await wait(1200);
   await run("const s=await import('/store.js'); const d=(await s.allDocs())[0]; d.marks=[{id:'keep',block:3,s:0,e:9,kind:'key',last:true,note:'my note'}]; await s.putDoc(d); location.reload()"); await wait(2500);
-  await tap('Settings'); await tap('Move or back up'); await wait(700); await press('Save library'); await pickerTap(/^save$/i, '9-save'); await wait(3000);
+  await tap('Settings'); await tap('Back up or restore'); await wait(700); await press('Save a backup'); await pickerTap(/^save$/i, '9-save'); await wait(3000);
   await run("const s=await import('/store.js'); for (const d of await s.allDocs()) await s.removeDoc(d.id); location.reload()"); await wait(2500);
-  await tap('Settings'); await tap('Move or back up'); await wait(700); await press('Bring in'); await pickerTap(/^Plainpage library/, '10-bring-in');
-  await until("/1 article added/.test(document.querySelector('#sheetbody').textContent)", 'library comes back');
+  await tap('Settings'); await tap('Back up or restore'); await wait(700); await press('Restore a backup'); await pickerTap(/^Plainpage library/, '10-bring-in');
+  await until("/1 new item/.test(document.querySelector('#sheetbody').textContent)", 'the backup is checked'); await tap('Restore and combine'); await until("/1 item added/.test(document.querySelector('#sheetbody').textContent)", 'library comes back');
   assert.equal(await run("const s=await import('/store.js'); const d=(await s.allDocs())[0], f=await s.getFile(d.id); return d.marks[0].note+' '+(s.idOf(f)===d.id)"), 'my note true'); shot('11-back'); console.log('library saved and brought back');
   // A whole folder, with a PDF in a folder inside it
-  await run("document.querySelector('#sheet').close()"); await press('Add articles'); await wait(700); shot('12-add-folder'); await press('Choose a folder');
+  await run("document.querySelector('#sheet').close()"); await tap('Library'); await wait(700); await tap('More options'); await wait(700); shot('12-add-folder'); await press('Add a folder');
   await pickerTap(/^Download$/, '13-pick-download'); await pickerTap(/^Articles$/, '13-pick-folder'); await pickerTap(/^use this folder$/i, '14-use-folder'); await pickerTap(/^allow$/i, '15-allow');
-  await until("/articles? added/.test(document.querySelector('#status').textContent)", 'the folder is added'); const said = await run("return document.querySelector('#status').textContent"); console.log('folder:', said); shot('16-folder-added'); assert.match(said, /^2 articles added\. 1 already in the library\.$/);
+  await until("/Add this folder/.test(document.querySelector('#sheetbody').textContent)", 'the folder is read'); shot('16-folder-found'); await tap('Add 3 files');
+  await until("/Import complete/.test(document.querySelector('#sheetbody').textContent)", 'the folder is added'); const said = await run("return document.querySelector('#sheetbody').textContent"); console.log('folder:', said); shot('17-folder-added'); assert.match(said, /2 items added1 duplicate skipped/);
 } else if (job === 'empty') { await run("const s=await import('/store.js'); for (const d of await s.allDocs()) await s.removeDoc(d.id)");
 } else { await until("!document.querySelector('#reader').hidden && document.querySelector('#flow p')", 'PDF from another app'); console.log('opened from another app:', await run('return document.title')); }
 console.log(job, 'ok'); ws.close();
