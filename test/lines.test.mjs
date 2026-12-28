@@ -18,6 +18,10 @@ test('a line that is no running text goes to the notes and the paragraph around 
   const c = convert([sheet(rows)], stub), note = c.blocks.filter(b => b.type === 'note'); assert.deepEqual(note.map(b => b.text), [rows[3][1]]); assert.ok(!c.blocks.some(b => b.type === 'para' && /panel/.test(b.text)));
   assert.ok(convert([sheet(rows)]).blocks.some(b => b.type === 'para' && /panel/.test(b.text))); // the rules alone show it
 });
+test('the model does not take entries out of a long numbered list with years', () => {
+  const list = Array.from({ length: 12 }, (_, i) => [240 + i * 14, `[${i + 1}] Author A. A title of a study. Journal, 2020.`]), all = [...rows, [225, 'References', 12], ...list], text = { ...stub, trees: stub.trees.map((_, k) => k === 0 ? tree(9, 9) : flat) };
+  assert.equal(convert([sheet(all)], text).refs.length, 12);
+});
 test('no letter is lost when the model takes lines out', () => { const all = c => c.blocks.filter(b => !b.made).map(b => b.text).join('').replace(/[\s-]/g, '').length; assert.equal(all(convert([sheet(rows)], stub)), all(convert([sheet(rows)]))); });
 test('without the marks of the layout pass the rules decide alone', () => { const { marks, ...bare } = sheet(rows); assert.deepEqual(convert([bare], stub), convert([bare])); });
 test('the rows of the layout pass keep all kinds, from 0.3 on', () => assert.deepEqual(marksFrom([2, 0.914, 1.04, 2, 3, 4, 8, 0.2, 0, 0, 5, 5, 22, 0.3, 0, 0, 9, 9, 1, 1, 1, 1, 1, 1], 3), [[2, 0.91, 1, 2, 3, 4], [22, 0.3, 0, 0, 9, 9]]));

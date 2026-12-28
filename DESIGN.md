@@ -83,6 +83,56 @@ version number, at most once a day or when the reader taps "Check for updates". 
     with nothing but rows, after a page of the same table, is a part of it.
 55. A caption is never a running foot, also when it names a web address. The volume and page of the journal on page one are.
 56. "CONTACT" and "*Correspondence" are notes, not addresses, also when an address stands right under them.
+57. A section set in smaller type than the rest, such as the methods, is text. A picture in it takes none of it away.
+58. A heading and a line of text over a table do not end a pair of columns. Only other type directly below the white does.
+59. A picture that the layout pass is less sure of is shown when the PDF stores a picture in the same place.
+60. "literature" or "reference" in small letters is no heading of a list when the real one is there.
+61. "[5]–[10]" is one citation. "[12, Section 10.6]" is one too. A long range such as "channels (1-24)" does not count as citing.
+62. An equation whose signs the PDF does not name (▯) is shown as a picture, because its text cannot be read.
+63. A list of references without numbers ends at a heading when hardly any of the next lines has a year or reads like an entry. What follows, such as an appendix, is text.
+64. "Figure 4.7(c) shows" and "Fig. 4.3.7 and Fig. 4.3.8" at the start of a line are sentences: the full stop belongs to the number.
+65. Entries can be named by letters, "[AFW95]". Each label opens an entry, and "[AFW95, KLM89]" or "[AFW95, Theorem 1.3]" folds.
+66. Physics journals can print the list with small raised numbers and no heading. It is found like a list "[1]" without a heading.
+67. The line model does not take entries out of a list of more than nine with numbers or labels, when most of them have a year.
+68. Contents, lists of figures and lists of tables in a book are left out whole, also entries of many lines: at least three lines of a page end at the same edge with dots and a page number. The Contents menu replaces them.
+69. "BIBLIOGRAPHY" at the top of each page of a long list is a running title. The first one stays as the heading.
+70. A footnote can go on at the foot of the next page without a number, or after "Footnote 2 (continued)". A numbered footnote is read whole, even when the line model is sure of only some of its lines.
+71. Manuscripts can be set with double line spacing. The white between their lines is then the measure for headings, captions and titles: a heading needs no extra white over it, only that the paragraph above has ended.
+72. A manuscript can print its title in the size of the text. It is then the first lines of page 1, right over the names. "Title:" before it is taken out.
+73. Manuscripts list their captions and print each picture on a page of its own near the end. A picture goes to the caption with its number; without numbers they go in order, but only when there are as many pictures as captions.
+74. White under a caption is no picture. The caption stays as text. "Figure 2 (continued)" goes on with the caption before it, and "See legend on next page" takes the caption from there.
+75. A table that reaches the foot of a page goes on with the rows at the top of the next page, also without a caption or a mark of the layout pass.
+76. Line numbers are taken out also when only part of the pages have them, or when they start again on each page. They begin near the front, go on from page to page and stand beside nearly every line. A numbered list does not.
+77. An equation number far to the right belongs to the equation that the layout pass marked.
+78. Under the addresses at the foot of page 1, lines about correspondence, equal contributions or the licence are notes. So is the name of the journal between the title and the names. The notice of a preprint server is taken out.
+79. "(1) …", "(2) …" count the parts of a text also when each has a paragraph of its own. A footnote of a later page never goes to a name or an address.
+80. The words after "Keywords" are read whole, also when the line model is sure that they are no running text.
+81. An equation can be wider than its column. All its pieces stay with the column where it begins, and the text of the other column is read on. A line that ends with the number of an equation at the far right takes the whole width.
+82. A fraction can be written in words, or two can stand beside each other. What stands right over and under a drawn bar belongs to the equation. A full line in the middle of a sentence is no equation, however many signs it has.
+83. A list of abbreviations is read row by row, short form and then meaning, also when it stands in two columns.
+84. "Extended author information available on the last page" is a note. The cover block of an archive ("Author manuscript, published in final edited form as") is taken out.
+85. A picture that hangs right under a caption and is wider than it is the picture of that caption, not one beside it. One thin line is no picture, and lines inside a photograph are no table rules.
+86. "1 | Introduction" is a heading. So are the names of the closing parts, such as "Funding" and "Data availability", also at the top of a page.
+87. The first or last line of a page that has the same words at the same height on three pages is a running title or page number, also inside a wide margin. Large type ("Chapter 1") is not.
+88. "RESEARCH ARTICLE OPEN ACCESS" is a badge. The name of the journal in large type, printed again in the small line with the volume, is no title.
+89. A line drawn under the title of a table ends the title. Its rules can reach into a wide margin on the left.
+90. A page with one column of text beside captioned pictures has the gutter of the other pages.
+91. A large first letter can be a number ("287 people"). Raised citations on page 1 fold when they stand in running text, not in a list of names.
+92. Some fonts of publishers say one letter and show another: "b" for β, "¼" for =, or no code at all for − and "fi". The names of the font and the glyph say which sign is meant (`app/letters.js`). What no table knows stays as it is. Small pictures, such as the badge of ORCID, are no letters.
+    A font can also call a capital a small letter ("sDM" for "SDM"), when a journal set typed words in capitals. The place of the code in the encoding says which letter is drawn.
+93. An accent drawn as a glyph of its own goes back onto the letter it stands over ("José", "Ĉ"). "Parkinson´s" and the backtick of code stay.
+94. A line with "=" at the top of a column stays when the model sees an equation there. An equation alone in the middle of its column is a picture.
+95. A brace, its cases and the words in them are one picture. The number at the far right belongs to its equation.
+96. A piece of a row that is set a little higher ("*, Yui Yamaoka") stays in its row.
+97. "(No. 2023-SR-792)" is a permit, not a citation. "ARTICLE INFO" is no heading. The name of the next list starts a paragraph.
+98. A list of references without numbers can fill the foot of both columns, with small print of other kinds over it. The text over it comes first.
+99. "[18F]" and "68Ga" are atoms, not citations. "ref. 15" is a citation. A name-year citation folds when one of its names is in the list and every part has a name and a year.
+100. A graphical abstract stays on its page. The first line of a table's head is no part of the caption when the layout pass sees it inside the table.
+101. Tall brackets, a raised letter after them and a "*" that hangs off its line go back into the line of text they stand in. The numbers of a test ("t = −0.98, P = .33") are no equation.
+102. An equation in words can run over several lines that begin with a sign. Its number can stand under its right end.
+103. "Dates:", "How to cite this article:" and "Note:" in small print at the foot of page 1 are notes. Addresses are read on as long as their numbers go up.
+104. Letters printed two or three times, a hair apart, are one bold letter. Words of a tightly set line keep a space between them.
+105. The list under "Keywords" ends with its page. A line that starts with a bullet is no heading.
 
 ## Layout pass
 A small model (PP-DocLayout-S, `app/layout/`) looks at a 480 x 480 picture of each page once, on the device, when an article
@@ -98,17 +148,24 @@ is added. It marks where tables, pictures, equations, captions and notes seem to
   the same computer. On 20 articles the converted text came out nearly the same. It needs WebAssembly SIMD (Chrome 91 or newer).
 - The tablet check (`python3 tools/check-server.py`, port 5181) shows whether it runs on a tablet, and how fast.
 
-## Line pass
-A second small model (`app/lines.js`, `app/layout/lines-1.bin`, under 1 MB) says for every printed line how sure it is that the line
-is running text. It is made of decision trees, not of a language model: it looks at place, size, print, a few signs in the words, the
-marks of the layout pass, and the three lines before and after.
+## Page model
+This branch tries a model that learns, in place of more rules. `app/page.js` with `app/layout/page-model.bin` (1.3 MB) sees all lines of a
+page at once, with the last lines of the page before and the first of the page after. For every printed line it says what kind it is and
+which line comes next. It is a small transformer with 1.25 million numbers, not a language model: it never writes or changes a word.
 
-- It is asked only where a wrong choice shows. A line it is very sure is no text goes to the notes, so nothing is lost and the paragraph
-  around it stays whole. Text it is sure of stays in the text where the rules would fold it into a note, a reference or a picture.
-- Captions that the rules found, titles, authors and what stands in the margin are left to the rules.
-- It learned from open articles (CC BY and CC0) with the publisher's own file as the answer, and from documents of DocLayNet.
+- It sees place, size, print, the first ten and last four words of a line, the marks of the layout pass, and how each two lines lie to each other.
+- It takes the place of the line model (`lines.js`), which is still here for its measures and to compare with. It is asked in the same places:
+  a line it is very sure is no text goes to the notes, and text it is sure of stays where the rules would fold it away.
+- It speaks before any rule takes a line away. Captions and equations that it is sure of are taken as such.
+- What is a caption and what is a heading, it decides alone. The rules for that (5, 15, 25, 42, 49, 58, 64 and 86) only work without it. How deep a heading lies, and headings that stand in the first line of a text, are still found by rules.
+- The next line (`after`, with `link`, how sure that is) is used where a sentence is cut by a column, a page or a picture: over 90% sure, it joins two halves or keeps them apart. The order of the columns is still found by rules.
+- Text that the model is sure of is not swallowed by a table, a picture or a footnote.
+- The heavy sums run in `app/fast.wat` (WebAssembly SIMD, built into `fast.js` by `tools/make-fast.mjs`), about four times faster. Without SIMD the plain JavaScript does the same.
+- A sign that the PDF only draws, with no letter behind it, is read as "▯" and shown as a small picture in the line (`drawnSigns` in `extract.js`).
+- It learned from open articles (CC BY and CC0) with the publisher's or author's own file as the answer, and from documents of DocLayNet.
+- A new kind of fault becomes an example for training and a check that stays, not a new rule.
 - It needs the marks of the layout pass. Without them, or without the file, the rules work alone, as before.
-- A change to `measure()` in `lines.js` needs a newly trained file. The test checks that both fit.
+- A change to `measure()` in `lines.js` needs newly trained files. The tests check that they fit.
 
 ## Reading
 - One section at a time, in pages, not scrolling (scrolling smears on e-ink).

@@ -45,6 +45,9 @@ function strip(rows, page, usual) {
   const most = Math.max(0, ...all.map(a => a.n)), top = all.find(a => a.n === most); if (!top) return null;
   // Numbers that hang in front of a column leave a white strip behind them too. The first strip is the real one.
   const best = all.filter(a => a.n >= most * 0.85 && top.x - a.x < 40 && a.x <= top.x).sort((a, b) => a.x - b.x)[0];
+  // The numbers of the addresses stand higher than their lines, with no line of their own to tell where they begin. They go with the lines behind them.
+  const marks = rows.slice(best.from, best.to).flatMap(r => r.bits).filter(b => b.x < best.x && best.x - b.x2 < 20 && b.items.every(i => /^[\s\d*†‡§¶,]{1,3}$/.test(i.str))), wall = Math.min(...marks.map(b => b.x));
+  if (marks.length > 1 && !rows.slice(best.from, best.to).some(r => r.bits.some(b => b.x < best.x && !marks.includes(b) && b.x2 > wall - 4.5))) best.x = wall - 1.5;
   // A line on one side alone, with white between it and its column, belongs to what follows or to what goes before.
   const alone = i => !(best.L.some(r => r.y === rows[i].y) && best.R.some(r => r.y === rows[i].y)), gap = i => rows[i + 1].y - rows[i].y > Math.max(...rows[i].bits.concat(rows[i + 1].bits).map(b => b.size)) * 1.75;
   const beginL = Math.max(best.L[0].y, best.R[0].y);
@@ -62,6 +65,16 @@ function strip(rows, page, usual) {
 function part(bits, page, depth = 0) {
   if (!bits.length) return [];
   const rows = rowsOf(bits), s = depth < 9 && rows.length > 2 ? strip(rows, page, page.usual) : null; if (!s) return [bits];
+  // A list of abbreviations: the short forms at the left, what they mean at the right. It is read row by row, also when
+  // it stands in two text columns.
+  const inRun = rows.slice(s.from, s.to), from = Math.max(...inRun.flatMap(r => r.bits.filter(b => b.x < s.x)).map(b => b.x).filter((x, i, all) => all.filter(o => Math.abs(o - x) < 2).length > 3));
+  if (from > 0) {
+    const said = b => b.items.map(i => i.str).join('').trim(), short = inRun.flatMap(r => r.bits.filter(b => b.x > from - 2 && b.x < s.x)), means = inRun.filter(r => r.bits.some(b => b.x >= s.x)).map(r => r.y);
+    const listed = short.filter(b => b.n < 16 && /\p{Lu}[^\s]*[\p{Lu}\d]/u.test(said(b)) && !/[.;:]$/.test(said(b))).length > short.length * 0.75 && short.filter(b => means.some(y => Math.abs(y - b.y) < 2)).length > short.length * 0.85;
+    const left = inRun.flatMap(r => r.bits.filter(b => b.x < from - 2));
+    if (listed && !left.some(b => b.n > 3)) return [bits];
+    if (listed && !left.some(b => b.x2 > from)) return [rows.slice(0, s.from).flatMap(r => r.bits), left, inRun.flatMap(r => r.bits.filter(b => b.x >= from - 2)), rows.slice(s.to).flatMap(r => r.bits)].flatMap(q => part(q, page, depth + 1));
+  }
   // Two pairs of columns can stand over each other with the same strip: an abstract in two columns, and then the text in other type.
   const pair = rows.slice(s.from, s.to), size = (q, left) => median(q.flatMap(r => r.bits).filter(b => b.x < s.x === left && b.n > 12).slice(...(q.up ? [-5] : [0, 5])).map(b => b.size));
   for (let i = 3; i < pair.length - 2; i++) {

@@ -202,6 +202,10 @@ test('"Amyloid [1-40]" is a name, not forty citations', () => {
   const c = convert([sheet([...prose({ ...Object.fromEntries(say), 11: 'the peptide amyloid [1-12] was ' + long.slice(31), ...Object.fromEntries(later) }), ...refsOf(n => `[${n}] `, 13)])]);
   assert.equal(folds(c).length, 13); assert.ok(!folds(c).includes('[1-12]')); assert.match(bodyOf(c), /amyloid \[1-12\] was/);
 });
+test('"[0, 1]" is a range, not two citations', () => {
+  const c = convert([sheet([...prose({ ...Object.fromEntries([1, 2, 3, 4].map(n => [2 + n * 2, `as shown [${n}] ` + long.slice(13)])), 11: 'a number in [0, 1] was ' + long.slice(23) }), ...refsOf(n => `[${n}] `, 8)])]);
+  assert.equal(folds(c).length, 4); assert.match(bodyOf(c), /in \[0, 1\] was/);
+});
 test('the numbers after the authors\' names are not citations', () => {
   const c = convert([sheet([[60, 72, 'A study of tutors', 18], [90, 72, ['Ann Lee', ['1', 1], ', Bo Ray', ['2', 1], ' and Cy Fox', ['3', 1]]], ...prose({ 3: [long.slice(0, 40), ['1', 1], ' and more words'], 5: [long.slice(0, 40), ['4', 1], ' and more words'], 7: [long.slice(0, 40), ['5', 1], ' and more words'] }).map(r => [r[0] + 40, ...r.slice(1)]), ...refsOf(n => n + '. ', 8, 520)])]);
   assert.equal(c.blocks.find(b => /Ann Lee/.test(b.text)).cites, undefined); assert.deepEqual(folds(c), ['1', '4', '5']);
@@ -209,6 +213,48 @@ test('the numbers after the authors\' names are not citations', () => {
 test('"(BIC; Raftery, 1996)" keeps its first word', () => {
   const c = convert([sheet([...prose({ 3: 'we used this one (BIC; Raftery, 1996) ' + long.slice(38) }), [480, 72, 'References', 12, B], [500, 72, 'Raftery, A. (1996). A title. Journal 1, 1–2.', 8], [512, 72, 'Smith, B. (2001). A title. Journal 1, 1–2.', 8]])]);
   assert.deepEqual(folds(c), ['Raftery, 1996']);
+});
+const named = [['Adams', 1996], ['Baker', 2001], ['Clark', 2004], ['Dixon', 2008], ['Evans', 2012], ['Frost', 2019]];
+test('an appendix after a list without numbers is text, not references', () => {
+  const list = named.map(([n, y], i) => [500 + i * 12, 72, `${n}, A. (${y}). A title. Journal 1, 1–2.`, 8]), page = head => sheet([[80, 72, head, 12, B], [104, 72, 'B.1 First of them', 11, B], ...prose({}, 40).map(r => [r[0] + 45, ...r.slice(1)])]);
+  const c = convert([sheet([...prose({}), [480, 72, 'References', 12, B], ...list]), page('Appendix A'), page('B Missing Proofs')]);
+  assert.equal(c.refs.length, 6); assert.match(c.refs[5].text, /1–2\.$/); assert.ok(bodyOf(c).split(long).length > 80); assert.equal(c.blocks.filter(b => b.type === 'heading' && b.text === 'B.1 First of them').length, 2);
+});
+test('entries named by letters, "[AFW95]", are kept apart and their citations fold', () => {
+  const list = named.flatMap(([n, y], i) => [[500 + i * 24, 72, `[${n.slice(0, 2)}W${String(y).slice(2)}] Noga ${n} and Dominic Welsh. A title that is long`, 8], [512 + i * 24, 110, `and goes on here. Journal 1, 1–2, ${y}.`, 8]]);
+  const c = convert([sheet([...prose({ 3: 'as was shown before [AdW96, BaW01] ' + long.slice(36), 5: 'as was shown [ClW04, Theorem 1.3] ' + long.slice(36) }), [480, 72, 'References', 12, B], ...list])]);
+  assert.deepEqual(c.refs.map(r => r.key), ['AdW96', 'BaW01', 'ClW04', 'DiW08', 'EvW12', 'FrW19']); assert.deepEqual(folds(c), ['[AdW96, BaW01]', '[ClW04, Theorem 1.3]']);
+});
+test('"Figure 4.7(c) shows" and "Fig. 4.3.7 and" start a sentence, "Figure 4.7 Title" a caption', () => {
+  const c = convert([sheet(prose({ 4: 'Figure 4.7(c) shows how the first of them fell', 12: 'Fig. 4.3.7 and Fig. 4.3.8 represent the two cases' })), sheet([...prose({}, 20), [560, 72, 'Figure 4.7. The first of them fell', 8]])]);
+  assert.match(bodyOf(c), /Figure 4\.7\(c\) shows/); assert.match(bodyOf(c), /Fig\. 4\.3\.7 and Fig\./); assert.doesNotMatch(bodyOf(c), /Figure 4\.7\. The first/);
+});
+test('a list with small raised numbers and no heading is found', () => {
+  const c = convert([sheet([...prose({}), ...Array.from({ length: 9 }, (_, i) => [500 + i * 12, 72, [[String(i + 1), 1], `A. ${'ABCDEFGHI'[i]}lm and B. Other, Phys. Rev. B 62, 4927 (2000).`], 8])])]);
+  assert.equal(c.refs.length, 9); assert.doesNotMatch(bodyOf(c), /Phys\. Rev/);
+});
+test('a printed list of figures goes, with entries of many lines, and the text after it stays', () => {
+  const dots = (t, n, w) => [t + ' ' + '. '.repeat(Math.round((w - t.length - 4) / 2)) + n, 72], row = (y, [t, x]) => [y, x, [[t, 0, { w: 400 }]], 10];
+  const list = [[80, 72, 'List of Figures', 14, B], row(110, dots('1.1 The width of the band', 12, 80)), [130, 72, '1.2 The height of the band, shown for each of the', 10], [143, 90, 'four panels: (a) before the change and (b) after it, with', 10], row(156, dots('the scale on the left', 14, 80)), row(176, dots('2.1 The last of them', 20, 80))];
+  const c = convert([plain, sheet(list), sheet([...prose({ 0: 'Here the first chapter starts with a sentence of its own' })])]), text = c.blocks.map(b => b.text).join(' ');
+  assert.doesNotMatch(text, /List of Figures|of the band|four panels|the scale/); assert.match(text, /Here the first chapter/); assert.equal(c.stats.removed.filter(r => r.toc).length, 6);
+});
+test('a line of dots between two parts of a page is no printed list', () => {
+  const rule = y => [y, 72, '. '.repeat(40), 9], c = convert([plain, sheet([...prose({}, 10), rule(215), [235, 72, 'Received in March and accepted in May', 9], rule(250), ...prose({}, 20).map(r => [r[0] + 200, ...r.slice(1)]), rule(560)])]);
+  assert.match(c.blocks.map(b => b.text).join(' '), /Received in March/);
+});
+test('a running title "BIBLIOGRAPHY" does not cut the list on each page', () => {
+  const page = (n, head, size, y) => sheet([[y, 72, head, size, B], ...Array.from({ length: 20 }, (_, i) => [y + 40 + i * 13, 72, `[${n + i}] Author A. A title of a study. Journal, 2020.`, 10])]);
+  const c = convert([plain, page(1, 'Bibliography', 17, 200), page(21, 'BIBLIOGRAPHY', 10, 100), page(41, 'BIBLIOGRAPHY', 10, 100), page(61, 'BIBLIOGRAPHY', 10, 100)]);
+  assert.equal(c.refs.length, 80); assert.equal(c.blocks.filter(b => /bibliography/i.test(b.text)).length, 1);
+});
+test('a list with more than 999 references is read to its end', () => {
+  const page = k => sheet([...(k ? [] : [[90, 72, 'References', 12, B]]), ...Array.from({ length: 50 }, (_, i) => [110 + i * 13, 72, `[${k * 50 + i + 1}] Author A. A title of a study. Journal, 2020.`, 10])]);
+  assert.equal(convert([plain, ...Array.from({ length: 21 }, (_, k) => page(k))]).refs.length, 1050);
+});
+test('a footnote that goes on over the next page is no running text', () => {
+  const c = convert([sheet([...prose({}, 40), [640, 72, [['1', 1], 'The note begins here and says that the rest of it is on'], 8]]), sheet([...prose({}, 40), [640, 72, 'the page after this one, where it goes on for a while in lines that are as wide as the text, and comes to its end', 8], [650, 72, 'with one more line of small print.', 8]])]);
+  assert.doesNotMatch(bodyOf(c), /comes to its end|small print/); assert.match(c.blocks.filter(b => b.type === 'note').map(b => b.text).join(' '), /with one more line/);
 });
 test('two columns of references whose numbers hang in the margin stay apart', () => {
   const ref = (n, x, y) => [[y, x, `[${n}]`, 8], [y, x + 30, 'Some A, Other B. A title that runs on here', 8], [y + 10, x + 30, 'and ends. Journal, 2020.', 8]], list = x => n0 => Array.from({ length: 20 }, (_, i) => ref(n0 + i, x, 100 + i * 24)).flat();

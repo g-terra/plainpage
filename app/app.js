@@ -2,7 +2,7 @@ import * as pdfjs from './pdf4/pdf.min.mjs';
 import { extractPage } from './extract.js';
 import { convert } from './convert.js';
 import { layoutPass, MODEL } from './layout.js';
-import { lineModel } from './lines.js';
+import { pageModel } from './page.js';
 import * as store from './store.js';
 import { searchDoc, around } from './search.js';
 import { createNotebook } from './notebook.js';
@@ -19,7 +19,7 @@ import { unitsOf } from './units.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
 
 const native = window.PlainpageNative; // present only inside the Android app
-const VERSION = 10; // raise when conversion rules change, so saved articles are rebuilt
+const VERSION = 18; // raise when conversion rules change, so saved articles are rebuilt
 const at = p => new URL(p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = at('./pdf4/pdf.worker.min.mjs');
 const openPdf = bytes => pdfjs.getDocument({ data: bytes.slice(), fontExtraProperties: true, verbosity: 0, standardFontDataUrl: at('./pdf4/standard_fonts/'), cMapUrl: at('./pdf4/cmaps/'), cMapPacked: true }).promise;
@@ -110,7 +110,7 @@ async function build(bytes, name, seen) {
     out.push(seen ? { ...page, ...seen } : page); p.cleanup();
   }
   if (looking?.failed) console.warn('layout pass:', looking.failed);
-  stage = 'rebuilding the text'; const data = convert(out, await lineModel()); doc.loadingTask.destroy();
+  stage = 'rebuilding the text'; const data = convert(out, await pageModel()); doc.loadingTask.destroy();
   if (out.every(p => p.parts)) data.layout = { model: MODEL, pages: out.map(({ parts, marks }) => ({ parts, marks })) };
   if (data.title === 'Untitled') data.title = name.replace(/\.pdf$/i, '');
   return data;
@@ -204,6 +204,11 @@ function pieces(leaf, text, from) {
   const parts = text.split(/([^\s/]*[\p{L}\p{N}][-–−][\p{L}\p{N}][^\s/]*)/u); if (parts.length < 2) { leaf.textContent = text; return; }
   let at = from; for (const p of parts) { if (p) leaf.append(Object.assign(el('span', { textContent: p, className: p.length < 26 && /\S[-–−]\S/.test(p) && !/\s/.test(p) ? 'whole' : '' }), { _s: at, _e: at + p.length })); at += p.length; }
 }
+// A sign that the PDF draws as a shape, without a letter: a small picture in the line, as large as the words around it.
+function signOf({ crop: { page, x, x2, y, y2 }, size, low }) {
+  const k = 1 / size, cv = el('canvas', { className: 'sign' }), w = x2 - x + 1, h = y2 - y + 1; cv.crop = { page, x: x - 0.5, x2: x2 + 0.5, y: y - 0.5, y2: y2 + 0.5 }; cv.cssW = w * k * set.size;
+  cv.style.width = w * k + 'em'; cv.style.height = h * k + 'em'; cv.style.verticalAlign = -(low + 0.5) * k + 'em'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'a sign of a formula'); return cv;
+}
 function fill(node, b) {
   // A whole paragraph in bold is tiring and stresses nothing, so it is shown in the normal weight.
   const heavy = b.text.length > 200 && b.marks.filter(m => m.t === 'b').reduce((n, m) => n + m.e - m.s, 0) > b.text.length * 0.8;
@@ -219,7 +224,7 @@ function fill(node, b) {
     const s = pts[i], e = pts[i + 1], c = fold.find(c => s >= c.s && e <= c.e);
     if (c) { if (s === c.s && (c.cite ? set.cites : set.notes) === 'fold') node.append(Object.assign(el('button', { className: 'cite', type: 'button', textContent: c.label }), { cite: c.cite, foot: c.foot, _s: c.s, _e: c.e })); }
     else {
-      let n = el('span'); pieces(n, view.slice(s, e), s); n._s = s; n._e = e; const leaf = n;
+      let n = el('span'); const sign = b.marks.find(m => m.t === 'sign' && m.s <= s && m.e >= e); if (sign) n.append(signOf(sign)); else pieces(n, view.slice(s, e), s); n._s = s; n._e = e; const leaf = n;
       for (const m of b.marks) { const tag = m.t === 'i' ? ital : m.t === 'b' && heavy ? null : TAGS[m.t]; if (m.s <= s && m.e >= e && tag && b.type !== 'heading') n = el(tag, {}, n); }
       for (const m of hl) if (m.s <= s && m.e >= e) { leaf.classList.add('hl', m.kind === 'note' ? 'key' : m.kind); if (m.id) leaf.markId = m.id; }
       node.append(n);
@@ -484,7 +489,7 @@ async function paint(cv, { page, turn, as, ...c }, cssW) {
   cv.width = Math.round((crop.x2 - crop.x) * scale); cv.height = Math.round((crop.y2 - crop.y) * scale);
   await p.render({ canvas: cv, canvasContext: cv.getContext('2d'), viewport: vp }).promise;
 }
-async function drawPictures(token) { for (const cv of flow.querySelectorAll('canvas')) { if (token !== drawn) return; try { await paint(cv, cv.crop, cv.cssW); } catch (e) { console.error(e); } } }
+async function drawPictures(token, within = flow) { for (const cv of within.querySelectorAll('canvas')) { if (token !== drawn) return; try { await paint(cv, cv.crop, cv.cssW); } catch (e) { console.error(e); } } }
 
 let origPage = 0, origBusy = Promise.resolve();
 function drawOriginal() {
@@ -614,7 +619,7 @@ function sentenceAt(b, off) {
   }
   return { s: from, e: t.length };
 }
-const redraw = ids => { if (orig) return drawOver(); for (const id of new Set(ids)) { const n = flow.querySelector(`[data-b="${id}"]`); if (!n) continue; const t = n.querySelector('figcaption') || n; if (t.tagName === 'FIGURE') continue; t.replaceChildren(); fill(t, rec.data.blocks[id]); } flow.scrollLeft = page * step; };
+const redraw = ids => { if (orig) return drawOver(); for (const id of new Set(ids)) { const n = flow.querySelector(`[data-b="${id}"]`); if (!n) continue; const t = n.querySelector('figcaption') || n; if (t.tagName === 'FIGURE') continue; t.replaceChildren(); fill(t, rec.data.blocks[id]); drawPictures(drawn, t); } flow.scrollLeft = page * step; };
 function setPick(ranges, group) {
   const old = pick?.ranges || []; pick = { ranges, group }; redraw([...old, ...ranges].map(r => r.block));
   marker.querySelector('[data-act=remove]').hidden = !group; marker.hidden = false; marker.classList.remove('top');
