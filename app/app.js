@@ -8,7 +8,7 @@ import { searchDoc, around } from './search.js';
 import { createNotebook } from './notebook.js';
 import { pressureOf, segment, finish, drawStroke, lift } from './ink.js';
 import { addMark, touching, remap } from './marks.js';
-import { readShare, partsOf, isDone, partShare, dayKey, addDone, lastWeek, streakOf, mayAsk } from './goals.js';
+import { readShare, partsOf, isDone, partShare, dayKey, addDone, lastWeek, streakOf } from './goals.js';
 
 import { pack, unpack, mergeDoc, mergeDays } from './transfer.js';
 import { addPage, sumOf, paceOf, back, calendar, dropDays, dropArticle, mergeLog } from './log.js';
@@ -344,7 +344,7 @@ async function turnNow(d) {
   const before = rec.seen, was = stamp(), ms = clock.read(); if (d > 0) markRead();
   await (orig ? moveLeaf(d) : move(d));
   if (!orig || was.leaf !== leaf) { if (d > 0) logPage(was, orig ? 0 : stamp().at, ms); clock.start(); }
-  if (set.goals && rec.seen !== before) { const P = allParts(), fresh = P.filter(p => !isDone(p, before) && isDone(p, rec.seen)); if (fresh.length) partDone(P, fresh); }
+  if (set.goals && rec.seen !== before) { const n = allParts().filter(p => !isDone(p, before) && isDone(p, rec.seen)).length; if (n) countParts(n); }
 }
 function move(d) {
   hidePick(); found = null;
@@ -513,11 +513,6 @@ function sayPart(block) {
   const P = allParts(), i = P.findIndex(p => p.ids.includes(block)); $('#partbox').style.visibility = i < 0 ? 'hidden' : ''; if (i < 0) return; // references belong to no part
   const at = topOf(block).at; $('#partno').textContent = `Part ${i + 1} of ${P.length}`; fillBar('#partbar', partShare(rec.data, P[i], block, at));
 }
-function pathOf(P) {
-  const n = P.filter(p => isDone(p, rec.seen)).length, box = el('div', { className: 'path' }); box.setAttribute('role', 'img'); box.setAttribute('aria-label', `${n} of ${count(P.length, 'part')} done`);
-  if (P.length <= 60) box.append(...P.map(p => el('i', { className: isDone(p, rec.seen) ? 'on' : '' })));
-  return el('div', {}, box, el('p', { textContent: `${n} of ${count(P.length, 'part')} done in this article.` }));
-}
 function weekRow() {
   const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   return el('ul', { className: 'week' }, ...lastWeek(getDays(), new Date()).map(d => { const li = el('li', { className: d.today ? 'now' : '' }, el('b', { textContent: d.star ? '★' : d.n || '·' }), el('span', { textContent: d.today ? 'Today' : names[d.date.getDay()] })); li.setAttribute('aria-label', `${names[d.date.getDay()]}: ${count(d.n, 'part')}${d.star ? ', goal reached' : ''}`); return li; }));
@@ -528,25 +523,15 @@ function streakRow() {
   return el('p', { className: 'streak' }, icon('flame'), el('span', {}, el('b', { textContent: now ? `${days(now)} in a row` : 'Start a new streak today' }), el('br'), (now && !today ? 'Reach today’s goal to add another day. ' : '') + `Your longest: ${days(best)}.`));
 }
 const todayText = () => { const n = today(); return n >= set.daily ? `Today: ${count(n, 'part')} read. Goal reached ★` : `Today: ${n} of ${count(set.daily, 'part')}.`; };
-let cameBack = true; addEventListener('visibilitychange', () => { if (!document.hidden) cameBack = true; });
-function partDone(P, fresh) {
-  const { days, newStar } = addDone(getDays(), dayKey(new Date()), fresh.length, set.daily); localStorage.setItem('plainpage-days', JSON.stringify(days));
-  const all = P.every(p => isDone(p, rec.seen)), now = Date.now();
-  if (!all) { // the end of an article is told once anyway; after any other part the reader is left in peace
-    if (!mayAsk(+localStorage.getItem('plainpage-asked') || 0, cameBack, now)) return;
-    cameBack = false; localStorage.setItem('plainpage-asked', now);
-  }
-  openSheet(all ? 'You finished this article' : newStar ? '★ Today’s goal reached' : 'Part done', el('p', { textContent: `You finished “${fresh.at(-1).title}”.` }), pathOf(P), el('p', { textContent: todayText() }), ...(newStar ? [streakRow(), weekRow()] : []),
-    el('div', { className: 'row' }, el('button', { className: 'btn primary', textContent: all ? 'Close' : 'Keep reading', onclick: () => sheet.close() }), el('button', { className: 'btn', textContent: all ? 'Library' : 'Stop here', onclick: () => { sheet.close(); showLibrary(); } })));
-}
+// Finished parts are counted silently. Nothing about goals opens by itself while an article is open, and its
+// menu leaves goals out: the reader finds them in the library, in Settings and in My reading.
+const countParts = n => localStorage.setItem('plainpage-days', JSON.stringify(addDone(getDays(), dayKey(new Date()), n, set.daily)));
 function goalSheet() {
-  const reading = !$('#reader').hidden;
-  const change = (k, v) => { set[k] = v; parts = null; applySettings(); if (reading) go(); else drawToday(); goalSheet(); };
+  const change = (k, v) => { set[k] = v; parts = null; applySettings(); drawToday(); goalSheet(); };
   const group = (name, key, opts) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'row' }, ...opts.map(([v, t]) => { const b = el('button', { className: 'btn', textContent: t, onclick: () => change(key, v) }); b.setAttribute('aria-pressed', set[key] === v); return b; })));
   const kids = [el('p', { textContent: 'Split an article into small parts and collect a star when you reach your goal for the day. Days in a row make a streak. Your stars and your longest streak are always kept.' }), el('div', { className: 'switches' }, toggle('star', 'Reading goals', set.goals, v => change('goals', v)))];
   if (set.goals) {
     kids.push(group('Length of a part', 'minutes', [[3, 'Short'], [5, 'Medium'], [10, 'Long']]), group('Goal for a day', 'daily', [1, 2, 3, 5].map(n => [n, count(n, 'part')])), el('p', { textContent: todayText() }), streakRow(), weekRow());
-    if (reading) { const P = allParts(), here = P.findIndex(p => p.ids.includes(rec.pos.block)); kids.push(el('h3', { textContent: 'Parts of this article' }), pathOf(P), listOf(P.map((p, i) => [`${isDone(p, rec.seen) ? '✓ ' : ''}${i + 1}. ${p.title.replace(/^[\dA-Z]{1,2}(\.\d+)*\.?\s+(?=\p{Lu})/u, '')}`, () => { sheet.close(); showSection(rec.data.sections.findIndex(s => p.from >= s.from && p.from <= s.to), p.from); }, i === here]))); }
   }
   openSheet('Reading goals', ...kids);
 }
@@ -689,7 +674,7 @@ function menu() {
   const chip = k => v => { set[k] = v ? set.chips : 'hide'; applySettings(); showSection(sec, rec.pos.block, false, rec.pos.at); };
   openSheet('Menu',
     el('div', { className: 'quick' }, tile('contents', 'Contents', contents), tile('search', 'Search', () => searchSheet('')), tile('marks', `Marks and notes (${n})`, notes),
-      tile('notebook', 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook()), nbOpen), orig ? tile('text', 'Page size', fitSheet) : tile('text', 'Text and spacing', textSheet), tile('star', 'Reading goals', goalSheet), tile('chart', 'My reading', then(showStats)),
+      tile('notebook', 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook()), nbOpen), orig ? tile('text', 'Page size', fitSheet) : tile('text', 'Text and spacing', textSheet),
       ...(full ? [tile('unfull', 'Exit full screen', then(toggleFull)), tile('library', 'Library', then(showLibrary))] : [])),
     choice('Show the article as', [['text', 'text', 'Text'], ['pdf', 'page', 'Original PDF'], ['both', 'both', 'Both']], orig ? 'pdf' : compare ? 'both' : 'text', setView),
     choice('The pen highlights', ['key', 'evidence', 'question'].map(k => [k, 'pen', KINDS[k]]), set.pen, k => { set.pen = k; applySettings(); }),
