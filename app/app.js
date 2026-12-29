@@ -12,12 +12,12 @@ import { readShare, dayKey } from './goals.js';
 import { pack, unpack, mergeDoc, mergeDays } from './transfer.js';
 import { addPage, timeFor, sumOf, paceOf, back, dropDays, mergeLog } from './log.js';
 import { addVisit, splitDays, mergeVisits, dropVisits, summary, titlesIn, insight, historyRows, rangeOf, firstDay, spent, mins, inWords, capital, keyDate, mondayOf } from './activity.js';
-import { DESIGNS, NEW, credit, save as saveGoal, pause, turnOff, daysThisWeek, forget, erase, mergeGoal, nextDesign, stampsOf } from './weekly.js';
+import { DESIGNS, NEW, credit, save as saveGoal, pause, turnOff, metThisWeek, forget, erase, mergeGoal, nextDesign, stampsOf } from './weekly.js';
 import { openZip } from './zip.js';
 import { hidden, ownedNotes, unnumbered, detailsIn, numbersIn } from './chips.js';
 import { newer } from './update.js';
 import { icon, design } from './icons.js';
-import { PICTURE, COLOURS } from './welcome.js';
+import { PICTURE, COLOURS, colourOf, useColour, shownColours } from './welcome.js';
 import { unitsOf } from './units.js';
 import { citeLabel } from './cites.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
@@ -53,16 +53,20 @@ let rec = null, pdf = null, sec = 0, page = 0, pages = 1, step = 1, pick = null,
 const RANGES = { size: [16, 44, 1], letters: [0, 15, 1], lines: [13, 26, 1], margin: [0, 32, 2] };
 // How an article looks at first. A phone has no room for wide margins: at 20% only 16 letters stand on a line.
 const LOOK = { font: 'Atkinson', size: innerWidth < 700 ? 20 : 22, letters: 4, lines: 17, margin: innerWidth < 700 ? 0 : 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'left', stopMark: false, stops: false };
-const set = Object.assign({ ...LOOK, fit: 'page', buttons: true, side: { wide: 'left', tall: 'left' }, sort: 'recent', name: '', askedName: false }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
+const set = Object.assign({ ...LOOK, fit: 'page', buttons: true, side: { wide: 'left', tall: 'left' }, sort: 'recent', name: '', askedName: false, followDark: false }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
 if (set.size < 16) set.size = [18, 20, 22, 25, 28, 32, 37][set.size] || 22; // settings saved by the first version
 if (!set.leftNotebook) { set.side = { wide: 'left', tall: 'left' }; set.leftNotebook = true; } // the notebook moved to the left; Move still changes it
 if (!set.wideText) { if (innerWidth < 700 && set.margin === 20) { set.margin = LOOK.margin; set.edges = 'left'; } set.wideText = true; } // phones began with margins made for a tablet
 set.colour ||= 'yellow'; // the colour scheme, one of COLOURS
 // Few words fit on a narrow line, so even edges would leave holes in it.
 const edgesFor = width => width < 14 * set.size ? 'left' : '';
+// The Android app has a light window, so its page cannot see the setting of the device; Android tells it instead.
+const night = matchMedia('(prefers-color-scheme: dark)'), isNight = () => native?.dark ? native.dark() : night.matches;
+night.addEventListener('change', () => applySettings()); window.plainpageDark = () => applySettings();
 function applySettings() {
   const r = document.documentElement;
-  r.dataset.paper = set.paper; r.dataset.colour = set.colour;
+  const now = shownColours(set, isNight()); r.dataset.paper = now.paper; r.dataset.colour = now.colour; native?.darkBars?.(now.colour === 'dark');
+  $('#notebook').dataset.colour = now.colour === 'dark' ? 'yellow' : now.colour; // drawings are black on white, so their page stays light
   // Word gaps grow with letter gaps, otherwise words run together.
   for (const [k, v] of Object.entries({ '--font': set.font, '--size': set.size + 'px', '--ls': set.letters / 100 + 'em', '--ws': set.letters * 0.04 + 'em', '--lead': set.lines / 10, '--margin': set.margin + '%', '--align': set.edges === 'both' ? 'justify' : 'left' })) r.style.setProperty(k, v);
   const sample = $('#preview p'); if (sample) sample.style.textAlign = edgesFor(sample.clientWidth);
@@ -959,16 +963,16 @@ const preview = () => el('div', { id: 'preview' }, el('p', { textContent: passag
 function textSheet() {
   const inText = rec && !$('#reader').hidden && !orig, way = (t, v) => radio(t, one === v, () => { setOne(v); const y = sheet.scrollTop; textSheet(); sheet.scrollTop = y; }), two = el('div', { className: 'two' }, way('Off', false), way('On', true)); two.setAttribute('role', 'radiogroup'); two.setAttribute('aria-label', 'One paragraph at a time');
   openSheet('Reading layout', preview(), ...spacing(later), ...(inText ? [el('div', {}, el('b', { className: 'name', textContent: 'One paragraph at a time' }), two)] : []),
-    rowsOf([['settings', 'More text options', moreText, '', 'Letters, page colour, edges, footnotes']]), el('button', { className: 'btn primary full', textContent: 'Done', onclick: () => sheet.close() }));
+    rowsOf([['settings', 'More text options', moreText, '', 'Letters, colour, edges, footnotes']]), el('button', { className: 'btn primary full', textContent: 'Done', onclick: () => sheet.close() }));
   applySettings(); // the preview now has a width
 }
-const FONTS = [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['Rubik', 'Rubik'], ['OpenDyslexic', 'OpenDyslexic']], PAPERS = [['white', 'White'], ['cream', 'Cream'], ['blue', 'Pale blue']], FOLDS = [['fold', 'Small buttons'], ['full', 'Printed in full'], ['hide', 'Hidden']];
+const FONTS = [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['Rubik', 'Rubik'], ['OpenDyslexic', 'OpenDyslexic']], FOLDS = [['fold', 'Small buttons'], ['full', 'Printed in full'], ['hide', 'Hidden']];
 const saysOf = (list, key) => list.find(([v]) => v === set[key])?.[1];
 function moreText() {
-  openSheet('More text options', rowsOf([['text', 'Typeface', () => choose('Typeface', [['Letters', 'font', FONTS]]), '', saysOf(FONTS, 'font')], ['page', 'Page colour', () => choose('Page colour', [['Colour', 'paper', PAPERS]]), '', saysOf(PAPERS, 'paper')],
+  openSheet('More text options', rowsOf([['text', 'Typeface', () => choose('Typeface', [['Letters', 'font', FONTS]]), '', saysOf(FONTS, 'font')], ['colours', 'Colour', () => colourSheet(moreText), '', colourName()],
     ['paragraph', 'Formatting', () => choose('Formatting', [['Text edges', 'edges', EDGES], ['Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]], ['References in the text', 'cites', FOLDS], ['Footnotes in the text', 'notes', FOLDS]]), '', 'Edges, italics, references, footnotes'],
     ['bookmark', 'Finding your place', () => choose('Finding your place', [['A line beside the paragraph where you stopped', 'stopMark', [[false, 'Off'], [true, 'On']]], ['Say when a section ends', 'stops', [[false, 'Off'], [true, 'On']]]]), '', set.stopMark || set.stops ? 'On' : 'Off']]),
-    act('reset', 'Restore defaults', () => askSheet('Restore defaults?', 'Text and spacing', ['Size, spacing, margins, letters, page colour and formatting go back to how they were at first. Your place, marks and notes stay.'], ['Cancel', 'primary'], act('reset', 'Restore defaults', () => { Object.assign(set, LOOK); applySettings(); later(); textSheet(); }), moreText), 'full'), plainBtn('Back to reading layout', textSheet));
+    act('reset', 'Restore defaults', () => askSheet('Restore defaults?', 'Text and spacing', ['Size, spacing, margins, letters and formatting go back to how they were at first. Your place, marks and notes stay.'], ['Cancel', 'primary'], act('reset', 'Restore defaults', () => { Object.assign(set, LOOK, { paper: set.paper }); applySettings(); later(); textSheet(); }), moreText), 'full'), plainBtn('Back to reading layout', textSheet));
   upTo(textSheet);
 }
 function choose(title, groups) {
@@ -1051,8 +1055,9 @@ async function saveFile(blob, name) {
 // Who already has articles is past that, and never sees it later.
 let setupStep = 0;
 // Each choice shows its own colours, and the whole app changes at once. Black and white also makes the page of an article white.
+const FIRST = ['yellow', 'green', 'pink', 'blue', 'plain'];
 function colourPick() {
-  const all = COLOURS.map(([v, name]) => { const b = el('button', { className: 'tone', type: 'button', onclick: () => { set.colour = v; if (v === 'plain') set.paper = 'white'; applySettings(); show(); } }, el('i'), el('span', { textContent: name })); b.dataset.colour = v; return b; });
+  const all = COLOURS.filter(c => FIRST.includes(c[0])).map(([v, name]) => { const b = el('button', { className: 'tone', type: 'button', onclick: () => { Object.assign(set, useColour(v)); applySettings(); show(); } }, el('i'), el('span', { textContent: name })); b.dataset.colour = v; return b; });
   const show = () => { for (const b of all) b.setAttribute('aria-pressed', set.colour === b.dataset.colour); }, box = el('div', { className: 'tones' }, ...all); show(); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Colours'); return box;
 }
 function askName() {
@@ -1071,7 +1076,7 @@ function welcome(n) {
       el('div', {}, el('label', { htmlFor: 'helloName', textContent: 'What is your name?' }), box, el('p', { className: 'small', textContent: 'You can leave this empty. It stays on this device.' })), el('div', { className: 'foot' }, next())));
   } else if (n === 2) {
     kids.push(head('Nice to meet you' + you, 'Pick the colours of the app. You can change them later in Settings.'), colourPick(),
-      el('p', { textContent: 'Your articles stay calm in every colour: black text on a plain page.' }), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(3) })));
+      el('p', { textContent: 'Your articles stay calm in every colour: black text on a plain page. Settings also has cream, pale blue and dark pages.' }), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(3) })));
   } else if (n === 3) {
     const pickOne = (title, key, opts) => {
       const all = opts.map(([name, v]) => { const b = el('button', { className: 'btn', textContent: name, onclick: () => { set[key] = v; applySettings(); show(); } }); if (key === 'font') b.style.fontFamily = v; return [b, v]; });
@@ -1103,8 +1108,8 @@ function drawStats() {
   const v = s.versus, note = !week ? `Weekly minutes • ${spanOf(s)}` : !v || !v.ms || !s.total ? spanOf(s) : v.more > 0 ? `${v.more} min more than ${v.label}` : v.more ? `${v.label.replace('last', 'Last')} • ${spent(v.ms)}` : `The same as ${v.label}`;
   const top = Math.max(1, ...s.bars.map(b => b.ms || 0)), minutes = b => b.ms && b.ms < 60000 ? '<1' : mins(b.ms);
   const chart = el('ol', { className: 'chart' }, ...s.bars.map(b => {
-    const bar = el('i'); bar.style.setProperty('--share', (b.ms || 0) / top); const seen = [el('b', { className: b.ms ? '' : 'nil', textContent: b.ms === null ? '–' : minutes(b) }), bar, el('span', { textContent: week ? dayName(b.day) : day(b.day) })]; for (const n of seen) n.ariaHidden = 'true';
-    return el('li', { className: b.now ? 'now' : '' }, ...seen, el('span', { className: 'vh', textContent: `${week ? day(b.day, true) : 'Week of ' + day(b.day, true)}: ${b.future ? 'still to come' : b.ms === null ? 'cleared' : spent(b.ms)}${b.now && !week ? ', until today' : ''}` }));
+    const bar = el('i'); bar.style.setProperty('--share', (b.ms || 0) / top); const seen = [el('b', { className: b.ms ? '' : 'nil', textContent: b.ms === null ? '–' : minutes(b) + (b.now && !week ? ' so far' : '') }), bar, el('span', { textContent: week ? dayName(b.day) : day(b.day) })]; for (const n of seen) n.ariaHidden = 'true';
+    return el('li', { className: b.now ? week ? 'now' : 'now part' : '' }, ...seen, el('span', { className: 'vh', textContent: `${week ? day(b.day, true) : 'Week of ' + day(b.day, true)}: ${b.future ? 'still to come' : b.ms === null ? 'cleared' : spent(b.ms)}${b.now && !week ? ', until today' : ''}` }));
   }));
   chart.setAttribute('aria-label', week ? 'Minutes read each day' : 'Minutes read each week');
   const left = el('section', { className: 'graph' }, pick, ...(s.total ? [el('p', { className: 'sum' }, el('b', { textContent: spent(s.total) }), el('span', { textContent: count(s.active, 'reading day') })), el('p', { className: 'versus', textContent: note }), chart] : [el('h2', { textContent: week ? 'No reading recorded this week' : 'No reading recorded in these weeks' }), act('book', 'Go to Library', showLibrary)]));
@@ -1152,28 +1157,28 @@ function speedSheet() {
   openSheet('Reading speed', ...(p ? [el('h3', { textContent: say(p) }), ...(w ? [el('p', { textContent: `In the last 7 days: ${say(w)}.` })] : [])] : [el('p', { textContent: 'Read a few pages and your speed shows here.' })]), el('p', { className: 'quiet', textContent: 'An estimate. Pages turned very fast are left out, and so is the time of long pauses.' })); upTo(totalsSheet);
 }
 
-/* ---------- the weekly goal and its bookmarks: only in Activity and Settings, never in an article ---------- */
+/* ---------- the weekly goal and its designs: only in Activity and Settings, never in an article ---------- */
 const weekly = () => ({ ...NEW, ...load0('plainpage-goal', {}) }), putGoal = g => { localStorage.setItem('plainpage-goal', JSON.stringify(g)); return g; };
 const wonThisWeek = (g, now) => DESIGNS.find(d => { const s = g.stamps[d[2] - 1]; return s?.day && s.day >= dayKey(mondayOf(now)); })?.[1];
 function goalBox(now) {
-  const g = weekly(), h = t => el('h2', { textContent: t }), p = t => el('p', { textContent: t }), marks = act('bookmark', 'Bookmarks', () => bookmarkSheet(), 'plain');
+  const g = weekly(), h = t => el('h2', { textContent: t }), p = t => el('p', { textContent: t }), marks = act('bookmark', 'Marker designs', () => bookmarkSheet(), 'plain');
   if (!g.on) return el('section', { className: 'goal off' }, h('Weekly goal'), el('p', { className: 'wide', textContent: 'Choose your own pace.' }), act('goal', 'Set a goal', () => goalSheet()));
   if (g.paused) return el('section', { className: 'goal' }, h('Goal paused'), p('Your stamps are safe.'), el('div', { className: 'two' }, act('goal', 'Resume', () => goalSheet(), 'plain'), marks));
-  const n = Math.min(g.days, daysThisWeek(g, now)), next = nextDesign(g), won = wonThisWeek(g, now), ticks = el('span', { className: 'ticks' }, ...Array.from({ length: g.days }, (_, i) => el('i', { className: i < n ? 'on' : '' }, ...(i < n ? [icon('check')] : [])))); ticks.ariaHidden = 'true';
-  return el('section', { className: 'goal' }, el('div', { className: 'goalhead' }, h(n >= g.days ? 'Weekly goal met' : `${n} of ${g.days} days`), ticks), p([n < g.days && `${g.min} min a day`, won ? `${won} bookmark earned` : next ? `${count(next.left, 'stamp')} to ${next.name}` : 'Set complete'].filter(Boolean).join(' • ')), el('div', { className: 'two' }, act('goal', 'Edit goal', () => goalSheet(), 'plain'), marks));
+  const n = Math.min(g.days, metThisWeek(g, getLog(), now)), won = wonThisWeek(g, now), ticks = el('span', { className: 'ticks' }, ...Array.from({ length: g.days }, (_, i) => el('i', { className: i < n ? 'on' : '' }, ...(i < n ? [icon('check')] : [])))); ticks.ariaHidden = 'true';
+  return el('section', { className: 'goal' }, el('div', { className: 'goalhead' }, h(n >= g.days ? 'Weekly goal met' : `${n} of ${g.days} days`), ticks), p([`${g.min} min a day`, won && `${won} design earned`].filter(Boolean).join(' • ')), el('div', { className: 'two' }, act('goal', 'Edit goal', () => goalSheet(), 'plain'), marks));
 }
 function goalSheet(draft, home) {
   const g = weekly(), { min, days } = draft ||= g, running = g.on && !g.paused, done = next => { putGoal(next); sheet.close(); again(); }, start = () => done(saveGoal(g, draft, new Date(), newId));
   const row = (name, key, opts, unit) => { const box = el('div', { className: 'four' }, ...opts.map(n => { const b = radio(String(n), draft[key] === n, () => { goalSheet({ ...draft, [key]: n }, home); $(`#sheetbody [data-row=${key}] [aria-checked=true]`).focus(); }); b.setAttribute('aria-label', count(n, unit)); return b; })); box.dataset.row = key; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', name); return [el('h3', { textContent: name }), box]; };
   const next = nextDesign(g);
   openSheet('Weekly goal', ...row('Minutes per day', 'min', [3, 5, 10, 15], 'minute'), ...row('Days per week', 'days', [2, 3, 4, 5], 'day'), el('p', { className: 'quiet', textContent: `Read for ${min} minutes on any ${days} days. Short sessions add up.` }),
-    el('p', { textContent: `Each day you reach your minutes earns a stamp.${next ? ` ${stampsOf(g) ? `${count(next.left, 'more stamp')} unlock${next.left === 1 ? 's' : ''} the ${next.name} bookmark` : `Your first ${next.left} stamps unlock a bookmark`}, even across weeks.` : ''}` }),
-    act('goal', running ? 'Save goal' : g.on ? 'Resume goal' : 'Start goal', start, 'primary full'), ...(running ? [el('button', { className: 'btn full', textContent: 'Pause goal', onclick: () => done(pause(g)) })] : g.on ? [el('button', { className: 'btn full', textContent: 'Turn off goal', onclick: () => done(turnOff(g)) })] : []),
-    ...(home && stampsOf(g) ? [rowsOf([['bookmark', 'Bookmarks', () => bookmarkSheet(home)], ['trash', 'Erase rewards', () => askSheet('Erase rewards?', count(stampsOf(g), 'stamp'), ['Your stamps, bookmarks and the chosen design are erased. Your reading history stays. This cannot be undone.'], ['Cancel'], act('trash', 'Erase rewards', () => done(erase(g, new Date())), 'danger'), () => goalSheet(null, home)), 'danger']])] : []));
+    el('p', { textContent: `From now on, each day you reach your minutes earns a stamp.${next ? ` ${stampsOf(g) ? `${count(next.left, 'more stamp')} unlock${next.left === 1 ? 's' : ''} the ${next.name} design` : `Your first ${next.left} stamps unlock a new design for the marker beside your last read article`}, even across weeks.` : ''}` }),
+    act('goal', running ? 'Save goal' : g.on ? 'Resume goal' : 'Start goal', start, 'primary full'), ...(running ? [el('button', { className: 'btn full', textContent: 'Pause goal', onclick: () => done(pause(g)) })] : []), ...(g.on ? [el('button', { className: 'btn full', textContent: 'Turn off goal', onclick: () => done(turnOff(g)) })] : []),
+    ...(home && stampsOf(g) ? [rowsOf([['bookmark', 'Marker designs', () => bookmarkSheet(home)], ['trash', 'Erase rewards', () => askSheet('Erase rewards?', count(stampsOf(g), 'stamp'), ['Your stamps and designs are erased. Your reading history stays. This cannot be undone.'], ['Cancel'], act('trash', 'Erase rewards', () => done(erase(g, new Date())), 'danger'), () => goalSheet(null, home)), 'danger']])] : []));
 }
 function bookmarkSheet(home) {
   const g = weekly(), n = stampsOf(g), use = v => { putGoal({ ...g, design: v }); bookmarkSheet(home); $(`#sheetbody [data-design=${v || g.design}] button`)?.focus(); };
-  openSheet('Bookmarks', el('h3', { textContent: `${count(n, 'stamp')} collected` }), el('p', { className: 'quiet', textContent: 'Earn one stamp each day you reach your minutes. Stamps carry over to the next week. The bookmark you use marks the last article you read.' }),
+  openSheet('Marker designs', el('h3', { textContent: `${count(n, 'stamp')} collected` }), el('p', { className: 'quiet', textContent: 'Earn one stamp each day you reach your minutes. Stamps carry over to the next week. The design you use marks the last article you read, in your Library.' }),
     el('ul', { className: 'marks' }, ...DESIGNS.map(([id, name, at]) => { const has = n >= at, on = g.design === id, li = el('li', {}, design(id), el('span', {}, el('b', { textContent: name }), el('span', { textContent: on ? 'In use' : has ? 'Earned' : `Unlock at ${at} stamps` })), has ? el('button', { className: 'btn', textContent: on ? 'Clear' : 'Use', ariaLabel: `${on ? 'Clear' : 'Use'} ${name}`, onclick: () => use(on ? '' : id) }) : icon('lock')); li.dataset.design = id; return li; })),
     el('button', { className: 'btn primary full', textContent: 'Done', onclick: () => sheet.close() })); if (home) upTo(() => goalSheet(null, home));
 }
@@ -1183,13 +1188,17 @@ async function showSettings() { await goPlace('settings'); drawSettings(); $('#s
 function drawSettings() {
   const g = weekly(), tag = getUpdate().tag, focus = document.activeElement?.closest?.('#settings .menu li') ? [...$('#settings .menu').children].indexOf(document.activeElement.closest('li')) : -1;
   $('#settings').replaceChildren(el('div', { className: 'head2' }, el('h1', { textContent: 'Settings' })), rowsOf([
-    ['colours', 'Colour scheme', colourSheet, '', COLOURS.find(c => c[0] === set.colour)[1]], ['type', 'Reading layout', textSheet, '', `${set.size} px • ${(set.lines / 10).toFixed(1)} line spacing`],
+    ['colours', 'Colour', () => colourSheet(), '', colourName()], ['type', 'Reading layout', textSheet, '', `${set.size} px • ${(set.lines / 10).toFixed(1)} line spacing`],
     ['goal', 'Weekly goal', () => goalSheet(null, true), '', !g.on ? 'Off' : g.paused ? 'Paused' : `${g.min} min on ${g.days} days`], ['user', 'Display name', nameSheet, '', set.name || 'Not set'], ['folder', 'Back up or restore', backupSheet, '', 'Files on this device'],
     ...(trashed ? [['trash', 'Recently removed', () => removedSheet(), '', count(trashed, 'item')]] : []), ['clock', 'Manage history', historySheet, '', 'Clear activity by date'], ['info', 'About Plainpage', aboutSheet, '', !APP ? 'In your browser' : newer(tag, APP) ? `Version ${tag.slice(1)} is available` : `Version ${APP}`]], 'menu'), el('p', { className: 'quiet foot', textContent: 'No account needed. Your files stay on this device.' }));
   if (focus >= 0) $('#settings .menu').children[focus].firstChild.focus();
 }
-function colourSheet() {
-  openSheet('Colour scheme', picks(COLOURS, set.colour, v => { set.colour = v; if (v === 'plain') set.paper = 'white'; applySettings(); again(); colourSheet(); $('#sheetbody [aria-checked=true]').focus(); }, v => { const i = el('i', { className: 'swatch' }); i.dataset.colour = v; return i; }), el('button', { className: 'btn primary full', textContent: 'Done', onclick: () => sheet.close() }));
+const colourName = () => COLOURS.find(c => c[0] === colourOf(set))?.[1] || 'Yellow';
+// From Settings, or from an article, where `home` is the list it goes back to.
+function colourSheet(home) {
+  const draw = to => { applySettings(); if (!home) again(); colourSheet(home); $(to).focus(); }, auto = el('button', { className: 'switch', type: 'button', onclick: () => { set.followDark = !set.followDark; draw('#sheetbody .switch'); } }, icon('colours'), el('span', { textContent: 'Dark when this device is dark' }), el('i', { className: 'knob' })); auto.setAttribute('role', 'switch'); auto.setAttribute('aria-checked', !!set.followDark);
+  openSheet('Colour', picks(COLOURS, colourOf(set), v => { Object.assign(set, useColour(v)); draw('#sheetbody [aria-checked=true]'); }, v => { const i = el('i', { className: 'swatch' }), c = useColour(v); i.dataset.colour = c.colour; i.dataset.page = v; return i; }), auto,
+    el('button', { className: 'btn primary full', textContent: 'Done', onclick: () => sheet.close() })); if (home) upTo(home);
 }
 function nameSheet() {
   const box = el('input', { type: 'text', value: set.name, maxLength: 40, autocomplete: 'off', ariaLabel: 'Display name' }), cancel = plainBtn('Cancel', () => sheet.close()); cancel.type = 'button';

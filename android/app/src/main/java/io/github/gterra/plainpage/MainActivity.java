@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
@@ -49,7 +50,7 @@ public class MainActivity extends Activity {
     private static final int PICK = 1, SAVE = 2, FOLDER = 3, MOST = 1000, OLDEST_ENGINE = 98;
     private WebView web;
     private ValueCallback<Uri[]> picking;
-    private boolean ready;
+    private boolean ready, dark, hidden; // dark: the page is dark; hidden: an article fills the screen
     private static final String DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     // Many file apps do not know Markdown and EPUB and call them "octet-stream", so those files are offered too. The page looks inside each one.
     private static final String[] BOOKS = { "application/pdf", "application/epub+zip", DOCX, "text/plain", "text/markdown", "text/x-markdown", "application/octet-stream" };
@@ -182,7 +183,9 @@ public class MainActivity extends Activity {
     private final class Bridge {
         private OutputStream out; private String name, type;
         @JavascriptInterface public void ready() { runOnUiThread(() -> { ready = true; deliver(); }); }
-        @JavascriptInterface public void fullscreen(boolean on) { runOnUiThread(() -> bars(on)); }
+        @JavascriptInterface public void fullscreen(boolean on) { runOnUiThread(() -> { hidden = on; bars(); }); }
+        @JavascriptInterface public boolean dark() { return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES; }
+        @JavascriptInterface public void darkBars(boolean on) { runOnUiThread(() -> { if (dark != on) { dark = on; bars(); } }); }
         @JavascriptInterface public void openFolder() {
             runOnUiThread(() -> { try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), FOLDER); } catch (ActivityNotFoundException e) { say("This tablet cannot open folders."); } });
         }
@@ -225,11 +228,15 @@ public class MainActivity extends Activity {
     }
 
     private File outbox() { return new File(getCacheDir(), "outbox"); }
-    @SuppressWarnings("deprecation") private void bars(boolean hidden) {
+    @SuppressWarnings("deprecation") private void bars() {
+        int back = dark ? 0xFF151A19 : 0xFFFFFFFF; getWindow().setStatusBarColor(back); getWindow().setNavigationBarColor(back); web.setBackgroundColor(back);
         getWindow().getDecorView().setSystemUiVisibility(hidden
             ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            : dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     }
+
+    /** The page asks dark() again; it knows whether the reader wants to follow the device. */
+    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (ready && web != null) web.evaluateJavascript("window.plainpageDark && plainpageDark()", null); }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
