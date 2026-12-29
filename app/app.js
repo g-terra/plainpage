@@ -386,7 +386,7 @@ function largeSheet(b, was = 0) {
   const less = act('zoomout', 'Smaller', () => size(by / 1.5)), more = act('zoomin', 'Larger', () => size(by * 1.5));
   const size = async to => {
     const was = [(box.scrollLeft + box.clientWidth / 2) / (box.scrollWidth || 1), (box.scrollTop + box.clientHeight / 2) / (box.scrollHeight || 1)], token = ++turnNo; by = Math.min(5.1, Math.max(1, to)); less.disabled = by <= 1; more.disabled = by >= 5;
-    const w = Math.max(80, Math.min(box.clientWidth, box.clientHeight * ratio)) * by; pic.style.width = w + 'px'; pic.style.height = w / ratio + 'px'; box.scrollLeft = was[0] * box.scrollWidth - box.clientWidth / 2; box.scrollTop = was[1] * box.scrollHeight - box.clientHeight / 2;
+    const w = Math.max(80, Math.min(box.clientWidth, box.clientHeight * ratio)) * by; pic.style.width = w + 'px'; pic.style.height = w / ratio + 'px'; if (token > 1) { box.scrollLeft = was[0] * box.scrollWidth - box.clientWidth / 2; box.scrollTop = was[1] * box.scrollHeight - box.clientHeight / 2; } // it opens at its first column and row
     if (c) { const sharp = el('canvas'); await paint(sharp, b.crop, w).catch(console.error); if (token === turnNo && pic.isConnected) { pic.width = sharp.width; pic.height = sharp.height; pic.getContext('2d').drawImage(sharp, 0, 0); } }
   };
   openSheet(partName(b), box, el('div', { className: 'row' }, less, more, ...(c ? [act('page', 'Original page', atOriginal(b))] : [])), ...(b.text ? [el('p', { className: 'small', textContent: b.text })] : [])); sheet.className = 'big'; size(Math.min(box.clientWidth, box.clientHeight * ratio) < was * 1.2 ? 1.5 : 1); // on a phone the picture already filled the page
@@ -856,7 +856,7 @@ let byKeys = false;
 function pickKey(d) {
   const seen = visible().map(n => orig ? n.id : +n.dataset.b).filter(i => { const b = rec.data.blocks[i]; return b.text && b.type !== 'math'; }); if (!seen.length) return;
   const cut = (i, at) => ({ block: i, ...sentenceAt(rec.data.blocks[i], at) }), now = byKeys && pick?.ranges[0]; let next;
-  if (!now) { const t = topOf(seen[0]); next = cut(seen[0], t.at || 0); }
+  if (!now || !d) { const t = topOf(seen[0]); next = cut(seen[0], t.at || 0); }
   else if (d > 0) { const rest = rec.data.blocks[now.block].text.slice(now.e), more = rest.search(/\S/); next = more >= 0 ? cut(now.block, now.e + more) : seen[seen.indexOf(now.block) + 1] !== undefined ? cut(seen[seen.indexOf(now.block) + 1], 0) : null; }
   else { const before = rec.data.blocks[now.block].text.slice(0, now.s).trimEnd().length, up = seen[seen.indexOf(now.block) - 1]; next = before ? cut(now.block, before - 1) : up !== undefined ? cut(up, rec.data.blocks[up].text.length) : null; }
   if (next) { setPick([next]); byKeys = true; }
@@ -889,7 +889,7 @@ const listOf = rows => el('ul', { className: 'list' }, ...rows.map(([t, fn, cur]
 
 function menu() {
   hidePick(); const n = new Set(rec.marks.map(m => m.id)).size, then = fn => () => { sheet.close(); fn(); }, S = rec.data.sections[sec];
-  openSheet('Reading tools', dots([orig ? $('#count').textContent : `${through()}% through the text`], 'quiet'), rowsOf([
+  openSheet('Reading tools', el('h3', { className: 'full', textContent: rec.title }), dots([orig ? $('#count').textContent : `${through()}% through the text`], 'quiet'), rowsOf([
     ...(full ? [['library', 'Library', then(showLibrary)], ['unfull', 'Exit full screen', then(toggleFull)]] : []),
     wayBack && ['undo', 'Back to my place', then(aside)], wayBack && one && ['page', 'Show full page', then(() => setOne(false))],
     ['contents', 'Contents', contents, '', S.title === 'Start' ? '' : S.title], ['search', 'Find in item', () => searchSheet(sought)], ['marks', 'Marks and notes', notes, '', n ? count(n, 'mark') : ''],
@@ -904,7 +904,7 @@ function pdfSheet() {
   const pair = (name, opts, now, fn) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'parts' }, ...opts.map(([v, ic, t]) => { const b = act(ic, t, () => fn(v)); b.setAttribute('aria-pressed', now === v); return b; })));
   openSheet('Original PDF', pair('Show the article as', [['text', 'text', 'Text'], ['pdf', 'page', 'Original PDF'], ['both', 'both', 'Both']], orig ? 'pdf' : compare ? 'both' : 'text', v => { sheet.close(); setView(v); }),
     ...(orig ? [pair('Page size', [['page', 'page', 'Whole page'], ['width', 'move', 'Fill the width']], set.fit, v => { set.fit = v; applySettings(); relayout(); pdfSheet(); }),
-      el('p', { textContent: 'To zoom, spread two fingers on the page, or use the buttons beside the page arrows. Text size and spacing can only be changed in the Text view.' })] : []),
+      el('p', { textContent: 'To zoom, spread two fingers on the page, or use the two zoom buttons. Text size and spacing can only be changed in the Text view.' })] : []),
     rowsOf([['info', 'What was changed in this PDF', report]]));
 }
 let sought = ''; // the last words looked for in this article

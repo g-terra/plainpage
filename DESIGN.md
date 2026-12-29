@@ -210,37 +210,52 @@ faults around and removed almost none, because the page model compares a line wi
 - A new installation starts with four short screens: welcome and name, the colours, the text (the spacing sliders, letters, text edges), the first article (an own PDF,
   the sample, or later). OpenDyslexic is offered only in Text, More text options. Every answer can be left out. The screens never come back, and nobody who
   already has articles sees them. Settings can add or change the name.
-- Colour schemes: yellow (at first), green, pink, blue, or black and white. Chosen while setting up, changed in Settings. A scheme is a light field
-  behind black words and a dark colour under white words, so all of them read in greys. The page of an article keeps its own page colour, and pictures
+- One choice of colour sets the app and the page of an article: yellow (at first), green, pink, blue, cream page, pale blue page, dark, or black and white.
+  Setting up offers the five plain ones. It is changed in Settings or in Text, More text options. A scheme is a light field behind black words and a dark
+  colour under white words, so all of them read in greys; dark is the other way round, with every word at 4.5:1 or more. Page and app could once be coloured
+  apart, and such a pair is kept until another colour is chosen. Dark follows the device only when that is switched on. Pictures, printed pages and drawings
   keep the colours of the author. Black and white also turns highlights grey; they keep their underline.
 - Library: search covers titles, article text and notes. The list is turned in pages, as many articles as fit, never scrolled.
+  A tap on the page number lists every page by its first title. A search that finds nothing offers the nearest words the articles use. Words inside
+  the picture of a table are found too.
 - One bar holds the three places: Library, Activity, Settings, each an icon with its word. It is at the bottom of a phone and at the top of anything
   wider than 700 px. It is away while setting up and in an article. The interface uses Rubik; an article keeps the typeface the reader chose.
 - "Add files" opens the file picker at once, because that is what people do most. The arrow beside it adds a folder.
   A browser on a phone cannot pick folders, so the folder is not offered there.
 - Each row of the library has one main action, by its state: Read, Resume or Reread. Reread starts at the front and counts as a new pass. "More" holds
-  the rest: marks, notebook, reset position, remove. The article read last stands first, on a tint, unless the reader sorts by title.
-- Removing can be undone at once, and for 7 days from Recently removed (Settings, Back up or restore). Then the copy and its notes are deleted.
+  the rest: marks, notebook, reset position, remove. The article read last stands first, on a tint, also after files were added,
+  unless the reader sorts by title. Only titles, its next step, Add files and the place one is in are bold.
+- Removing can be undone at once, and for 7 days from Recently removed, which stands at the end of the Library and in Settings
+  while there is something in it. The question before removing says so. Resetting a position can be undone at once too.
+  Then the copy and its notes are deleted.
 - One file opens at once, several go to the library. A folder is read with the folders inside it, and its files are counted before anything is added.
   After adding, a short report says what was added, already there, or could not be read, with the reason. Google
   Drive is reported not to offer whole folders to other apps, so there the reader selects all files in the folder.
 - Settings is a page: colours, reading layout, weekly goal, name, backup, history, about and updates.
 - Restoring a backup shows what is in it first, and only adds. It never replaces notes that are here.
-- Sliders for text size, letter/word spacing, line spacing and margins, with a live preview.
+- Sliders for text size, letter/word spacing, line spacing and margins, with a live preview of the passage being read.
+- Text starts on the left edge. On a phone it starts at 20 px without margins, because at 20% margins only 16 letters stood on a line. No setting makes a
+  line longer than 80 letters. A phone that still had the old first margins was changed once; other choices were left alone.
 - Pages turn only with a sideways swipe or the two arrow buttons, never by tapping the text or margins.
 - Full screen is in Tools. It hides every bar: swipe up for progress and page buttons, down to hide them;
   three dots open Tools. The bars can also be hidden without full screen.
 - The hidden bar keeps its strip of the page free, so calling it up never moves or covers the text.
-- Text runs even to both edges, or only to the left (Text, More text options). Lines too narrow for a few words always stay
+- Text is even on the left, or on both edges if the reader chooses so (Text, More text options). Lines too narrow for a few words always stay
   even on the left, because stretching them would leave holes. Words are never hyphenated.
 - The saved place stays put when the layout changes, for example when the notebook opens and closes.
 - The bar in an article has three buttons: Library, Text and Tools. Text opens the four sliders, all on one sheet. Letters, page colour and formatting are one
   step further. Tools is one list with a word on every row. The article is laid out again when the sheet closes, so e-ink flashes once.
-- The footer shows the page and how many there are, such as "8 of 123". Nothing stands above the text. A percentage and a line with the PDF page were tried and
-  taken out: one number is enough. The printed page of a PDF and the chapter are in Tools.
+- The footer shows the page and how many there are, such as "8 of 123", and under it the title, cut to one line. Nothing stands above the text. A percentage and a
+  line with the PDF page were tried and taken out: one number is enough. The title came later, so that coming back after a break shows which article is open. The printed page of a PDF and the chapter are in Tools.
 - After a jump from Contents, a search or a note, "Back to my place" stands in the footer. It goes away when it is used or after four turned pages.
   Until then the place before the jump is stored with the article: closed in between, it opens there. A search result opened from the Library does the same.
 - Turning "One paragraph at a time" on or off, or opening the article again, never moves the saved place. Only a turned page does.
+- In "One paragraph at a time" a second screen of the same paragraph says "continued". On leaving it, a thin line stands beside the paragraph until the page is turned.
+- Two helps are off at first, because nobody has tested them with readers: a line beside the paragraph where reading stopped, and "End of section" in the footer.
+- The small button for references shows the marker as printed, such as [3]. Hidden references are mentioned once when the article opens.
+- A selection can be copied. With a keyboard, M picks the first sentence of the page, the arrows go on by one, Enter highlights it.
+- A tapped table or figure opens large, starting at its first column. "What was changed in this PDF" lists all of them, each with a way to its printed page.
+- A mark is listed and saved with the page its own words are printed on. Marks of the first versions keep the names Evidence and Question.
 - A note is saved during every pause while it is written, not only when its window closes. A new note starts with the cursor in the box, except after a tap with
   a pen, because the keyboard would cover the space for handwriting.
 - On the last page Next becomes Finish. Only Finish makes an article finished; leaving early keeps it at 99% or less.
@@ -264,7 +279,9 @@ faults around and removed almost none, because the page model compares a line wi
 - The history lists visits. Its totals hold words and reading speed, which are not put forward. History can be cleared by date or as a whole;
   the articles, places and notes stay.
 - The weekly goal is optional and off at first: minutes a day, on any days of the week (`weekly.js`). A day that reaches the minutes gives one stamp. Stamps
-  carry over from week to week and unlock bookmarks, which are only a picture beside the article read last. A missed day or week takes nothing away.
+  carry over from week to week and unlock marker designs, which are only a picture beside the article read last.
+  The card counts every day of this week that reached the minutes, also before the goal was set, so it agrees with the chart; only stamps unlock designs.
+  A goal can be paused or turned off in one step. The bar of the unfinished week says "so far" and is striped. A missed day or week takes nothing away.
 - Goals never interrupt reading, and an article shows nothing about them. An earlier version asked after a part whether to go on; on a real tablet that was distracting.
   The daily stars and streaks of that version are gone. Their data stays on the device and in the backup, and is not shown.
 - No animation (e-ink).
