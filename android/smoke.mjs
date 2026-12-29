@@ -74,6 +74,10 @@ if (job === 'main') {
   await swipe(-240, 0); const a2 = await now(); assert.notEqual(a2.where, a1.where); await swipe(240, 0); assert.equal((await now()).where, a1.where);
   await swipe(0, 300); const a3 = await now(); assert.deepEqual(a3, a0);
   sh(`adb shell input tap ${at(f[3] - 12, f[1])}`); await wait(700); assert.deepEqual(await now(), a0); console.log('swipes ok');
+  // Full screen keeps the page count and a way out; a tap on the count hides it, and a tap on the same place brings it back
+  const seen = s => run(`return getComputedStyle(document.querySelector('${s}')).visibility==='visible' && document.querySelector('${s}').getClientRects().length>0`);
+  const c0 = await run("const r=document.querySelector('#count').getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2]"), tapCount = async () => { sh(`adb shell input tap ${at(c0[0], c0[1])}`); await wait(700); };
+  assert.equal(await seen('#exitFull'), true); assert.equal(await seen('#count'), true); await tapCount(); assert.equal(await seen('#count'), false); await tapCount(); assert.equal(await seen('#count'), true); console.log('page count ok');
   // The original page: the same highlight, and the pen works there too
   await tap('Tools'); await tap('Original PDF'); await run("[...document.querySelectorAll('#sheetbody fieldset button')].find(b=>b.textContent==='Original PDF').click()"); await until("document.querySelector('#over .hl')", 'the highlight on the original page'); await wait(900); shot('5c-original');
   const w = await run("const o=document.querySelector('#over').getBoundingClientRect(), h=[...document.querySelectorAll('#over .hl')].map(n=>n.getBoundingClientRect()).at(-1); return [o.left,o.top,o.width,h.left,h.bottom,h.height,document.querySelectorAll('#over .hl').length]"), y0 = w[4] + w[5] * 3;
