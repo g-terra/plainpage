@@ -39,7 +39,7 @@ The app itself is plain HTML, CSS and JavaScript in `app/`, with no build step. 
 ## Limits
 
 Scanned PDFs (pictures of pages) are not supported yet, and neither are books protected by a shop or older Word files (.doc). Conversion follows rules, so an unusual layout can come out
-wrong: choose "Original PDF" under Tools to check. The library lives in the browser of each device.
+wrong: choose "Original PDF" under Menu to check. The library lives in the browser of each device.
 
 ## Third-party parts
 

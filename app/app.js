@@ -53,7 +53,7 @@ let rec = null, pdf = null, sec = 0, page = 0, pages = 1, step = 1, pick = null,
 const RANGES = { size: [16, 44, 1], letters: [0, 15, 1], lines: [13, 26, 1], margin: [0, 32, 2] };
 // How an article looks at first. A phone has no room for wide margins: at 20% only 16 letters stand on a line.
 const LOOK = { font: 'Atkinson', size: innerWidth < 700 ? 20 : 22, letters: 4, lines: 17, margin: innerWidth < 700 ? 0 : 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'left', stopMark: false, stops: false };
-const set = Object.assign({ ...LOOK, fit: 'page', buttons: true, fullCount: true, side: { wide: 'left', tall: 'left' }, sort: 'recent', name: '', askedName: false, followDark: false }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
+const set = Object.assign({ ...LOOK, fit: 'page', buttons: true, side: { wide: 'left', tall: 'left' }, sort: 'recent', name: '', askedName: false, followDark: false }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
 if (set.size < 16) set.size = [18, 20, 22, 25, 28, 32, 37][set.size] || 22; // settings saved by the first version
 if (!set.leftNotebook) { set.side = { wide: 'left', tall: 'left' }; set.leftNotebook = true; } // the notebook moved to the left; Move still changes it
 if (!set.wideText) { if (innerWidth < 700 && set.margin === 20) { set.margin = LOOK.margin; set.edges = 'left'; } set.wideText = true; } // phones began with margins made for a tablet
@@ -358,7 +358,7 @@ function fill(node, b, from = 0, to = b.text.length) {
   const t = b.text, view = keepTogether(t), fold = [];
   for (const c of set.cites === 'full' ? [] : b.cites || []) { const h = set.cites === 'hide' ? hidden(t, c) : c; if (h) fold.push({ ...h, cite: c, label: citeLabel(t.slice(c.s, c.e), c.ids.length) }); }
   for (const f of set.notes === 'full' ? [] : b.notes || []) fold.push({ ...(set.notes === 'hide' ? hidden(t, f) || f : f), foot: f, label: 'note ' + f.key });
-  // Without the addresses, the raised numbers after the names point to nothing. Tools shows both together.
+  // Without the addresses, the raised numbers after the names point to nothing. The menu shows both together.
   if (b.about) for (const m of numbersIn(b)) fold.push({ ...(hidden(t, m) || m), quiet: true });
   const hl = rec.marks.filter(m => m.block === b.id).concat(pick?.ranges.filter(r => r.block === b.id).map(r => ({ ...r, kind: 'pick' })) || [], found?.block === b.id ? [{ s: found.s, e: found.e, kind: 'found' }] : []);
   const cuts = new Set([from, to]);
@@ -495,7 +495,7 @@ function pageOf() {
   if (!counts) return ''; const sum = a => a.reduce((x, n) => x + n, 0);
   return `${sum(counts.slice(0, sec).flat()) + sum(counts[sec].slice(0, one ? para : 0)) + page + 1} of ${sum(counts.flat())}`;
 }
-// The place in words: the printed page of a PDF, the chapter of a book. It stands in Tools, not beside the text.
+// The place in words: the printed page of a PDF, the chapter of a book. It stands in the menu, not beside the text.
 function whereNow() {
   const S = rec.data.sections[sec], name = S.title === 'Start' ? rec.title : S.title, b = firstBlock();
   return rec.kind === 'txt' ? `Paragraph ${b + 1} of ${rec.data.blocks.length}` : rec.kind ? name : `Page ${orig ? leaf : rec.data.blocks[b].page} of ${rec.data.stats.pages}`;
@@ -728,7 +728,7 @@ function setCompare(on, quiet) { if (on) closeNotebook(true); compare = on; orig
 let full = false, nbOpen = false, peek = false; // peek: the bar was called up with a swipe
 const barHidden = () => (full || !set.buttons) && !peek;
 function applyChrome() {
-  $('#reader').classList.toggle('full', full); $('#reader').classList.toggle('bare', barHidden()); $('#reader').classList.toggle('counted', set.fullCount);
+  $('#reader').classList.toggle('full', full); $('#reader').classList.toggle('bare', barHidden());
   $('#dots').hidden = $('#exitFull').hidden = !full || $('#reader').hidden;
 }
 function setFull(on, quiet) { if (full === on) return; full = on; peek = false; native?.fullscreen(on); applyChrome(); if (!quiet) placeNotebook(); }
@@ -744,9 +744,8 @@ function toggleFull() {
 document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) fullSince = Date.now(); else if (full && Date.now() - fullSince > 1000 && !$('#reader').hidden) setFull(false); });
 function turnHint() {
   if (localStorage.getItem('plainpage-hint2')) return; localStorage.setItem('plainpage-hint2', '1');
-  openSheet('Turning pages', el('p', { textContent: 'Swipe left for the next page and right to go back.' }), el('p', { textContent: 'Swipe up to see your progress and the page buttons. Swipe down to hide them.' }), ...(full ? [el('p', { textContent: 'Tap the page count to hide it. Tap the same place to bring it back.' }), el('p', { textContent: 'At the top right are the button to exit full screen, and three dots that open the menu.' })] : []));
+  openSheet('Turning pages', el('p', { textContent: 'Swipe left for the next page and right to go back.' }), el('p', { textContent: 'Swipe up to see the page count and the page buttons. Swipe down to hide them.' }), ...(full ? [el('p', { textContent: 'At the top right are the button to exit full screen, and the button with three lines that opens the menu.' })] : []));
 }
-function toggleCount() { set.fullCount = !set.fullCount; applySettings(); applyChrome(); } // the page count in full screen; its strip stays free, so the text does not move
 function toggleButtons() { set.buttons = !set.buttons; peek = false; applySettings(); applyChrome(); placeNotebook(); if (!set.buttons) turnHint(); }
 const shape = () => innerWidth >= innerHeight ? 'wide' : 'tall';
 const nb = createNotebook($('#notebook'), {
@@ -890,15 +889,15 @@ const listOf = rows => el('ul', { className: 'list' }, ...rows.map(([t, fn, cur]
 
 function menu() {
   hidePick(); const n = new Set(rec.marks.map(m => m.id)).size, then = fn => () => { sheet.close(); fn(); }, S = rec.data.sections[sec];
-  openSheet('Reading tools', el('h3', { className: 'full', textContent: rec.title }), dots([orig ? $('#count').textContent : `${through()}% through the text`], 'quiet'), rowsOf([
-    ...(full ? [['library', 'Library', then(showLibrary)], ['unfull', 'Exit full screen', then(toggleFull)]] : []),
+  openSheet('Menu', el('h3', { className: 'full', textContent: rec.title }), dots([orig ? $('#count').textContent : `${through()}% through the text`], 'quiet'), rowsOf([
+    ...(full ? [['library', 'Library', then(showLibrary)]] : []),
     wayBack && ['undo', 'Back to my place', then(aside)], wayBack && one && ['page', 'Show full page', then(() => setOne(false))],
+    !orig && ['text', 'Reading layout', textSheet],
     ['contents', 'Contents', contents, '', S.title === 'Start' ? '' : S.title], ['search', 'Find in item', () => searchSheet(sought)], ['marks', 'Marks and notes', notes, '', n ? count(n, 'mark') : ''],
     ['notebook', nbOpen ? 'Close notebook' : 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook())],
     rec.kind ? ['info', 'About this file', about, '', rec.kind === 'txt' ? whereNow() : ''] : ['page', 'Original PDF', pdfSheet, '', whereNow() + (orig ? ', shown now' : compare ? ', shown beside the text' : '')], rec.kind === 'md' && ['page', 'Source text', sourceSheet],
-    rec.data.blocks.some(b => b.about) && ['info', 'About the authors', () => { showAbout(); upTo(menu); }],
-    !orig && ['text', 'Reading layout', textSheet], !full && ['full', 'Full screen', then(toggleFull)]]),
-    ...(full ? [toggle('bar', 'Page count', set.fullCount, then(toggleCount))] : [toggle('bar', 'Page buttons', set.buttons, then(toggleButtons))]));
+    rec.data.blocks.some(b => b.about) && ['info', 'About the authors', () => { showAbout(); upTo(menu); }]]),
+    ...(full ? [] : [toggle('bar', 'Page buttons', set.buttons, then(toggleButtons))]));
 }
 // The printed page: alone, beside the text, or not at all.
 function pdfSheet() {
@@ -1260,7 +1259,7 @@ addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', async e => { e.preventDefault(); if (!$('#library').hidden) addFiles([...e.dataTransfer.files]); });
 $('#setBtn').onclick = showSettings; $('#statsBtn').onclick = showStats; $('#shelfBtn').onclick = showLibrary; $('#menuBtn').onclick = $('#dots').onclick = menu; $('#libBtn').onclick = showLibrary;
 let qt; $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { if ($('#q').value.trim().length > 1) { before ??= anchor ?? groups[0]; anchor = null; } else { anchor = before; before = null; } drawShelf(); }, 250); }; $('#qclear').onclick = clearSearch;
-$('#exitFull').onclick = toggleFull; $('#textBtn').onclick = () => orig ? pdfSheet() : textSheet(); $('#aside').onclick = aside;
+$('#exitFull').onclick = $('#goFull').onclick = toggleFull; $('#aside').onclick = aside;
 $('#next').onclick = () => turn(1); $('#prev').onclick = () => turn(-1);
 addEventListener('keydown', e => {
   if ($('#reader').hidden || sheet.open || e.target.closest('textarea,input')) return;
@@ -1307,7 +1306,6 @@ area.addEventListener('touchend', e => { if (!tx) return; const dx = e.changedTo
   // Up and down may be slow, but not at the end of a long press that picked words.
   if (took < 600 && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) turn(dx < 0 ? 1 : -1); else if (took < 1500 && (took < 600 || Date.now() - held > 500) && Math.abs(dy) > 60 && Math.abs(dy) > 2 * Math.abs(dx)) showBar(dy < 0); });
 }
-$('#reader footer').addEventListener('click', e => { if (full && !peek && !e.target.closest('button')) toggleCount(); });
 pg.addEventListener('click', e => { if (e.target === pg) hidePick(); });
 
 /* ---------- pen on the text: drag or draw a loop to highlight, tap as with a finger ---------- */

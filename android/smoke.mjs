@@ -62,10 +62,10 @@ if (job === 'main') {
   sh(`adb shell "${[`DOWN ${ring[0]}`, ...ring.slice(1).map(q => `MOVE ${q}`), `UP ${ring[20]}`].map(q => `input stylus motionevent ${q}`).join('; ')}"`); await wait(900);
   const looped = (await run("return [...document.querySelectorAll('#flow .hl.key')].map(n=>n.textContent).join('')")).slice(quick.length); console.log('loop:', looped); shot('3c-loop'); assert.ok(looped.length > 60, 'the loop highlights what is inside');
   // Write in the notebook
-  await tap('Tools'); await wait(300); shot('3d-tools'); await tap('Notebook'); await wait(600);
+  await tap('Menu'); await wait(300); shot('3d-tools'); await tap('Notebook'); await wait(600);
   const c = await run("const r=document.querySelector('#nbpage canvas').getBoundingClientRect(); return [r.left,r.top,r.width]");
   sh(`adb shell input stylus swipe ${px(c[0] + 40, c[1] + 80)} ${px(c[0] + c[2] - 60, c[1] + 160)} 500`); await wait(2200); shot('4-notebook');
-  await tap('Tools'); await tap('Full screen'); await wait(1200); if (await run("return document.querySelector('#sheet').open")) await run("document.querySelector('#sheet').close()"); await wait(600); shot('5-full-screen');
+  await tap('Full screen'); await wait(1200); if (await run("return document.querySelector('#sheet').open")) await run("document.querySelector('#sheet').close()"); await wait(600); shot('5-full-screen');
   // Real finger swipes: up shows the progress, sideways turns the page, down hides it, and a tap in the margin does nothing
   const f = await run("const r=document.querySelector('#page').getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2,r.width,r.right]"), t2 = origin();
   const at = (x, y) => `${Math.round(x * d)} ${Math.round(y * d + t2)}`, swipe = async (dx, dy) => { sh(`adb shell input swipe ${at(f[0] - dx / 2, f[1] - dy / 2)} ${at(f[0] + dx / 2, f[1] + dy / 2)} 200`); await wait(900); };
@@ -74,12 +74,12 @@ if (job === 'main') {
   await swipe(-240, 0); const a2 = await now(); assert.notEqual(a2.where, a1.where); await swipe(240, 0); assert.equal((await now()).where, a1.where);
   await swipe(0, 300); const a3 = await now(); assert.deepEqual(a3, a0);
   sh(`adb shell input tap ${at(f[3] - 12, f[1])}`); await wait(700); assert.deepEqual(await now(), a0); console.log('swipes ok');
-  // Full screen keeps the page count and a way out; a tap on the count hides it, and a tap on the same place brings it back
+  // Full screen keeps a way out, and shows the page count only after a swipe up, also a slow one
   const seen = s => run(`return getComputedStyle(document.querySelector('${s}')).visibility==='visible' && document.querySelector('${s}').getClientRects().length>0`);
-  const c0 = await run("const r=document.querySelector('#count').getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2]"), tapCount = async () => { sh(`adb shell input tap ${at(c0[0], c0[1])}`); await wait(700); };
-  assert.equal(await seen('#exitFull'), true); assert.equal(await seen('#count'), true); await tapCount(); assert.equal(await seen('#count'), false); await tapCount(); assert.equal(await seen('#count'), true); console.log('page count ok');
+  const slow = async dy => { sh(`adb shell input swipe ${at(f[0], f[1] - dy / 2)} ${at(f[0], f[1] + dy / 2)} 900`); await wait(900); };
+  assert.equal(await seen('#exitFull'), true); assert.equal(await seen('#count'), false); await slow(-300); assert.equal(await seen('#count'), true); await slow(300); assert.equal(await seen('#count'), false); console.log('page count ok');
   // The original page: the same highlight, and the pen works there too
-  await tap('Tools'); await tap('Original PDF'); await run("[...document.querySelectorAll('#sheetbody fieldset button')].find(b=>b.textContent==='Original PDF').click()"); await until("document.querySelector('#over .hl')", 'the highlight on the original page'); await wait(900); shot('5c-original');
+  await tap('Menu'); await tap('Original PDF'); await run("[...document.querySelectorAll('#sheetbody fieldset button')].find(b=>b.textContent==='Original PDF').click()"); await until("document.querySelector('#over .hl')", 'the highlight on the original page'); await wait(900); shot('5c-original');
   const w = await run("const o=document.querySelector('#over').getBoundingClientRect(), h=[...document.querySelectorAll('#over .hl')].map(n=>n.getBoundingClientRect()).at(-1); return [o.left,o.top,o.width,h.left,h.bottom,h.height,document.querySelectorAll('#over .hl').length]"), y0 = w[4] + w[5] * 3;
   sh(`adb shell input stylus swipe ${at(w[3] + 10, y0)} ${at(w[3] + 110, y0)} 600`); await wait(2000); shot('5d-original-pen');
   const inked = await run("return document.querySelectorAll('#over .hl').length"); console.log('pen on the original page:', w[6], '->', inked); assert.ok(inked > w[6]);
@@ -88,7 +88,7 @@ if (job === 'main') {
   const z0 = await wide(); for (let i = 0; i < 2; i++) { await run("document.querySelector('#zoomIn').click()"); await wait(1500); } const z1 = await wide(); shot('5e-zoom');
   for (let i = 0; i < 2; i++) { await run("document.querySelector('#zoomOut').click()"); await wait(1500); } const z2 = await wide(); console.log('zoom:', z0, z1, z2);
   assert.equal(z0.out, true); assert.equal(z1.out, false); assert.deepEqual(z2, z0); assert.match(z0.count, /^Page \d+ of \d+/);
-  await tap('Tools'); await tap('Original PDF'); await run("[...document.querySelectorAll('#sheetbody fieldset button')].find(b=>b.textContent==='Text').click()"); await wait(900);
+  await tap('Menu'); await tap('Original PDF'); await run("[...document.querySelectorAll('#sheetbody fieldset button')].find(b=>b.textContent==='Text').click()"); await wait(900);
   // Back closes one thing at a time and never quits from the reader
   sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#reader').classList.contains('full')"), false);
   sh('adb shell input keyevent BACK'); await wait(1200); assert.equal(await run("return document.querySelector('#library').hidden"), false);
