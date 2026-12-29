@@ -134,7 +134,7 @@ version number, at most once a day or when the reader taps "Check for updates". 
 104. Letters printed two or three times, a hair apart, are one bold letter. Words of a tightly set line keep a space between them.
 105. The list under "Keywords" ends with its page. A line that starts with a bullet is no heading.
 106. What stands under the first page belongs to the names, unless the text calls it with a raised number that has no link, in an article that links its references. Then it is a footnote and opens from that number.
-107. The addresses of the authors, who wrote with whom and where to write to are not for reading. Nothing of them shows on the page, not even a button or the raised numbers after the names. "About the authors" in Tools shows the names with their numbers and one address to a line, and the footnotes that hang on an address. When no list of names is found, they stay in the text.
+107. The addresses of the authors, who wrote with whom and where to write to are not for reading. Nothing of them shows on the page, not even a button or the raised numbers after the names. "About the authors" in the menu shows the names with their numbers and one address to a line, and the footnotes that hang on an address. When no list of names is found, they stay in the text.
 108. A line of small letters that names a college is prose, not an address, and does not start a paragraph.
 
 ## Layout pass
@@ -208,10 +208,10 @@ faults around and removed almost none, because the page model compares a line wi
 - Spacing comes first, font second: research supports spacing more than special fonts.
 - "One paragraph at a time" hides everything else. A title is never alone on a page: it comes with the text under it.
 - A new installation starts with four short screens: welcome and name, the colours, the text (the spacing sliders, letters, text edges), the first article (an own PDF,
-  the sample, or later). OpenDyslexic is offered only in Text, More text options. Every answer can be left out. The screens never come back, and nobody who
+  the sample, or later). OpenDyslexic is offered only in Reading layout, More text options. Every answer can be left out. The screens never come back, and nobody who
   already has articles sees them. Settings can add or change the name.
 - One choice of colour sets the app and the page of an article: yellow (at first), green, pink, blue, cream page, pale blue page, dark, or black and white.
-  Setting up offers the five plain ones. It is changed in Settings or in Text, More text options. A scheme is a light field behind black words and a dark
+  Setting up offers the five plain ones. It is changed in Settings or in Reading layout, More text options. A scheme is a light field behind black words and a dark
   colour under white words, so all of them read in greys; dark is the other way round, with every word at 4.5:1 or more. Page and app could once be coloured
   apart, and such a pair is kept until another colour is chosen. Dark follows the device only when that is switched on. Pictures, printed pages and drawings
   keep the colours of the author. Black and white also turns highlights grey; they keep their underline.
@@ -237,16 +237,16 @@ faults around and removed almost none, because the page model compares a line wi
 - Text starts on the left edge. On a phone it starts at 20 px without margins, because at 20% margins only 16 letters stood on a line. No setting makes a
   line longer than 80 letters. A phone that still had the old first margins was changed once; other choices were left alone.
 - Pages turn only with a sideways swipe or the two arrow buttons, never by tapping the text or margins.
-- Full screen is in Tools. It hides every bar, but keeps the page count at the bottom: a tap there hides it or brings it back, and the choice is remembered.
-  Swipe up for the title and page buttons, down to hide them. At the top right a button exits full screen, and three dots open Tools. The bars can also be hidden without full screen.
+- Full screen has its own button in the top bar, beside Menu. It hides every bar: swipe up for the page count, title and page buttons, down to hide them.
+  A page count that always stayed was tried and taken out. At the top right a button exits full screen, and three lines open the menu. The bars can also be hidden without full screen.
 - The hidden bar keeps its strip of the page free, so calling it up never moves or covers the text.
-- Text is even on the left, or on both edges if the reader chooses so (Text, More text options). Lines too narrow for a few words always stay
+- Text is even on the left, or on both edges if the reader chooses so (Reading layout, More text options). Lines too narrow for a few words always stay
   even on the left, because stretching them would leave holes. Words are never hyphenated.
 - The saved place stays put when the layout changes, for example when the notebook opens and closes.
-- The bar in an article has three buttons: Library, Text and Tools. Text opens the four sliders, all on one sheet. Letters, page colour and formatting are one
-  step further. Tools is one list with a word on every row. The article is laid out again when the sheet closes, so e-ink flashes once.
+- The bar in an article has three buttons: Library, full screen and Menu. Reading layout, first in the menu, opens the four sliders, all on one sheet. Letters, page colour and formatting are one
+  step further. The menu is one list with a word on every row. The article is laid out again when the sheet closes, so e-ink flashes once.
 - The footer shows the page and how many there are, such as "8 of 123", and under it the title, cut to one line. Nothing stands above the text. A percentage and a
-  line with the PDF page were tried and taken out: one number is enough. The title came later, so that coming back after a break shows which article is open. The printed page of a PDF and the chapter are in Tools.
+  line with the PDF page were tried and taken out: one number is enough. The title came later, so that coming back after a break shows which article is open. The printed page of a PDF and the chapter are in the menu.
 - After a jump from Contents, a search or a note, "Back to my place" stands in the footer. It goes away when it is used or after four turned pages.
   Until then the place before the jump is stored with the article: closed in between, it opens there. A search result opened from the Library does the same.
 - Turning "One paragraph at a time" on or off, or opening the article again, never moves the saved place. Only a turned page does.

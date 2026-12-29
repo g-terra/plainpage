@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Plainpage</title>
-<link rel="stylesheet" href="style.css?v=26">
+<link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
 <header id="nav" hidden><div>
@@ -32,7 +32,7 @@
 <main id="settings" hidden></main>
 
 <div id="reader" hidden>
-  <header><button class="btn plain" id="libBtn" data-icon="prev">Library</button><i></i><button class="btn plain" id="textBtn" data-icon="text" aria-haspopup="dialog">Text</button><button class="btn" id="menuBtn" data-icon="settings" aria-haspopup="dialog">Tools</button></header>
+  <header><button class="btn plain" id="libBtn" data-icon="prev">Library</button><i></i><button class="btn plain icon" id="goFull" data-icon="full" aria-label="Full screen" title="Full screen"></button><button class="btn" id="menuBtn" data-icon="menu" aria-haspopup="dialog">Menu</button></header>
   <div id="stage">
     <section id="original" hidden aria-label="Original page"><div id="origbar"><span id="orignum"></span></div><div id="origwrap"><canvas id="origcv"></canvas><div id="origmarks"></div></div></section>
     <section id="page" aria-label="Article"><article id="flow"></article><div id="leaf" hidden></div></section>
@@ -51,11 +51,11 @@
 </div>
 
 <button class="btn icon" id="exitFull" data-icon="unfull" aria-label="Exit full screen" title="Exit full screen" hidden></button>
-<button id="dots" hidden aria-label="Tools" aria-haspopup="dialog"><i></i><i></i><i></i></button>
+<button id="dots" data-icon="menu" hidden aria-label="Menu" title="Menu" aria-haspopup="dialog"></button>
 <div id="marker" hidden role="toolbar" aria-label="Mark the selected text">
   <button data-act="highlight" data-icon="marks">Highlight</button><button data-act="note" data-icon="pen">Add note</button><button data-act="copy" data-icon="copy">Copy</button><button data-act="remove" data-icon="trash">Remove</button><button data-act="cancel" data-icon="close" aria-label="Cancel"></button>
 </div>
 <dialog id="sheet"><div id="sheetbody"></div></dialog>
-<script type="module" src="app.js?v=26"></script>
+<script type="module" src="app.js?v=27"></script>
 </body>
 </html>
