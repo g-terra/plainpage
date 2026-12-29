@@ -4,7 +4,7 @@ import { convert } from './convert.js';
 import { layoutPass, MODEL } from './layout.js';
 import { pageModel } from './page.js';
 import * as store from './store.js';
-import { searchDoc, around } from './search.js';
+import { suggest, searchDoc, around } from './search.js';
 import { createNotebook } from './notebook.js';
 import { pressureOf, segment, finish, drawStroke, lift } from './ink.js';
 import { addMark, touching, remap } from './marks.js';
@@ -79,16 +79,17 @@ function mainNav(on) {
 async function goPlace(name) {
   leavePage(); mainNav(name); $('#reader').hidden = true; if (name !== 'library') hideUndo();
   await flush(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  setFull(false, true); closeNotebook(true); hidePick(); document.title = { library: 'Plainpage', stats: 'Activity', settings: 'Settings' }[name]; shelf = await store.allDocs();
+  setFull(false, true); closeNotebook(true); hidePick(); document.title = { library: 'Plainpage', stats: 'Activity', settings: 'Settings' }[name]; await readDocs();
 }
 const again = () => !$('#stats').hidden ? drawStats() : !$('#settings').hidden ? drawSettings() : readShelf(); // draw the place on screen again
 let lead = ''; const say = t => { $('#status').textContent = lead + t; };
+let trashed = 0; async function readDocs() { const all = await store.everyDoc(); shelf = all.filter(d => !d.removed); trashed = all.length - shelf.length; } // trashed: how many can still be restored
 let shelf = [], anchor = null, before = null; // the first article on this page of the list, now and before a search
-async function showLibrary() { if (!$('#reader').hidden) anchor = null; await goPlace('library'); await clearOld(); await readShelf(); checkUpdate(); }
-async function readShelf() { try { shelf = await store.allDocs(); } finally { askName(); } drawShelf(); }
+async function showLibrary() { if (!$('#reader').hidden) anchor = set.sort === 'title' ? rec?.id : null; await goPlace('library'); await clearOld(); await readShelf(); checkUpdate(); }
+async function readShelf() { try { await readDocs(); } finally { askName(); } drawShelf(); }
 const sectionName = (d, id) => { const s = d.data.sections.find(s => id >= s.from && id <= s.to); return !s || s.title === 'Start' ? 'First page' : s.title; };
-const snippet = (d, h) => { const [a, m, z] = around(d.data.blocks[h.block].text, h.s, h.e); return el('span', {}, a, el('mark', { textContent: m }), z); };
-const hitButton = (d, h, go) => el('button', { className: 'hit', onclick: go }, el('b', { textContent: h.kind === 'note' ? 'Your note: ' + h.note : sectionName(d, h.block) }), snippet(d, h.kind === 'note' ? { ...h, e: Math.min(h.e, h.s + 120) } : h));
+const snippet = (d, h) => { const [a, m, z] = around(h.text ?? d.data.blocks[h.block].text, h.s, h.e); return el('span', {}, a, el('mark', { textContent: m }), z); };
+const hitButton = (d, h, go) => el('button', { className: 'hit', onclick: go }, el('b', { textContent: h.kind === 'note' ? 'Your note: ' + h.note : h.text ? 'In ' + partName(d.data.blocks[h.block]) : sectionName(d, h.block) }), snippet(d, h.kind === 'note' ? { ...h, e: Math.min(h.e, h.s + 120) } : h));
 const count = (n, w) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`;
 // What kind of file an article came from. PDFs were here first, so they carry no word about it.
 const KINDS = { epub: 'EPUB', docx: 'DOCX', txt: 'TXT', md: 'Markdown' }, kindName = d => d.kind === 'md' && !wide() ? 'MD' : KINDS[d.kind] || 'PDF', KNOWN = 'PDF, EPUB, Word, text and Markdown files';
@@ -100,16 +101,16 @@ const verb = d => isRead(d) ? 'Reread' : begun(d) ? 'Resume' : 'Read', wide = ()
 const madeIn = d => { const m = new Set(d.marks.map(m => m.id)).size, n = (d.notebook || []).filter(p => p.ink.length).length; return { marks: m, pages: n, text: [m && count(m, 'mark'), n && count(n, 'notebook page')].filter(Boolean) }; };
 const ORDER = { recent: 'Recent first', title: 'Title A to Z' };
 // Lists are turned like pages, never scrolled. A page holds as many whole rows as fit on this screen.
-function pager(turn) {
-  const no = el('span'), step = (d, ic, t) => { const b = el('button', { onclick: () => turn(d), ariaLabel: t + ' page' }, ...(d < 0 ? [icon(ic), el('span', { textContent: 'Prev' })] : [el('span', { textContent: 'Next' }), icon(ic)])); return b; };
-  const prev = step(-1, 'left', 'Previous'), next = step(1, 'right', 'Next'), box = el('div', { className: 'pager' }, prev, no, next); no.setAttribute('role', 'status');
-  box.say = (page, pages) => { prev.disabled = !page; next.disabled = page >= pages - 1; no.textContent = `${page + 1} of ${pages}`; box.style.visibility = pages > 1 ? '' : 'hidden'; }; return box;
+function pager(turn, far) {
+  const no = el('span'), label = far ? el('button', { onclick: far, title: 'Go to a page' }) : no, step = (d, ic, t) => { const b = el('button', { onclick: () => turn(d), ariaLabel: t + ' page' }, ...(d < 0 ? [icon(ic), el('span', { textContent: 'Prev' })] : [el('span', { textContent: 'Next' }), icon(ic)])); return b; };
+  const prev = step(-1, 'left', 'Previous'), next = step(1, 'right', 'Next'), box = el('div', { className: 'pager' }, prev, no, next); no.setAttribute('role', 'status'); if (far) { label.dataset.pages = ''; no.append(label); }
+  box.say = (page, pages) => { prev.disabled = !page; next.disabled = page >= pages - 1; label.textContent = `${page + 1} of ${pages}`; box.style.visibility = pages > 1 ? '' : 'hidden'; }; return box;
 }
 function startsOf(list, items) {
   list.replaceChildren(...items); const room = list.clientHeight + 1, starts = [0]; let used = 0;
   items.map(n => n.getBoundingClientRect().height).forEach((h, i) => { if (used && used + h > room) { starts.push(i); used = 0; } used += h; }); return starts;
 }
-const shelfPager = pager(d => turnShelf(d)); $('#library').append(shelfPager); const adder = $('.adder'); let groups = [], onPage = 0;
+const shelfPager = pager(d => turnShelf(d), () => pagesSheet()); $('#library').append(shelfPager); const adder = $('.adder'); let groups = [], onPage = 0;
 function drawShelf() {
   const q = $('#q').value.trim(), on = q.length > 1, none = !shelf.length;
   $('#library').classList.toggle('none', none); $('#find').hidden = none; $('#qclear').hidden = !q; $('#q').placeholder = wide() ? 'Search titles, text and notes' : 'Search';
@@ -117,9 +118,11 @@ function drawShelf() {
   const rows = shelf.map(d => ({ d, r: on ? searchDoc(d, q, 1) : null })).filter(x => !on || x.r.title || x.r.total);
   rows.sort((a, b) => (on ? b.r.title - a.r.title : 0) || (set.sort === 'title' ? a.d.title.localeCompare(b.d.title) : b.d.opened - a.d.opened) || (a.d.id < b.d.id ? -1 : 1));
   $('#found').textContent = on && rows.length ? `${count(rows.length, 'item')} found` : '';
-  $('#empty').hidden = !(none || (on && !rows.length)); $('#empty').replaceChildren(...none ? emptyLibrary() : on && !rows.length ? noMatches() : []);
+  $('#empty').hidden = !(none || (on && !rows.length)); $('#empty').replaceChildren(...none ? emptyLibrary() : on && !rows.length ? noMatches(q) : []);
   (none ? $('#empty .here') : $('#library .head2')).append(adder);
   const last = on || set.sort !== 'recent' ? null : rows.find(({ d }) => begun(d) && !isRead(d))?.d;
+  if (last) rows.unshift(rows.splice(rows.findIndex(x => x.d === last), 1)[0]); // new files stand under what is being read
+  $('#removedRow').hidden = !trashed || on; $('#removedRow span').textContent = `Recently removed (${trashed})`;
   const items = rows.map(({ d, r }) => shelfRow(d, d === last, r)), list = $('#shelf'), starts = startsOf(list, items);
   const at = rows.findIndex(x => x.d.id === anchor); onPage = at < 0 ? 0 : starts.findLastIndex(s => s <= at); groups = starts.map(s => rows[s]?.d.id);
   list.replaceChildren(...items.slice(starts[onPage], starts[onPage + 1])); shelfPager.hidden = none; shelfPager.say(onPage, starts.length);
@@ -133,10 +136,13 @@ function shelfRow(d, last, r) {
   return el('li', { className: last ? 'now' : '' }, open, el('button', { className: 'more', ariaLabel: 'More about ' + d.title, onclick: () => itemSheet(d, r?.total) }, icon('more'), 'More'));
 }
 const turnShelf = d => { const id = groups[onPage + d]; if (id === undefined) return; anchor = id; drawShelf(); };
+// Far away in a long list: every page by the first title on it.
+function pagesSheet() { openSheet('Go to a page', listOf(groups.map((id, i) => [`Page ${i + 1}: ${shelf.find(d => d.id === id)?.title}`, () => { sheet.close(); anchor = id; drawShelf(); }, i === onPage]))); }
 const newList = () => { anchor = null; drawShelf(); };
 const logo = () => $('#nav .brand svg').cloneNode(true);
 const emptyLibrary = () => [logo(), el('h2', { textContent: 'What would you like to read?' }), el('p', { textContent: 'Choose PDF, EPUB, Word, text or Markdown files. Your library stays on this device.' }), el('div', { className: 'here' }), act('reset', 'Restore a backup', () => $('#libfile').click(), 'plain')];
-const noMatches = () => [el('h2', { textContent: 'No matches' }), el('p', { textContent: 'Check the spelling or try a shorter search.' }), act('close', 'Clear search', clearSearch)];
+const noMatches = q => [el('h2', { textContent: 'No matches' }), ...tryWord(suggest(shelf, q), w => { $('#q').value = w; drawShelf(); }), el('p', { textContent: 'Check the spelling or try a shorter search.' }), act('close', 'Clear search', clearSearch)];
+const tryWord = (w, go) => w ? [act('search', `Try “${w}”`, () => go(w), 'primary')] : [];
 function clearSearch() { $('#q').value = ''; anchor = before; before = null; drawShelf(); $('#q').focus(); }
 function sortSheet() {
   openSheet('Sort library', picks(Object.entries(ORDER).map(([v, t]) => [v, t]), set.sort, v => { set.sort = v; applySettings(); sheet.close(); newList(); }));
@@ -151,18 +157,19 @@ function itemSheet(d, hits) {
   return d;
 }
 function resetSheet(d) {
-  askSheet('Reset position?', d.title, ['This item will open at the beginning. Your notes, marks, notebook and activity stay saved.'], ['Cancel', 'primary'], act('reset', 'Reset position', async () => { d.pos = { sec: 0, block: 0, pct: 0 }; delete d.back; d.seen = []; d.done = false; d.pass = (d.pass || 0) + 1; await store.putDoc(d); sheet.close(); again(); }), () => itemSheet(d));
+  askSheet('Reset position?', d.title, ['This item will open at the beginning. Your notes, marks, notebook and activity stay saved.'], ['Cancel', 'primary'], act('reset', 'Reset position', async () => { const { pos, back, seen, done, pass } = d; d.pos = { sec: 0, block: 0, pct: 0 }; delete d.back; d.seen = []; d.done = false; d.pass = (d.pass || 0) + 1; await store.putDoc(d); sheet.close(); await again(); offerUndo('Position reset.', async () => { const now = await store.getDoc(d.id); await store.putDoc({ ...now, pos, back, seen, done, pass }); await readDocs(); showItem(d.id); }); $('#undoBtn').focus(); }), () => itemSheet(d));
 }
 function removeSheet(d) {
   const made = madeIn(d).text;
-  askSheet('Remove item?', d.title, [`Move the local copy${made.length ? ', ' + made.join(' and ') : ''} to Recently removed for ${KEEP} days. The original file is unchanged.`], ['Keep item'], act('trash', 'Remove item', async () => { d.removed = Date.now(); await store.putDoc(d); sheet.close(); gone = d.id; $('#undo').hidden = false; await readShelf(); $('#undoBtn').focus(); }, 'danger'), () => itemSheet(d));
+  askSheet('Remove item?', d.title, [`Move the local copy${made.length ? ', ' + made.join(' and ') : ''} to Recently removed. You can restore it for ${KEEP} days: Recently removed is at the end of your Library and in Settings. The original file is unchanged.`], ['Keep item'], act('trash', 'Remove item', async () => { d.removed = Date.now(); await store.putDoc(d); sheet.close(); offerUndo('Item removed.', async () => { await bringBack(d.id); showItem(d.id); }); await readShelf(); $('#undoBtn').focus(); }, 'danger'), () => itemSheet(d));
 }
-const KEEP = 7, DAY = 864e5; let gone = null; const hideUndo = () => { gone = null; $('#undo').hidden = true; };
-async function bringBack(id) { const d = await store.getDoc(id); if (!d) return; delete d.removed; await store.putDoc(d); shelf = await store.allDocs(); }
+const KEEP = 7, DAY = 864e5; let undoing = null; const hideUndo = () => { undoing = null; $('#undo').hidden = true; }, offerUndo = (text, fn) => { undoing = fn; $('#undo b').textContent = text; $('#undo').hidden = false; };
+const showItem = id => { anchor = id; drawShelf(); $('#shelf .open')?.focus(); };
+async function bringBack(id) { const d = await store.getDoc(id); if (!d) return; delete d.removed; await store.putDoc(d); await readDocs(); }
 async function clearOld() { for (const d of await store.removedDocs()) if (Date.now() - d.removed >= KEEP * DAY) await store.removeDoc(d.id); }
-async function removedSheet() {
+async function removedSheet(home) {
   const all = await store.removedDocs(), left = d => Math.max(1, Math.ceil((d.removed + KEEP * DAY - Date.now()) / DAY));
-  openSheet('Recently removed', ...(all.length ? all.flatMap(d => [el('h3', { textContent: d.title }), el('p', { textContent: `${count(left(d), 'day')} left to restore this item and its notes.` }), act('reset', 'Restore item', async () => { await bringBack(d.id); hideUndo(); again(); removedSheet(); }, 'primary full')]) : [el('p', { textContent: 'Nothing was removed in the last 7 days.' })])); upTo(backupSheet);
+  openSheet('Recently removed', ...(all.length ? all.flatMap(d => [el('h3', { textContent: d.title }), el('p', { textContent: `${count(left(d), 'day')} left to restore this item and its notes.` }), act('reset', 'Restore item', async () => { await bringBack(d.id); hideUndo(); again(); removedSheet(home); }, 'primary full')]) : [el('p', { textContent: 'Nothing was removed in the last 7 days.' })])); if (home) upTo(home);
 }
 // `seen` holds the marks of an earlier layout pass. They stay true when only the rules change, so they are used again.
 let looking = null; const doneLooking = () => { looking?.close(); looking = null; };
@@ -311,7 +318,7 @@ async function load(id, hit, stay) {
 const loadFonts = () => Promise.all([set.font, 'Atkinson'].flatMap(f => ['', 'bold '].map(w => document.fonts.load(`${w}20px ${f}`, 'aąő')))).catch(e => console.warn(e));
 // Open the page that holds a search hit and outline the words.
 let found = null;
-function goTo(h) { found = h; const i = rec.data.sections.findIndex(s => h.block >= s.from && h.block <= s.to); showSection(i, h.block); openHidden(h.block); }
+function goTo(h) { found = h.text ? null : h; const i = rec.data.sections.findIndex(s => h.block >= s.from && h.block <= s.to); showSection(i, h.block); openHidden(h.block); }
 // Something inside a folded footnote: the page shows its paragraph, so open the footnote itself too.
 function openHidden(id) { if (orig) return; const b = rec.data.blocks[id]; if (!shown(b)) b.who ? showAbout() : showNotes([{ id }]); }
 let saveT, unsaved = null; const flush = async () => { clearTimeout(saveT); const r = unsaved; unsaved = null; if (r) try { await store.putDoc(r); unsafe = false; } catch (e) { console.error(e); unsaved ??= r; notSaved(); } };
@@ -367,9 +374,9 @@ function fill(node, b, from = 0, to = b.text.length) {
   }
 }
 // A tapped picture opens large. With a keyboard: Tab to it, then Enter.
-function enlarges(n, b) { n.tabIndex = 0; n.classList.add('opens'); n.title = 'Tap to enlarge'; n.setAttribute('role', 'button'); n.onclick = e => { if (pick || !getSelection().isCollapsed) return; e.stopPropagation(); largeSheet(b); }; n.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); largeSheet(b); } }; }
+function enlarges(n, b) { n.tabIndex = 0; n.classList.add('opens'); n.title = 'Tap to enlarge'; n.setAttribute('role', 'button'); n.onclick = e => { if (pick || !getSelection().isCollapsed) return; e.stopPropagation(); largeSheet(b, n.clientWidth); }; n.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); largeSheet(b, n.clientWidth); } }; }
 const partName = b => b.text.match(/^\s*(?:(?:supplementary|extended data)\s+)?(?:table|fig(?:ure|\.)?|scheme|box|chart)\s*[\w.-]*\d/i)?.[0].trim() || (b.type === 'table' ? 'Table' : b.type === 'math' ? 'Equation' : 'Picture');
-function largeSheet(b) {
+function largeSheet(b, was = 0) {
   hidePick(); const c = b.crop && (b.crop.as || b.crop), ratio = c ? (c.x2 - c.x) / (c.y2 - c.y) : b.w / b.h, box = el('div', { className: 'large', tabIndex: 0 }), pic = c ? el('canvas') : el('img', { alt: b.alt || b.text || 'Picture' }); let by = 1, turnNo = 0;
   pic.setAttribute('aria-label', b.inside || b.text || 'Picture'); if (c) pic.setAttribute('role', 'img'); else pic.src = blobs.get(b.img) || ''; box.append(pic);
   const less = act('zoomout', 'Smaller', () => size(by / 1.5)), more = act('zoomin', 'Larger', () => size(by * 1.5));
@@ -378,7 +385,7 @@ function largeSheet(b) {
     const w = Math.max(80, Math.min(box.clientWidth, box.clientHeight * ratio)) * by; pic.style.width = w + 'px'; pic.style.height = w / ratio + 'px'; box.scrollLeft = was[0] * box.scrollWidth - box.clientWidth / 2; box.scrollTop = was[1] * box.scrollHeight - box.clientHeight / 2;
     if (c) { const sharp = el('canvas'); await paint(sharp, b.crop, w).catch(console.error); if (token === turnNo && pic.isConnected) { pic.width = sharp.width; pic.height = sharp.height; pic.getContext('2d').drawImage(sharp, 0, 0); } }
   };
-  openSheet(partName(b), box, el('div', { className: 'row' }, less, more, ...(c ? [act('page', 'Original page', atOriginal(b))] : [])), ...(b.text ? [el('p', { className: 'small', textContent: b.text })] : [])); sheet.className = 'big'; size(1);
+  openSheet(partName(b), box, el('div', { className: 'row' }, less, more, ...(c ? [act('page', 'Original page', atOriginal(b))] : [])), ...(b.text ? [el('p', { className: 'small', textContent: b.text })] : [])); sheet.className = 'big'; size(Math.min(box.clientWidth, box.clientHeight * ratio) < was * 1.2 ? 1.5 : 1); // on a phone the picture already filled the page
 }
 // Show something on its printed page, with the way back to the text.
 const atOriginal = b => jump(() => { if (!orig) { one = false; orig = true; rec.view = 'pdf'; if (compare) setCompare(false, true); flow.hidden = true; $('#leaf').hidden = $('#zoom').hidden = false; } showSection(Math.max(0, rec.data.sections.findIndex(s => b.id >= s.from && b.id <= s.to)), b.id); });
@@ -899,7 +906,7 @@ function pdfSheet() {
 let sought = ''; // the last words looked for in this article
 function searchSheet(q) {
   const box = el('input', { type: 'search', value: q, placeholder: 'Find words in this item' }), out = el('div'); box.setAttribute('aria-label', 'Find in item');
-  const run = () => { sought = box.value; const r = searchDoc(rec, box.value, 60); out.replaceChildren(el('p', { textContent: box.value.trim().length < 2 ? 'Type at least two letters.' : r.total ? count(r.total, 'place') + ' found' + (r.total > r.hits.length ? `, first ${r.hits.length} shown` : '') : 'Nothing found.' }), ...r.hits.map(h => hitButton(rec, h, jump(() => goTo(h))))); };
+  const run = () => { sought = box.value; const r = searchDoc(rec, box.value, 60); out.replaceChildren(el('p', { textContent: box.value.trim().length < 2 ? 'Type at least two letters.' : r.total ? count(r.total, 'place') + ' found' + (r.total > r.hits.length ? `, first ${r.hits.length} shown` : '') : 'Nothing found.' }), ...(r.total ? [] : tryWord(suggest([rec], box.value), w => { box.value = w; run(); })), ...r.hits.map(h => hitButton(rec, h, jump(() => goTo(h))))); };
   let t; box.oninput = () => { clearTimeout(t); t = setTimeout(run, 350); }; openSheet('Find in item', box, out); run(); if (!q) box.focus();
 }
 function contents() { openSheet('Contents', listOf(rec.data.sections.map((s, i) => [s.title === 'Start' ? 'Title page' : s.title, jump(() => showSection(i, s.from)), i === sec]))); }
@@ -1178,7 +1185,7 @@ function drawSettings() {
   $('#settings').replaceChildren(el('div', { className: 'head2' }, el('h1', { textContent: 'Settings' })), rowsOf([
     ['colours', 'Colour scheme', colourSheet, '', COLOURS.find(c => c[0] === set.colour)[1]], ['type', 'Reading layout', textSheet, '', `${set.size} px • ${(set.lines / 10).toFixed(1)} line spacing`],
     ['goal', 'Weekly goal', () => goalSheet(null, true), '', !g.on ? 'Off' : g.paused ? 'Paused' : `${g.min} min on ${g.days} days`], ['user', 'Display name', nameSheet, '', set.name || 'Not set'], ['folder', 'Back up or restore', backupSheet, '', 'Files on this device'],
-    ['clock', 'Manage history', historySheet, '', 'Clear activity by date'], ['info', 'About Plainpage', aboutSheet, '', !APP ? 'In your browser' : newer(tag, APP) ? `Version ${tag.slice(1)} is available` : `Version ${APP}`]], 'menu'), el('p', { className: 'quiet foot', textContent: 'No account needed. Your files stay on this device.' }));
+    ...(trashed ? [['trash', 'Recently removed', () => removedSheet(), '', count(trashed, 'item')]] : []), ['clock', 'Manage history', historySheet, '', 'Clear activity by date'], ['info', 'About Plainpage', aboutSheet, '', !APP ? 'In your browser' : newer(tag, APP) ? `Version ${tag.slice(1)} is available` : `Version ${APP}`]], 'menu'), el('p', { className: 'quiet foot', textContent: 'No account needed. Your files stay on this device.' }));
   if (focus >= 0) $('#settings .menu').children[focus].firstChild.focus();
 }
 function colourSheet() {
@@ -1205,7 +1212,7 @@ async function backupSheet() {
   const note = el('p', { className: 'quiet' }), old = await store.removedDocs(); note.setAttribute('role', 'status');
   openSheet('Back up or restore', el('p', { textContent: 'Save items, marks, notes, notebooks, settings and activity in one file. Keep the file somewhere private.' }),
     ...(shelf.length ? [act('save', 'Save a backup', async () => { note.textContent = 'Preparing the file…'; try { await saveLibrary(); note.textContent = native ? 'Choose where to keep the file.' : 'Look for the file in your downloads.'; } catch (x) { console.error(x); note.textContent = 'The backup could not be made: ' + x.message; } }, 'primary full')] : []),
-    act('reset', 'Restore a backup', () => $('#libfile').click(), 'full'), ...(old.length ? [rowsOf([['trash', 'Recently removed', removedSheet, '', count(old.length, 'item')]])] : []), note);
+    act('reset', 'Restore a backup', () => $('#libfile').click(), 'full'), ...(old.length ? [rowsOf([['trash', 'Recently removed', () => removedSheet(backupSheet), '', count(old.length, 'item')]])] : []), note);
 }
 async function saveLibrary() {
   const items = []; for (const doc of await store.allDocs()) { const bytes = await store.getFile(doc.id); if (bytes) items.push({ doc, bytes }); }
@@ -1236,7 +1243,7 @@ $('#file').onchange = e => { const list = [...e.target.files]; e.target.value = 
 $('#dir').onchange = e => { const all = [...e.target.files], list = all.filter(isBook); e.target.value = ''; if (all.length) folderSheet(all[0].webkitRelativePath.split('/')[0], asList(list), all.length - list.length); };
 $('#libfile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreSheet(f); };
 $('#addBtn').onclick = chooseFiles; $('#moreAdd').hidden = !canFolder; $('#moreAdd').onclick = moreSheet; $('#stopBtn').onclick = () => { stopAdding = true; };
-$('#sortBtn').onclick = sortSheet; $('#undoBtn').onclick = async () => { const id = gone; hideUndo(); await bringBack(id); anchor = id; drawShelf(); $('#shelf .open')?.focus(); };
+$('#sortBtn').onclick = sortSheet; $('#removedRow').onclick = () => removedSheet(); $('#undoBtn').onclick = async () => { const fn = undoing; hideUndo(); await fn?.(); };
 let lx = null; $('#library').addEventListener('touchstart', e => { lx = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
 $('#library').addEventListener('touchend', e => { if (!lx) return; const dx = e.changedTouches[0].clientX - lx[0], dy = e.changedTouches[0].clientY - lx[1]; lx = null; if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) turnShelf(dx < 0 ? 1 : -1); });
 addEventListener('dragover', e => e.preventDefault());
