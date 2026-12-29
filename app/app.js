@@ -19,6 +19,7 @@ import { newer } from './update.js';
 import { icon, design } from './icons.js';
 import { PICTURE, COLOURS } from './welcome.js';
 import { unitsOf } from './units.js';
+import { citeLabel } from './cites.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
 import { isLoop, circled } from './lasso.js';
 
@@ -50,10 +51,12 @@ let rec = null, pdf = null, sec = 0, page = 0, pages = 1, step = 1, pick = null,
 
 /* ---------- settings ---------- */
 const RANGES = { size: [16, 44, 1], letters: [0, 15, 1], lines: [13, 26, 1], margin: [0, 32, 2] };
-const LOOK = { font: 'Atkinson', size: 22, letters: 4, lines: 17, margin: 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'both' }; // how an article looks at first
+// How an article looks at first. A phone has no room for wide margins: at 20% only 16 letters stand on a line.
+const LOOK = { font: 'Atkinson', size: innerWidth < 700 ? 20 : 22, letters: 4, lines: 17, margin: innerWidth < 700 ? 0 : 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'left', stopMark: false, stops: false };
 const set = Object.assign({ ...LOOK, fit: 'page', buttons: true, side: { wide: 'left', tall: 'left' }, sort: 'recent', name: '', askedName: false }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
 if (set.size < 16) set.size = [18, 20, 22, 25, 28, 32, 37][set.size] || 22; // settings saved by the first version
 if (!set.leftNotebook) { set.side = { wide: 'left', tall: 'left' }; set.leftNotebook = true; } // the notebook moved to the left; Move still changes it
+if (!set.wideText) { if (innerWidth < 700 && set.margin === 20) { set.margin = LOOK.margin; set.edges = 'left'; } set.wideText = true; } // phones began with margins made for a tablet
 set.colour ||= 'yellow'; // the colour scheme, one of COLOURS
 // Few words fit on a narrow line, so even edges would leave holes in it.
 const edgesFor = width => width < 14 * set.size ? 'left' : '';
@@ -294,7 +297,7 @@ async function load(id, hit, stay) {
   if (!rec.seen) { rec.seen = rec.data.blocks.filter(b => (rec.pos.pct || 0) >= 0.97 || b.id < rec.pos.block).map(b => b.id); rec.pos.pct = readShare(rec.data, rec.seen); }
   rec.done ??= isRead(rec); // finished before there was a Finish button
   // A finished article opens at the beginning for a new pass, which starts with the first page that is turned.
-  afresh = !hit && !stay && isRead(rec); if (afresh) rec.pos = { ...rec.pos, sec: 0, block: rec.data.sections[0].from, at: undefined }; lastPct = pctOf(rec); wasRead = isRead(rec); wayBack = null; told = ''; sought = ''; unsafe = false;
+  afresh = !hit && !stay && isRead(rec); if (afresh) rec.pos = { ...rec.pos, sec: 0, block: rec.data.sections[0].from, at: undefined }; lastPct = pctOf(rec); wasRead = isRead(rec); wayBack = null; told = set.cites === 'hide' && rec.data.blocks.some(b => b.cites?.length) ? 'References are hidden' : ''; sought = ''; unsafe = false; spot = set.stopMark && !hit && !stay && !afresh && begun(rec) ? rec.pos.block : null;
   places.clear(); leaves.clear(); zoom = 1; orig = rec.view === 'pdf'; if (orig) { one = false; if (compare) setCompare(false, true); }
   owned = ownedNotes(rec.data.blocks); peek = false; rec.opened = Date.now(); await store.putDoc(rec); say('');
   // Only a PDF has an original page to show. Pictures of the other files come out of the file when they are needed.
@@ -342,7 +345,7 @@ function fill(node, b, from = 0, to = b.text.length) {
   const heavy = b.text.length > 200 && b.marks.filter(m => m.t === 'b').reduce((n, m) => n + m.e - m.s, 0) > b.text.length * 0.8;
   const slanted = b.marks.filter(m => m.t === 'i').reduce((n, m) => n + m.e - m.s, 0), ital = set.ital === 'keep' ? 'i' : b.type === 'ref' || slanted > b.text.length * 0.5 ? null : 'b';
   const t = b.text, view = keepTogether(t), fold = [];
-  for (const c of set.cites === 'full' ? [] : b.cites || []) { const h = set.cites === 'hide' ? hidden(t, c) : c; if (h) fold.push({ ...h, cite: c, label: c.ids.length > 1 ? `${c.ids.length} refs` : 'ref' }); }
+  for (const c of set.cites === 'full' ? [] : b.cites || []) { const h = set.cites === 'hide' ? hidden(t, c) : c; if (h) fold.push({ ...h, cite: c, label: citeLabel(t.slice(c.s, c.e), c.ids.length) }); }
   for (const f of set.notes === 'full' ? [] : b.notes || []) fold.push({ ...(set.notes === 'hide' ? hidden(t, f) || f : f), foot: f, label: 'note ' + f.key });
   // Without the addresses, the raised numbers after the names point to nothing. Tools shows both together.
   if (b.about) for (const m of numbersIn(b)) fold.push({ ...(hidden(t, m) || m), quiet: true });
@@ -411,6 +414,9 @@ function edgeOf(n, at) {
   if (x.firstChild?.nodeType !== 3 || x.tagName === 'BUTTON') return x.getClientRects()[0]?.left;
   const r = document.createRange(), i = Math.min(at - x._s, x.firstChild.length - 1); r.setStart(x.firstChild, i); r.setEnd(x.firstChild, i + 1); return r.getClientRects()[0]?.left;
 }
+// No line is longer than 75 characters or so, however small the letters and the margins are.
+const ruler = el('canvas').getContext('2d'), SAMPLE = 'The observers compared each record with an earlier survey of the same place.';
+function longest() { ruler.font = `${set.size}px ${set.font}`; return Math.ceil((ruler.measureText(SAMPLE).width / SAMPLE.length + set.size * set.letters * (0.01 + 0.04 * 0.17)) * 73); }
 function render(block, last, at, keep) {
   drawn++; flow.hidden = orig; $('#leaf').hidden = $('#zoom').hidden = !orig;
   if (orig) return onLeaf(() => showLeaf({ block, at, keep }));
@@ -418,7 +424,7 @@ function render(block, last, at, keep) {
   const H = Math.floor(box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
   // Beside another pane the space is already narrow, so margins shrink with it.
   const side = (compare || nbOpen) && $('#stage').clientWidth > box.clientWidth * 1.3 ? 0.4 : 1;
-  const W = Math.floor(Math.max(180, availW * (1 - 2 * set.margin * side / 100))), gap = 40;
+  const W = Math.floor(Math.min(longest(), Math.max(180, availW * (1 - 2 * set.margin * side / 100)))), gap = 40;
   Object.assign(flow.style, { width: W + 'px', columnWidth: W + 'px', columnGap: gap + 'px', textAlign: edgesFor(W) });
   const list = one ? units()[para] : inSection();
   flow.replaceChildren(...list.map(b => blockNode(b, W, H)));
@@ -452,8 +458,10 @@ const allWords = () => rec.data.blocks.reduce((n, b) => n + wordsIn(b), 0), thro
 let told = ''; // said in place of the page until the reader goes on
 function sayPages() {
   if (told) $('#count').textContent = told; else if (orig) $('#count').textContent = `Page ${leaf} of ${pdf.numPages}`;
+  else if (one && page) { const n = rec.data.sections.map((_, i) => units(i).length); $('#count').textContent = `Paragraph ${n.slice(0, sec).reduce((x, y) => x + y, 0) + para + 1}, continued`; }
   else if (one) { const n = rec.data.sections.map((_, i) => units(i).length), sum = a => a.reduce((x, y) => x + y, 0); $('#count').textContent = `Paragraph ${sum(n.slice(0, sec)) + para + 1} of ${sum(n)}`; }
-  else $('#count').textContent = pageOf();
+  else $('#count').textContent = set.stops && page === pages - 1 && !atEnd ? 'End of section. Place saved.' : pageOf();
+  $('#what').textContent = rec.title;
   const b = $('#aside'); b.hidden = !wayBack && !one; b.textContent = wayBack ? 'Back to my place' : 'Show full page';
 }
 function pageOf() {
@@ -471,8 +479,15 @@ function ends(first, last) {
 }
 // Go somewhere else in the article, and remember the place for a while.
 const jump = fn => () => { sheet.close(); wayBack ??= { ...rec.pos }; turned = 0; fn(); };
-function aside() { hidePick(); if (wayBack) { const p = rec.pos = wayBack; wayBack = null; found = null; showSection(p.sec, p.block, false, p.at, true); } else setOne(false); }
-const setOne = v => { one = v; showSection(sec, rec.pos.block, false, rec.pos.at, true); }; // the place stays put, so switching back shows the same words
+// A thin line beside the paragraph where reading stopped, until the page is turned. It stands outside the text, so nothing moves.
+let spot = null;
+function drawSpot() {
+  $('#spot')?.remove(); if (spot === null || orig || one) return; const f = flow.getBoundingClientRect();
+  const r = [...flow.querySelector(`[data-b="${spot}"]`)?.getClientRects() || []].find(r => r.right > f.left + 2 && r.left < f.right - 2 && r.height); if (!r) return;
+  const n = el('i', { id: 'spot' }); Object.assign(n.style, { left: f.left - 11 + 'px', top: r.top + 'px', height: r.height + 'px' }); $('#page').append(n);
+}
+function aside() { hidePick(); if (wayBack) { const p = rec.pos = wayBack; wayBack = null; found = null; spot = p.block; showSection(p.sec, p.block, false, p.at, true); } else setOne(false); }
+const setOne = v => { if (one && !v) spot = rec.pos.block; one = v; showSection(sec, rec.pos.block, false, rec.pos.at, true); }; // the place stays put, so switching back shows the same words
 function go(keep) {
   flow.scrollLeft = page * step;
   const S = rec.data.sections, n = one ? units().length : 0, first = firstBlock();
@@ -481,7 +496,7 @@ function go(keep) {
   if (end) markRead(); // there is no next page to turn to; the article is finished only when the reader says so
   const top = keep ? rec.pos : topOf(first);
   rec.pos = { sec, block: top.block, at: top.at, pct: share() }; sayPages(); save();
-  if (compare) drawOriginal();
+  drawSpot(); if (compare) drawOriginal();
 }
 const visible = () => { if (orig) return blocksOn(leaf).filter(b => { const [y, y2] = spanOn(b, leaf); return y2 > view.y + 2 && y < view.y2 - 2; }); const r = flow.getBoundingClientRect(); return [...flow.children].filter(n => [...n.getClientRects()].some(q => q.right > r.left + 2 && q.left < r.right - 2 && q.width)); };
 // The first character on this page.
@@ -499,7 +514,7 @@ function markRead() {
 }
 const turn = d => d > 0 && atEnd ? finishText() : orig ? onLeaf(() => turnNow(d)) : turnNow(d);
 async function turnNow(d) {
-  told = '';
+  told = ''; spot = null;
   const was = stamp(), ms = clock.read(); if (d > 0) { startPass(); markRead(); } if (wayBack && ++turned > 3) wayBack = null; // the reader has gone on from here
   await (orig ? moveLeaf(d) : move(d));
   if (!orig || was.leaf !== leaf) { if (d > 0) logPage(was, orig ? 0 : stamp().at, ms); clock.start(); }
@@ -829,7 +844,7 @@ function menu() {
   hidePick(); const n = new Set(rec.marks.map(m => m.id)).size, then = fn => () => { sheet.close(); fn(); }, S = rec.data.sections[sec];
   openSheet('Reading tools', dots([orig ? $('#count').textContent : `${through()}% through the text`], 'quiet'), rowsOf([
     ...(full ? [['library', 'Library', then(showLibrary)], ['unfull', 'Exit full screen', then(toggleFull)]] : []),
-    wayBack && ['undo', 'Back to my place', then(aside)],
+    wayBack && ['undo', 'Back to my place', then(aside)], wayBack && one && ['page', 'Show full page', then(() => setOne(false))],
     ['contents', 'Contents', contents, '', S.title === 'Start' ? '' : S.title], ['search', 'Find in item', () => searchSheet(sought)], ['marks', 'Marks and notes', notes, '', n ? count(n, 'mark') : ''],
     ['notebook', nbOpen ? 'Close notebook' : 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook())],
     rec.kind ? ['info', 'About this file', about, '', rec.kind === 'txt' ? whereNow() : ''] : ['page', 'Original PDF', pdfSheet, '', whereNow() + (orig ? ', shown now' : compare ? ', shown beside the text' : '')], rec.kind === 'md' && ['page', 'Source text', sourceSheet],
@@ -890,7 +905,13 @@ const EDGES = [['both', 'Even on both sides'], ['left', 'Even on the left']];
 // The article is laid out again when the sheet closes, not at every step: a page of e-ink would flash each time.
 let stale = false; sheet.addEventListener('close', () => { if (stale) { stale = false; loadFonts().then(relayout); } });
 const later = () => { stale = true; };
-const preview = () => el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Change a setting and watch this text.' }));
+// In an article the preview shows the passage being read.
+const SHOWN = 'A calm page helps the eye find the next line. Change a setting and watch this text. Nothing else on the page moves, so you can compare one step with the next and stop where reading feels easy.';
+function passage() {
+  if (!rec || $('#reader').hidden) return SHOWN; const p = rec.pos, from = rec.data.blocks[p.block], at = from?.text.length - (p.at || 0) > 200 ? p.at || 0 : 0;
+  const b = [from, ...rec.data.blocks.slice(p.block + 1, p.block + 12)].find(b => b && !['ref', 'note', 'math', 'code', 'figure', 'table', 'heading', 'title'].includes(b.type) && !b.crop && b.text.length > 200); return b ? b.text.slice(b === from ? at : 0).slice(0, 420).trimStart() : SHOWN;
+}
+const preview = () => el('div', { id: 'preview' }, el('p', { textContent: passage() }));
 function textSheet() {
   const inText = rec && !$('#reader').hidden && !orig, way = (t, v) => radio(t, one === v, () => { setOne(v); const y = sheet.scrollTop; textSheet(); sheet.scrollTop = y; }), two = el('div', { className: 'two' }, way('Off', false), way('On', true)); two.setAttribute('role', 'radiogroup'); two.setAttribute('aria-label', 'One paragraph at a time');
   openSheet('Reading layout', preview(), ...spacing(later), ...(inText ? [el('div', {}, el('b', { className: 'name', textContent: 'One paragraph at a time' }), two)] : []),
@@ -901,7 +922,8 @@ const FONTS = [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['Rubik', 'Rubik'
 const saysOf = (list, key) => list.find(([v]) => v === set[key])?.[1];
 function moreText() {
   openSheet('More text options', rowsOf([['text', 'Typeface', () => choose('Typeface', [['Letters', 'font', FONTS]]), '', saysOf(FONTS, 'font')], ['page', 'Page colour', () => choose('Page colour', [['Colour', 'paper', PAPERS]]), '', saysOf(PAPERS, 'paper')],
-    ['paragraph', 'Formatting', () => choose('Formatting', [['Text edges', 'edges', EDGES], ['Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]], ['References in the text', 'cites', FOLDS], ['Footnotes in the text', 'notes', FOLDS]]), '', 'Edges, italics, references, footnotes']]),
+    ['paragraph', 'Formatting', () => choose('Formatting', [['Text edges', 'edges', EDGES], ['Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]], ['References in the text', 'cites', FOLDS], ['Footnotes in the text', 'notes', FOLDS]]), '', 'Edges, italics, references, footnotes'],
+    ['bookmark', 'Finding your place', () => choose('Finding your place', [['A line beside the paragraph where you stopped', 'stopMark', [[false, 'Off'], [true, 'On']]], ['Say when a section ends', 'stops', [[false, 'Off'], [true, 'On']]]]), '', set.stopMark || set.stops ? 'On' : 'Off']]),
     act('reset', 'Restore defaults', () => askSheet('Restore defaults?', 'Text and spacing', ['Size, spacing, margins, letters, page colour and formatting go back to how they were at first. Your place, marks and notes stay.'], ['Cancel', 'primary'], act('reset', 'Restore defaults', () => { Object.assign(set, LOOK); applySettings(); later(); textSheet(); }), moreText), 'full'), plainBtn('Back to reading layout', textSheet));
   upTo(textSheet);
 }
@@ -911,7 +933,8 @@ function choose(title, groups) {
     el('button', { className: 'btn primary full', textContent: 'Done', onclick: moreText }));
   upTo(moreText); applySettings();
 }
-let lastPointer = ''; addEventListener('pointerdown', e => { lastPointer = e.pointerType; }, true);
+let lastPointer = '', tabbed = false; // Space presses a button only for someone who walks through the buttons with Tab; for everyone else it turns the page
+addEventListener('pointerdown', e => { lastPointer = e.pointerType; tabbed = false; }, true); addEventListener('keydown', e => { if (e.key === 'Tab') tabbed = true; }, true);
 function noteSheet(id, fresh) {
   hidePick();
   const m = rec.marks.find(m => m.id === id && m.last), ink = structuredClone(m.ink || []);
@@ -1176,7 +1199,7 @@ $('#next').onclick = () => turn(1); $('#prev').onclick = () => turn(-1);
 addEventListener('keydown', e => {
   if ($('#reader').hidden || sheet.open || e.target.closest('textarea,input')) return;
   if (e.key === 'Escape') return hidePick();
-  const d = { ArrowRight: 1, PageDown: 1, ArrowDown: 1, ArrowLeft: -1, PageUp: -1, ArrowUp: -1 }[e.key] || (e.key === ' ' && !e.target.closest('button') ? (e.shiftKey ? -1 : 1) : 0);
+  const d = { ArrowRight: 1, PageDown: 1, ArrowDown: 1, ArrowLeft: -1, PageUp: -1, ArrowUp: -1 }[e.key] || (e.key === ' ' && !(tabbed && e.target.closest('button')) ? (e.shiftKey ? -1 : 1) : 0);
   if (d) { e.preventDefault(); turn(d); }
 });
 let tx = null; const pg = $('#page');
