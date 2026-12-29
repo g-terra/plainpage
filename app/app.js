@@ -299,7 +299,7 @@ async function load(id, hit, stay) {
   if (rec.v !== newest(rec.kind)) {
     const was = rec.data; say('Updating this article to the newest conversion…'); rec.data = rec.kind ? await buildAs(rec.kind, bytes, rec.name, rec.encoding) : await build(bytes, rec.name, was.layout); doneLooking(); rec.v = newest(rec.kind);
     rec.marks = remap(rec.marks, was.blocks, rec.data.blocks);
-    const [here] = remap([{ block: rec.pos.block, s: 0, e: 1 }], was.blocks, rec.data.blocks), S = rec.data.sections;
+    const [here] = remap([{ block: rec.pos.block, s: 0, e: was.blocks[rec.pos.block]?.text.length || 1 }], was.blocks, rec.data.blocks), S = rec.data.sections;
     rec.pos = { ...rec.pos, block: here.block, sec: Math.max(0, S.findIndex(s => here.block >= s.from && here.block <= s.to)) };
     if (rec.seen) { const read = new Set(rec.seen.map(i => was.blocks[i]?.text)); rec.seen = rec.data.blocks.filter(b => read.has(b.text)).map(b => b.id); }
     for (const p of rec.notebook || []) p.from = Math.max(0, S.findIndex(s => s.title === was.sections[p.from]?.title));

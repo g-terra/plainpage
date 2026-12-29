@@ -86,7 +86,7 @@ test('EPUB made from a PDF: cuts inside a page are closed as well, real paragrap
 });
 test('EPUB made from a PDF: a cut before a capital letter, where nothing else is possible', async () => {
   const long = 'He was a guest lecturer for many years at a number of very old and very well known places, among them Harvard, Princeton, UC';
-  assert.deepEqual(show(await cutBook(CUTS + `<p>Welcome to</p><p>‘Entanglement.’ </p><p>${long}</p><p>Berkeley. </p><p>Part One</p><p>Chicago </p>`)).slice(3), ['para: Welcome to ‘Entanglement.’', `para: ${long} Berkeley.`, 'para: Part One', 'para: Chicago']);
+  assert.deepEqual(show(await cutBook(CUTS + `<p>Welcome</p><p>to</p><p>‘Entanglement.’ </p><p>He taught at the</p><p>old UC</p><p>Berkeley </p><p>Contents </p><p>${long}</p><p>Berkeley. </p><p>Part One</p><p>Chicago </p>`)).slice(3), ['para: Welcome to ‘Entanglement.’', 'para: He taught at the old UC Berkeley', 'para: Contents', `para: ${long} Berkeley.`, 'para: Part One', 'para: Chicago']);
   assert.equal((await cutBook(`<p>Welcome to</p><p>‘Entanglement.’</p><p>${long}</p><p>Berkeley.</p>`)).blocks.length, 4);
 });
 test('EPUB: new pages between whole paragraphs, headings, pictures and verse are left alone', async () => {
@@ -96,4 +96,9 @@ test('EPUB made from a PDF: a chapter and a footnote keep their places in a clos
   const d = await readBook(book({ 'nav.xhtml': '<nav epub:type="toc"><ol><li><a href="c1.xhtml">First</a></li><li><a href="c1.xhtml#p9">Second</a></li></ol></nav>',
     'c1.xhtml': `<body><p>Start.</p><p>One long</p><p>${pageAt(9)}line<a epub:type="noteref" href="#n1">1</a>.</p><aside epub:type="footnote" id="n1"><p>1. The note.</p></aside></body>` }), 'x.epub');
   assert.deepEqual(show(d), ['para: Start.', 'para: One long line1.', 'note: 1 The note.']); const [n] = d.blocks[1].notes; assert.equal(d.blocks[1].text.slice(n.s, n.e), '1'); assert.deepEqual(d.sections.map(s => s.title), ['First', 'Second']);
+});
+test('EPUB made from a PDF: one closed cut does not pull the next lines in', async () => {
+  const long = 'A stream of missed calls and new texts was waiting on the phone when she looked at it, all of them from 773, 847, and 312', list = ['ISBN 978', 'Contents', 'Chapter One', 'Chapter Two'];
+  const d = await cutBook(CUTS + `<p>${long}</p><p>Chicago numbers. </p><p>${long.slice(0, -28)}, in the end, all of them from the record at 2015040107</p>` + list.map(t => `<p>${t}</p>`).join(''));
+  assert.deepEqual(show(d).slice(3), [`para: ${long} Chicago numbers.`, `para: ${long.slice(0, -28)}, in the end, all of them from the record at 2015040107`, ...list.map(t => 'para: ' + t)]);
 });

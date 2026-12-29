@@ -19,14 +19,16 @@ const HANGS = /\s(?:a|an|the|and|or|but|nor|of|to|in|on|at|by|for|from|with|as|t
 const cutAt = (a, b, cut) => { // does the text of `a` go on in `b`? `cut`: this book was seen to be cut
   if (a?.type !== 'para' || b.type !== 'para' || a.aside || b.aside || a.foot || b.foot || a.depth !== b.depth || !/\p{L}/u.test(a.text) || ENDED.test(a.text)) return false;
   if (/\d$/.test(a.text) && !/(^|\s)\p{Ll}{2}/u.test(a.text)) return false; // a number in a list of numbers
-  return GOES_ON.test(b.text) || /,$/.test(a.text) && /^[“‘"]/.test(b.text) || !!(b.page || cut) && HANGS.test(a.text) || !!cut && a.text.length > 100 && /[\p{L}\d,]$/u.test(a.text);
+  return GOES_ON.test(b.text) || /,$/.test(a.text) && /^[“‘"]/.test(b.text) || !!(b.page || cut) && HANGS.test(a.text) || !!cut && a.text.length > 100 && /(?:[\p{L},]|\D\d{1,4})$/u.test(a.text);
 };
 function closeCuts(list, ids, first) {
   // Inside a page only where the book shows that it was cut: lines of verse may begin with small letters, too.
   const cut = list.filter((b, i) => b.page && cutAt(list[i - 1], b)).length > 2, out = [], into = new Map(); let words = null;
+  // Told by the pieces of the book, before any is joined. A piece that carries on a paragraph and has no end itself goes on once more.
+  const sure = list.map((b, i) => (b.page || cut) && cutAt(list[i - 1], b, cut)), goesOn = new Set(list.filter((b, i) => sure[i] || cut && sure[i - 1] && b.type === 'para' && /[\p{L},]$/u.test(list[i - 1].text)));
   const known = w => (words ||= new Set(list.flatMap(b => b.text.toLowerCase().match(/\p{L}+/gu) || []))).has(w.toLowerCase());
   for (const b of list) {
-    const a = out.at(-1); if (!(b.page || cut) || !cutAt(a, b, cut)) { out.push(b); continue; }
+    const a = out.at(-1); if (!goesOn.has(b)) { out.push(b); continue; }
     // A hyphen at the cut goes away when the book writes the word without it somewhere else.
     const [, l] = a.text.match(/(\p{L}+)-$/u) || [], r = b.text.match(/^\p{L}+/u)?.[0], glue = /[-—]$/.test(a.text) || /^—/.test(b.text) ? '' : ' ';
     if (l && r && known(l + r)) { a.text = a.text.slice(0, -1); a.marks = a.marks.map(m => ({ ...m, e: Math.min(m.e, a.text.length) })).filter(m => m.e > m.s); }
