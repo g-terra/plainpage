@@ -197,6 +197,9 @@ faults around and removed almost none, because the page model compares a line wi
 - A file is text and pictures, never a program: scripts, macros, style sheets and addresses on the internet are not used. Pictures are shown from the file only.
   A link is opened only after the reader has seen its address and said yes.
 - Nothing is left out in silence. A picture, chart or film that cannot be shown leaves a note in its place, and "About this file" lists them.
+- Some EPUB books were made out of a PDF by a program, which ends a paragraph wherever a page ended. A paragraph that stops without an end and goes on
+  with a small letter is put together again: always where such a page begins, elsewhere only in a book that shows at least three of these cuts, because verse
+  also has lines that begin with small letters. A cut exactly between two sentences cannot be told from a real new paragraph and stays.
 - Footnotes from another part of the file move behind the paragraph that calls them, so they fold like the ones of a PDF.
 - Chapters come from the contents of the book. The parts inside a chapter are listed only where it is long, because each entry begins on a new page.
 - A table is text here, not a picture. Where its columns would get too narrow it is read row by row, with the name of the column before each cell.

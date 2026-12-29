@@ -70,3 +70,35 @@ test('a protected book is refused, scrambled typefaces are not', async () => {
   await assert.rejects(readBook(book(files, lock('http://www.w3.org/2001/04/xmlenc#aes128-cbc')), 'x.epub'), { name: 'ProtectedError' }); assert.equal((await readBook(book(files, lock('http://www.idpf.org/2008/embedding')), 'x.epub')).blocks.length, 1);
   await assert.rejects(readBook(book({ 'c1.xhtml': '<body></body>' }), 'x.epub'), { name: 'EmptyError' });
 });
+// Books that a program made out of a PDF: a paragraph ends wherever a page of the PDF ended, and sometimes in the middle of a page.
+const pageAt = n => `<a id="p${n}"></a>`, cutBook = body => readBook(book({ 'c1.xhtml': `<body>${body}</body>` }), 'x.epub');
+const CUTS = `<p>Smell the onion, the sour</p><p>${pageAt(44)}sweetness of <i>wine</i>. See her eyes. </p><p>The gun went</p><p>${pageAt(45)}off. </p><p>He has lost the wine-</p><p>${pageAt(46)}sleepiness. </p>`;
+test('EPUB made from a PDF: a paragraph cut by the end of a page is one again', async () => {
+  const d = await cutBook(CUTS);
+  assert.deepEqual(show(d), ['para: Smell the onion, the sour sweetness of wine. See her eyes.', 'para: The gun went off.', 'para: He has lost the wine-sleepiness.']);
+  const [m] = d.blocks[0].marks; assert.equal(d.blocks[0].text.slice(m.s, m.e), 'wine'); assert.deepEqual(d.blocks.map(b => b.id), [0, 1, 2]);
+  assert.deepEqual(show(await cutBook(`<p>There is nothing that Daniela or</p><p>${pageAt(3)}Charlie can do. </p>`)), ['para: There is nothing that Daniela or Charlie can do.']);
+  assert.deepEqual(show(await cutBook(`<p>An exam-</p><p>${pageAt(3)}ple. </p><p>One more example. </p>`)), ['para: An example.', 'para: One more example.']);
+});
+test('EPUB made from a PDF: cuts inside a page are closed as well, real paragraphs stay apart', async () => {
+  const d = await cutBook(CUTS + '<p>It is hard not</p><p>to</p><p>get</p><p>attached. </p><p>We leave the way we enter</p><p>—alone. </p><p>He says,</p><p>“Wait.” </p><p>I wonder—</p><p>What now? </p><p>DANI</p><p>Hello there </p><p>Wait… </p><p>no. </p><p>ISBN 978</p><p>ebook ISBN 979</p>');
+  assert.deepEqual(show(d).slice(3), ['para: It is hard not to get attached.', 'para: We leave the way we enter—alone.', 'para: He says, “Wait.”', 'para: I wonder—', 'para: What now?', 'para: DANI', 'para: Hello there', 'para: Wait…', 'para: no.', 'para: ISBN 978', 'para: ebook ISBN 979']);
+});
+test('EPUB made from a PDF: a cut before a capital letter, where nothing else is possible', async () => {
+  const long = 'He was a guest lecturer for many years at a number of very old and very well known places, among them Harvard, Princeton, UC';
+  assert.deepEqual(show(await cutBook(CUTS + `<p>Welcome</p><p>to</p><p>‘Entanglement.’ </p><p>He taught at the</p><p>old UC</p><p>Berkeley </p><p>Contents </p><p>${long}</p><p>Berkeley. </p><p>Part One</p><p>Chicago </p>`)).slice(3), ['para: Welcome to ‘Entanglement.’', 'para: He taught at the old UC Berkeley', 'para: Contents', `para: ${long} Berkeley.`, 'para: Part One', 'para: Chicago']);
+  assert.equal((await cutBook(`<p>Welcome to</p><p>‘Entanglement.’</p><p>${long}</p><p>Berkeley.</p>`)).blocks.length, 4);
+});
+test('EPUB: new pages between whole paragraphs, headings, pictures and verse are left alone', async () => {
+  assert.deepEqual(show(await cutBook(`<p>The end.</p><p>${pageAt(2)}A start.</p><p>so much depends</p><p>upon</p><h2>a red wheel</h2><p>${pageAt(3)}barrow</p>`)), ['para: The end.', 'para: A start.', 'para: so much depends', 'para: upon', 'heading2: a red wheel', 'para: barrow']);
+});
+test('EPUB made from a PDF: a chapter and a footnote keep their places in a closed paragraph', async () => {
+  const d = await readBook(book({ 'nav.xhtml': '<nav epub:type="toc"><ol><li><a href="c1.xhtml">First</a></li><li><a href="c1.xhtml#p9">Second</a></li></ol></nav>',
+    'c1.xhtml': `<body><p>Start.</p><p>One long</p><p>${pageAt(9)}line<a epub:type="noteref" href="#n1">1</a>.</p><aside epub:type="footnote" id="n1"><p>1. The note.</p></aside></body>` }), 'x.epub');
+  assert.deepEqual(show(d), ['para: Start.', 'para: One long line1.', 'note: 1 The note.']); const [n] = d.blocks[1].notes; assert.equal(d.blocks[1].text.slice(n.s, n.e), '1'); assert.deepEqual(d.sections.map(s => s.title), ['First', 'Second']);
+});
+test('EPUB made from a PDF: one closed cut does not pull the next lines in', async () => {
+  const long = 'A stream of missed calls and new texts was waiting on the phone when she looked at it, all of them from 773, 847, and 312', list = ['ISBN 978', 'Contents', 'Chapter One', 'Chapter Two'];
+  const d = await cutBook(CUTS + `<p>${long}</p><p>Chicago numbers. </p><p>${long.slice(0, -28)}, in the end, all of them from the record at 2015040107</p>` + list.map(t => `<p>${t}</p>`).join(''));
+  assert.deepEqual(show(d).slice(3), [`para: ${long} Chicago numbers.`, `para: ${long.slice(0, -28)}, in the end, all of them from the record at 2015040107`, ...list.map(t => 'para: ' + t)]);
+});

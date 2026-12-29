@@ -11,3 +11,7 @@ test('two paragraphs circled twice stay one highlight, and take the small ones i
 test('eraser finds touched highlights', () => assert.deepEqual(touching([M('a', 0, 10), M('b', 30, 40)], [{ block: 1, s: 5, e: 20 }]), ['a']));
 test('highlights follow their words when an article is rebuilt', () => { const old = [{ id: 0, text: 'aa' }, { id: 1, text: 'the cat sat' }, { id: 2, text: 'half a' }], now = [{ id: 0, text: 'aa' }, { id: 1, text: 'note' }, { id: 2, text: 'the cat sat' }, { id: 3, text: 'x half a sentence' }]; const r = remap([M('a', 4, 7), M('b', 0, 6, { block: 2 })], old, now); assert.deepEqual(r.map(m => now[m.block].text.slice(m.s, m.e)), ['cat', 'half a']); });
 test('a quick stroke reaches the point where the pen lifts, with its last pressure', () => { const l = [[0, 0, 0.8]]; assert.equal(lift(l, [50, 0, 0.5], 0.6), true); assert.deepEqual(l.at(-1), [50, 0, 0.8]); assert.equal(lift(l, [50.1, 0, 0.5], 0.6), false); assert.equal(l.length, 2); });
+test('a saved place goes to its own paragraph when an article is rebuilt, not to an equal one far away', () => {
+  const b = l => l.map((text, id) => ({ id, text })), old = b(['I nod.', 'a', 'b', 'the sour', 'sweetness', 'c', 'I nod.']), now = b(['I nod.', 'a', 'b', 'the sour sweetness', 'c', 'I nod.']);
+  assert.equal(remap([{ block: 6, s: 0, e: 1 }], old, now)[0].block, 5); assert.equal(remap([{ block: 0, s: 0, e: 1 }], old, now)[0].block, 0); assert.equal(remap([{ block: 4, s: 0, e: old[4].text.length }], old, now)[0].block, 3);
+});

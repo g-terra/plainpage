@@ -17,7 +17,7 @@ export function remap(marks, before, after) {
   const home = new Map();
   return marks.map(m => {
     const old = before[m.block], words = old?.text.slice(m.s, m.e) || ''; let at = home.get(m.block);
-    if (at === undefined) { at = after.findIndex(b => b.text === old?.text); home.set(m.block, at); }
+    if (at === undefined) { at = -1; after.forEach((b, i) => { if (b.text === old?.text && (at < 0 || Math.abs(i - m.block) < Math.abs(at - m.block))) at = i; }); home.set(m.block, at); }
     if (at >= 0) return { ...m, block: at };
     const near = after.filter(b => words && b.text.includes(words)).sort((a, b) => Math.abs(a.id - m.block) - Math.abs(b.id - m.block))[0];
     if (near) { const s = near.text.indexOf(words); return { ...m, block: near.id, s, e: s + words.length }; }
