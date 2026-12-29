@@ -24,7 +24,7 @@ import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './le
 import { isLoop, circled } from './lasso.js';
 
 const native = window.PlainpageNative; // present only inside the Android app
-const VERSION = 23, OTHERS = 1; // raise when conversion rules change, so saved articles are rebuilt: for PDFs, and for all other files
+const VERSION = 23, OTHERS = 2; // raise when conversion rules change, so saved articles are rebuilt: for PDFs, and for all other files
 const newest = kind => kind ? OTHERS : VERSION;
 const at = p => new URL(p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = at('./pdf4/pdf.worker.min.mjs');

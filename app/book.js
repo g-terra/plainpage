@@ -12,6 +12,30 @@ const STYLE = { b: 'b', strong: 'b', i: 'i', em: 'i', cite: 'i', dfn: 'i', var: 
 const typeOf = n => `${n.attrs['epub:type'] || ''} ${n.attrs.role || ''}`;
 const NOTES = /\b(?:foot|end|rear)notes?\b|\bdoc-(?:foot|end)notes?\b|\brearnote\b/;
 
+// Programs that make a book out of a PDF end a paragraph wherever a page ended, and sometimes in the middle of one. The new page begins
+// with an empty place mark such as <a id="p44">. A sentence that stops without an end and goes on in the next paragraph is one paragraph.
+const PAGE = /^(?:p|pg|page)?[-_]?\d+$/i, ENDED = /[.!?…:;][”’"')\]]*$/, GOES_ON = /^[“‘"'(]*(?!\p{Ll}\d)\p{Ll}|^—[\p{Ll}”’"]/u;
+const HANGS = /\s(?:a|an|the|and|or|but|nor|of|to|in|on|at|by|for|from|with|as|than|that|my|your|his|her|its|our|their)$/;
+const cutAt = (a, b, cut) => { // does the text of `a` go on in `b`? `cut`: this book was seen to be cut
+  if (a?.type !== 'para' || b.type !== 'para' || a.aside || b.aside || a.foot || b.foot || a.depth !== b.depth || !/\p{L}/u.test(a.text) || ENDED.test(a.text)) return false;
+  if (/\d$/.test(a.text) && !/(^|\s)\p{Ll}{2}/u.test(a.text)) return false; // a number in a list of numbers
+  return GOES_ON.test(b.text) || /,$/.test(a.text) && /^[“‘"]/.test(b.text) || !!(b.page || cut) && HANGS.test(a.text) || !!cut && a.text.length > 100 && /[\p{L}\d,]$/u.test(a.text);
+};
+function closeCuts(list, ids, first) {
+  // Inside a page only where the book shows that it was cut: lines of verse may begin with small letters, too.
+  const cut = list.filter((b, i) => b.page && cutAt(list[i - 1], b)).length > 2, out = [], into = new Map(); let words = null;
+  const known = w => (words ||= new Set(list.flatMap(b => b.text.toLowerCase().match(/\p{L}+/gu) || []))).has(w.toLowerCase());
+  for (const b of list) {
+    const a = out.at(-1); if (!(b.page || cut) || !cutAt(a, b, cut)) { out.push(b); continue; }
+    // A hyphen at the cut goes away when the book writes the word without it somewhere else.
+    const [, l] = a.text.match(/(\p{L}+)-$/u) || [], r = b.text.match(/^\p{L}+/u)?.[0], glue = /[-—]$/.test(a.text) || /^—/.test(b.text) ? '' : ' ';
+    if (l && r && known(l + r)) { a.text = a.text.slice(0, -1); a.marks = a.marks.map(m => ({ ...m, e: Math.min(m.e, a.text.length) })).filter(m => m.e > m.s); }
+    const both = joined([a, b], 'para', glue); if (!(a.lines || b.lines)) delete both.lines; Object.assign(a, both); into.set(b, a);
+  }
+  if (into.size) for (const map of [ids, first]) for (const [k, b] of map) if (into.has(b)) map.set(k, into.get(b));
+  for (const b of list) delete b.page; return out;
+}
+
 export async function readBook(bytes, name) {
   const zip = openZip(bytes), bad = why => Object.assign(new Error(why), { name: 'ArchiveError' });
   const locks = await zip.text('META-INF/encryption.xml'); // letters of the book's own typefaces may be scrambled: they are not used here
@@ -38,7 +62,7 @@ export async function readBook(bytes, name) {
   }
   for (const b of out) if (b.calls) { b.calls = b.calls.filter(c => !c.off); if (!b.calls.length) delete b.calls; }
   for (const n of used) { const key = ctx.calls.find(c => c.call.note === n).call.key.replace(/[[\]().]/g, ''), cut = n.text.match(new RegExp(`^[\\[(\\s]*${key.replace(/[*+?^${}|\\/]/g, '\\$&')}(?!\\d)[\\]).:\\s]*`))?.[0].length || 0; n.text = n.text.slice(cut).replace(/\s*[↩↑⏎]\uFE0E?\s*$/, ''); n.marks = n.marks.map(m => ({ ...m, s: Math.max(0, m.s - cut), e: Math.min(m.e - cut, n.text.length) })).filter(m => m.e > m.s); delete n.calls; }
-  const list = out.filter(b => !used.has(b) && !(b.aside && !b.img)), left = out.filter(b => b.aside && !used.has(b)).length;
+  const list = closeCuts(out.filter(b => !used.has(b) && !(b.aside && !b.img)), ctx.ids, first), left = out.filter(b => b.aside && !used.has(b)).length;
   // A heading "Notes" with nothing left under it goes away as well.
   for (let i = list.length - 1; i >= 0; i--) if (used.size && list[i].type === 'heading' && /^(foot|end)?notes?$/i.test(list[i].text) && (!list[i + 1] || list[i + 1].type === 'heading' && list[i + 1].level <= list[i].level)) list.splice(i, 1);
   const starts = chaptersOf(await contentsOf(zip, items, spine), list, ctx, first);
@@ -68,11 +92,11 @@ function chaptersOf(toc, list, ctx, first) {
 }
 
 async function blocksIn(node, ctx) {
-  const out = []; let line = null, late = [];
+  const out = []; let line = null, late = [], page = false; // page: a page of the PDF behind this book begins here
   const mark = b => { for (const id of ctx.waiting.splice(0)) if (!ctx.ids.has(id)) ctx.ids.set(id, b); return b; };
-  const close = (type = 'para', more) => { if (line) { const b = line.block(type, more); if (b.text) { for (const p of line.late || []) { const c = b.calls?.find(c => c.key === p.call.key && c.to === p.call.to); if (c) ctx.calls.push({ b, call: c, to: p.to, sure: p.sure }); } mark(b); out.push(b); } } out.push(...late); late = []; line = null; };
+  const close = (type = 'para', more) => { if (line) { const b = line.block(type, more); if (b.text) { for (const p of line.late || []) { const c = b.calls?.find(c => c.key === p.call.key && c.to === p.call.to); if (c) ctx.calls.push({ b, call: c, to: p.to, sure: p.sure }); } if (page) b.page = true; page = false; mark(b); out.push(b); } } out.push(...late); late = []; line = null; };
   const start = () => line ||= new Line();
-  const keep = n => { if (n.attrs.id) ctx.waiting.push(ctx.path + '#' + n.attrs.id); if (n.name === 'a' && n.attrs.name) ctx.waiting.push(ctx.path + '#' + n.attrs.name); };
+  const keep = n => { if (n.name === 'a' && !n.attrs.href && PAGE.test(n.attrs.id || n.attrs.name || '') && !line?.text.trim()) page = true; if (n.attrs.id) ctx.waiting.push(ctx.path + '#' + n.attrs.id); if (n.name === 'a' && n.attrs.name) ctx.waiting.push(ctx.path + '#' + n.attrs.name); };
   async function inline(n, on) {
     if (typeof n === 'string') { if (line || n.trim()) start().add(n, on); return; } if (SKIP.has(n.name) || /\bpagebreak\b/.test(typeOf(n))) { if (n.name !== 'rt') keep(n); if (['audio', 'video', 'object', 'iframe'].includes(n.name)) late.push(gone(n.name === 'audio' ? 'A sound' : n.name === 'video' ? 'A film' : 'A part')); return; }
     keep(n);
