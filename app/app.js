@@ -283,7 +283,7 @@ function folderSheet(name, list, other = 0) {
 }
 async function load(id, hit, stay) {
   rec = await store.getDoc(id); hideUndo();
-  if (rec.back) { rec.pos = { ...rec.back, pct: rec.pos.pct }; delete rec.back; } // closed while looking something up
+  if (rec.back) { const { text, ...p } = rec.back; if (text) delete rec.view; rec.pos = { ...p, pct: rec.pos.pct }; delete rec.back; } // closed while looking something up
   const bytes = await store.getFile(id);
   if (rec.v !== newest(rec.kind)) {
     const was = rec.data; say('Updating this article to the newest conversion…'); rec.data = rec.kind ? await buildAs(rec.kind, bytes, rec.name, rec.encoding) : await build(bytes, rec.name, was.layout); doneLooking(); rec.v = newest(rec.kind);
@@ -301,11 +301,11 @@ async function load(id, hit, stay) {
   places.clear(); leaves.clear(); zoom = 1; orig = rec.view === 'pdf'; if (orig) { one = false; if (compare) setCompare(false, true); }
   owned = ownedNotes(rec.data.blocks); peek = false; rec.opened = Date.now(); await store.putDoc(rec); say('');
   // Only a PDF has an original page to show. Pictures of the other files come out of the file when they are needed.
-  if (rec.kind && compare) setCompare(false, true); dropPictures(); pdf = rec.kind ? null : await openPdf(bytes); parts = ['epub', 'docx'].includes(rec.kind) ? openZip(bytes) : null;
+  if (rec.kind && compare) setCompare(false, true); dropPictures(); pdf = rec.kind ? null : await openPdf(bytes); labels = pdf ? await pdf.getPageLabels().catch(() => null) : null; parts = ['epub', 'docx'].includes(rec.kind) ? openZip(bytes) : null;
   mainNav(); $('#reader').hidden = false; document.title = rec.title;
   await loadFonts(); // before the first page is laid out: letters that arrive later would change the number of pages
   applyChrome(); flow.hidden = orig; $('#leaf').hidden = $('#zoom').hidden = !orig; // an article left in the original view opens in it
-  if (hit) { if (begun(rec) && !isRead(rec)) { wayBack = { ...rec.pos }; turned = 0; } goTo(hit); }
+  if (hit) { if (begun(rec) && !isRead(rec)) { wayBack = { ...rec.pos, text: !orig }; turned = 0; } goTo(hit); }
   else showSection(Math.min(rec.pos.sec, rec.data.sections.length - 1), rec.pos.block, false, rec.pos.at, true);
 }
 const loadFonts = () => Promise.all([set.font, 'Atkinson'].flatMap(f => ['', 'bold '].map(w => document.fonts.load(`${w}20px ${f}`, 'aąő')))).catch(e => console.warn(e));
@@ -366,17 +366,33 @@ function fill(node, b, from = 0, to = b.text.length) {
     for (const m of hl) if (m.id && m.e === e && m.last && (m.note || m.ink)) node.append(Object.assign(el('button', { className: 'pin', type: 'button', textContent: 'my note' }), { pin: m.id }));
   }
 }
+// A tapped picture opens large. With a keyboard: Tab to it, then Enter.
+function enlarges(n, b) { n.tabIndex = 0; n.classList.add('opens'); n.title = 'Tap to enlarge'; n.setAttribute('role', 'button'); n.onclick = e => { if (pick || !getSelection().isCollapsed) return; e.stopPropagation(); largeSheet(b); }; n.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); largeSheet(b); } }; }
+const partName = b => b.text.match(/^\s*(?:(?:supplementary|extended data)\s+)?(?:table|fig(?:ure|\.)?|scheme|box|chart)\s*[\w.-]*\d/i)?.[0].trim() || (b.type === 'table' ? 'Table' : b.type === 'math' ? 'Equation' : 'Picture');
+function largeSheet(b) {
+  hidePick(); const c = b.crop && (b.crop.as || b.crop), ratio = c ? (c.x2 - c.x) / (c.y2 - c.y) : b.w / b.h, box = el('div', { className: 'large', tabIndex: 0 }), pic = c ? el('canvas') : el('img', { alt: b.alt || b.text || 'Picture' }); let by = 1, turnNo = 0;
+  pic.setAttribute('aria-label', b.inside || b.text || 'Picture'); if (c) pic.setAttribute('role', 'img'); else pic.src = blobs.get(b.img) || ''; box.append(pic);
+  const less = act('zoomout', 'Smaller', () => size(by / 1.5)), more = act('zoomin', 'Larger', () => size(by * 1.5));
+  const size = async to => {
+    const was = [(box.scrollLeft + box.clientWidth / 2) / (box.scrollWidth || 1), (box.scrollTop + box.clientHeight / 2) / (box.scrollHeight || 1)], token = ++turnNo; by = Math.min(5.1, Math.max(1, to)); less.disabled = by <= 1; more.disabled = by >= 5;
+    const w = Math.max(80, Math.min(box.clientWidth, box.clientHeight * ratio)) * by; pic.style.width = w + 'px'; pic.style.height = w / ratio + 'px'; box.scrollLeft = was[0] * box.scrollWidth - box.clientWidth / 2; box.scrollTop = was[1] * box.scrollHeight - box.clientHeight / 2;
+    if (c) { const sharp = el('canvas'); await paint(sharp, b.crop, w).catch(console.error); if (token === turnNo && pic.isConnected) { pic.width = sharp.width; pic.height = sharp.height; pic.getContext('2d').drawImage(sharp, 0, 0); } }
+  };
+  openSheet(partName(b), box, el('div', { className: 'row' }, less, more, ...(c ? [act('page', 'Original page', atOriginal(b))] : [])), ...(b.text ? [el('p', { className: 'small', textContent: b.text })] : [])); sheet.className = 'big'; size(1);
+}
+// Show something on its printed page, with the way back to the text.
+const atOriginal = b => jump(() => { if (!orig) { one = false; orig = true; rec.view = 'pdf'; if (compare) setCompare(false, true); flow.hidden = true; $('#leaf').hidden = $('#zoom').hidden = false; } showSection(Math.max(0, rec.data.sections.findIndex(s => b.id >= s.from && b.id <= s.to)), b.id); });
 function blockNode(b, W, H) {
   let n;
   if (b.crop) {
     const c = b.crop.as || b.crop, ratio = (c.x2 - c.x) / (c.y2 - c.y), w = Math.min(W, H * 0.72 * ratio, b.type === 'math' ? (c.x2 - c.x) * set.size / 10 : 1e9);
     const cv = el('canvas'); cv.style.width = w + 'px'; cv.style.height = w / ratio + 'px'; cv.crop = b.crop; cv.cssW = w;
-    cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', b.inside || b.text);
+    cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', b.inside || b.text); if (b.type !== 'math') enlarges(cv, b);
     n = el('figure', {}, cv);
     if (b.type !== 'math') { const cap = el('figcaption'); fill(cap, b); n.append(cap); }
   } else if (b.type === 'figure') {
     // A picture from a book or a Word file, or the words that say what could not be shown.
-    let pic; if (b.gone) pic = el('p', { className: 'gone', textContent: b.gone }); else { const w = Math.min(W, b.w, H * 0.72 * b.w / b.h); pic = el('img', { alt: b.alt || b.text || 'Picture', width: Math.round(w), height: Math.round(w * b.h / b.w) }); pic.from = b; }
+    let pic; if (b.gone) pic = el('p', { className: 'gone', textContent: b.gone }); else { const w = Math.min(W, b.w, H * 0.72 * b.w / b.h); pic = el('img', { alt: b.alt || b.text || 'Picture', width: Math.round(w), height: Math.round(w * b.h / b.w) }); pic.from = b; enlarges(pic, b); }
     const cap = el('figcaption'); fill(cap, b); n = el('figure', {}, pic, ...(b.text ? [cap] : []));
   } else if (b.type === 'table') n = tableNode(b, W);
   else {
@@ -478,7 +494,7 @@ function ends(first, last) {
   atEnd = last; $('#prev').disabled = first; const b = $('#next'), t = last ? 'Finish' : 'Next'; b.querySelector('span').textContent = t; b.ariaLabel = b.title = last ? 'Finish' : 'Next page'; b.classList.toggle('primary', last); b.classList.toggle('plain', !last);
 }
 // Go somewhere else in the article, and remember the place for a while.
-const jump = fn => () => { sheet.close(); wayBack ??= { ...rec.pos }; turned = 0; fn(); };
+const jump = fn => () => { sheet.close(); wayBack ??= { ...rec.pos, text: !orig }; turned = 0; fn(); };
 // A thin line beside the paragraph where reading stopped, until the page is turned. It stands outside the text, so nothing moves.
 let spot = null;
 function drawSpot() {
@@ -486,7 +502,7 @@ function drawSpot() {
   const r = [...flow.querySelector(`[data-b="${spot}"]`)?.getClientRects() || []].find(r => r.right > f.left + 2 && r.left < f.right - 2 && r.height); if (!r) return;
   const n = el('i', { id: 'spot' }); Object.assign(n.style, { left: f.left - 11 + 'px', top: r.top + 'px', height: r.height + 'px' }); $('#page').append(n);
 }
-function aside() { hidePick(); if (wayBack) { const p = rec.pos = wayBack; wayBack = null; found = null; spot = p.block; showSection(p.sec, p.block, false, p.at, true); } else setOne(false); }
+function aside() { hidePick(); if (wayBack) { const { text, ...p } = wayBack; rec.pos = p; wayBack = null; if (text && orig) { orig = false; rec.view = undefined; } found = null; spot = p.block; showSection(p.sec, p.block, false, p.at, true); } else setOne(false); }
 const setOne = v => { if (one && !v) spot = rec.pos.block; one = v; showSection(sec, rec.pos.block, false, rec.pos.at, true); }; // the place stays put, so switching back shows the same words
 function go(keep) {
   flow.scrollLeft = page * step;
@@ -777,7 +793,7 @@ function setPick(ranges, group) {
   const box = marker.getBoundingClientRect();
   if ([...$('#page').querySelectorAll('.pick')].some(n => [...n.getClientRects()].some(q => q.bottom > box.top && q.left >= 0 && q.left < innerWidth))) marker.classList.add('top');
 }
-function hidePick() { const old = pick?.ranges || []; pick = null; marker.hidden = true; if (rec && old.length) redraw(old.map(r => r.block)); }
+function hidePick() { const old = pick?.ranges || []; pick = null; byKeys = false; marker.hidden = true; if (rec && old.length) redraw(old.map(r => r.block)); }
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 function highlight(ranges, wait) {
   const before = rec.marks; rec.marks = addMark(before, ranges, newId());
@@ -815,9 +831,29 @@ function takeSelection() {
   const r = rangesFrom(s); if (!r.length) return; s.removeAllRanges(); setPick(r);
 }
 flow.addEventListener('scroll', () => { if (Math.abs(flow.scrollLeft - page * step) > 1) flow.scrollLeft = page * step; });
+// The words of the article, with the references as printed.
+const pickedText = () => pick.ranges.map(r => rec.data.blocks[r.block].text.slice(r.s, r.e)).join('\n');
+async function copyPick() {
+  const words = pickedText(); hidePick(); let done = true;
+  try { await navigator.clipboard.writeText(words); } catch { // no permission, or a page without a safe connection
+    const box = el('textarea', { value: words }); box.style.position = 'fixed'; box.style.opacity = 0; document.body.append(box); box.select(); done = document.execCommand('copy'); box.remove(); }
+  told = done ? 'Copied' : 'Could not copy'; sayPages();
+}
+document.addEventListener('copy', e => { if (!pick || sheet.open || !getSelection().isCollapsed) return; e.preventDefault(); e.clipboardData.setData('text/plain', pickedText()); told = 'Copied'; sayPages(); });
+// Marking with the keyboard: M picks the first sentence of the page, the arrows go on by one, Enter highlights it.
+let byKeys = false;
+function pickKey(d) {
+  const seen = visible().map(n => orig ? n.id : +n.dataset.b).filter(i => { const b = rec.data.blocks[i]; return b.text && b.type !== 'math'; }); if (!seen.length) return;
+  const cut = (i, at) => ({ block: i, ...sentenceAt(rec.data.blocks[i], at) }), now = byKeys && pick?.ranges[0]; let next;
+  if (!now) { const t = topOf(seen[0]); next = cut(seen[0], t.at || 0); }
+  else if (d > 0) { const rest = rec.data.blocks[now.block].text.slice(now.e), more = rest.search(/\S/); next = more >= 0 ? cut(now.block, now.e + more) : seen[seen.indexOf(now.block) + 1] !== undefined ? cut(seen[seen.indexOf(now.block) + 1], 0) : null; }
+  else { const before = rec.data.blocks[now.block].text.slice(0, now.s).trimEnd().length, up = seen[seen.indexOf(now.block) - 1]; next = before ? cut(now.block, before - 1) : up !== undefined ? cut(up, rec.data.blocks[up].text.length) : null; }
+  if (next) { setPick([next]); byKeys = true; }
+}
 marker.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !pick) return;
   if (b.dataset.act === 'highlight') { const r = pick.ranges; hidePick(); highlight(r); }
+  else if (b.dataset.act === 'copy') copyPick();
   else if (b.dataset.act === 'note') pick.group ? noteSheet(pick.group) : noteSheet(markForNote(), true);
   else if (b.dataset.act === 'remove') { const g = pick.group; hidePick(); removeMark(g); } else hidePick();
 });
@@ -826,7 +862,7 @@ marker.addEventListener('click', e => {
 // One window at a time: a step inside it replaces what it shows, and Close, Escape or Back returns to the step before.
 let up = null; const upTo = fn => { up = fn; }, dismiss = () => up ? up() : sheet.close();
 function openSheet(title, ...kids) {
-  up = null; $('#sheetbody').replaceChildren(el('div', { className: 'sheethead' }, el('h2', { textContent: title, tabIndex: -1 }), only('close', 'Close', () => dismiss())), ...kids);
+  up = null; sheet.className = ''; $('#sheetbody').replaceChildren(el('div', { className: 'sheethead' }, el('h2', { textContent: title, tabIndex: -1 }), only('close', 'Close', () => dismiss())), ...kids);
   if (!sheet.open) { clock.stop(); sheet.showModal(); } sheet.scrollTop = 0; $('#sheetbody h2').focus();
 }
 // A question before something is changed. The safe answer comes first and has the focus.
@@ -889,7 +925,8 @@ function report() {
   if (toc) lines.push(`${plural(toc, 'line')} of the printed contents list replaced by the Contents menu.`);
   if (rec.data.blocks.some(b => b.text.includes('▯'))) lines.push('▯ marks a symbol this PDF stores without a readable code. Compare with the original page to see it.');
   const d = el('details', {}, el('summary', { textContent: 'Show the text that was left out' }), ...heads.slice(0, 300).map(r => el('p', { className: 'small', textContent: `Page ${r.page}: ${r.text}` })));
-  openSheet('What was changed in this PDF', ...lines.map(t => el('p', { textContent: t })), ...(heads.length ? [d] : []));
+  const kept = rec.data.blocks.filter(b => b.crop && b.type !== 'math' || b.type === 'table'), list = listOf(kept.map(b => [`${partName(b)}, page ${pageName(b.crop?.page || b.page)}`, atOriginal(b)])); for (const n of list.querySelectorAll('button')) n.dataset.part = '';
+  openSheet('What was changed in this PDF', ...lines.map(t => el('p', { textContent: t })), ...(kept.length ? [el('h3', { textContent: 'Tables and figures' }), el('p', { textContent: 'Rebuilding can cut a table or a figure in the wrong place. Tap one to compare it with the printed page.' }), list] : []), ...(heads.length ? [d] : []));
 }
 // Sliders show their effect in the preview at once. `done` runs when the finger lifts: in an article, the page is laid out again.
 function slider(name, key, show, done = () => {}) {
@@ -959,27 +996,39 @@ function drawInk(cv, ink) {
   const g = cv.getContext('2d'); g.setTransform(cv.width, 0, 0, cv.width, 0, 0); g.lineCap = g.lineJoin = 'round';
   for (const s of ink) drawStroke(g, s, 2.8 / w);
 }
-// Where a mark stands, in words that fit the file.
-const placeOf = m => { if (!rec.kind) return `Page ${m.page}`; const S = rec.data.sections[m.sec], n = S.title === 'Start' ? 'Title page' : S.title; return rec.kind === 'txt' ? `Paragraph ${m.block + 1}` : n.length > 60 ? n.slice(0, 58) + '…' : n; };
-function markList() {
-  return [...new Set(rec.marks.map(m => m.id))].map(id => { const all = rec.marks.filter(m => m.id === id).sort((a, b) => a.block - b.block || a.s - b.s), last = all.find(m => m.last); return { id, note: last.note, ink: last.ink, block: all[0].block, s: all[0].s, text: quote(id), sec: rec.data.sections.findIndex(s => all[0].block >= s.from && all[0].block <= s.to), page: rec.data.blocks[all[0].block].page }; }).sort((a, b) => a.block - b.block || a.s - b.s);
+// The pages a mark is printed on. A paragraph can run over two pages, so the letters themselves are looked up.
+const marked = new Map(); let labels = null; // the page numbers a PDF gives itself, when they differ from counting
+async function findPages() {
+  marked.clear(); if (rec.kind) return;
+  for (const m of rec.marks) { const b = rec.data.blocks[m.block]; let all = [b.page];
+    if (!b.made && new Set(b.boxes.map(x => x.page)).size > 1) try { const on = (await placesOf(b)).slice(m.s, m.e).filter(Boolean).map(c => c.page); if (on.length) all = on; } catch (e) { console.error(e); }
+    marked.set(m.id, [...(marked.get(m.id) || []), ...all]); }
 }
-function notes() {
+const pageName = n => labels?.[n - 1] && labels[n - 1] !== String(n) ? `${labels[n - 1]} (${n} in the file)` : n;
+const OLD = { evidence: 'Evidence', question: 'Question', key: '', note: '' }; // the first versions had several kinds of marks
+// Where a mark stands, in words that fit the file.
+const placeOf = m => { if (!rec.kind) { const a = Math.min(...m.pages), z = Math.max(...m.pages); return a === z ? `Page ${pageName(a)}` : `Pages ${pageName(a)} to ${pageName(z)}`; } const S = rec.data.sections[m.sec], n = S.title === 'Start' ? 'Title page' : S.title; return rec.kind === 'txt' ? `Paragraph ${m.block + 1}` : n.length > 60 ? n.slice(0, 58) + '…' : n; };
+function markList() {
+  return [...new Set(rec.marks.map(m => m.id))].map(id => { const all = rec.marks.filter(m => m.id === id).sort((a, b) => a.block - b.block || a.s - b.s), last = all.find(m => m.last); return { id, note: last.note, ink: last.ink, block: all[0].block, s: all[0].s, text: quote(id), sec: rec.data.sections.findIndex(s => all[0].block >= s.from && all[0].block <= s.to), pages: marked.get(id) || [rec.data.blocks[all[0].block].page], sort: OLD[last.kind] || '' }; }).sort((a, b) => a.block - b.block || a.s - b.s);
+}
+async function notes() {
+  const r = rec; await findPages(); if (rec !== r) return;
   const all = markList(), books = (rec.notebook || []).map((b, i) => [b, i]).filter(([b]) => b.ink.length);
   const bookList = books.length ? [el('h3', { textContent: 'Notebook' }), listOf(books.map(([b, i]) => [`Page ${i + 1}, started in: ${sectionName(rec, rec.data.sections[b.from]?.from ?? 0)}`, () => { sheet.close(); openNotebook(i); }]))] : [];
   if (!all.length && books.length) return openSheet('Marks and notes', ...bookList);
-  if (!all.length) return openSheet('Marks and notes', el('p', { textContent: 'Nothing marked yet. Draw the pen along the words, or draw a loop around them. You can also tap a sentence.' }));
+  if (!all.length) return openSheet('Marks and notes', el('p', { textContent: 'Nothing marked yet. Draw the pen along the words, or draw a loop around them. You can also tap a sentence, or press M on a keyboard.' }));
   const ul = el('ul', { className: 'list' }, ...all.map(m => {
-    const b = el('button', { onclick: jump(() => { showSection(m.sec, m.block, false, m.s); openHidden(m.block); }) }, el('b', { textContent: placeOf(m) }), el('div', { textContent: m.text }));
+    const b = el('button', { onclick: jump(() => { showSection(m.sec, m.block, false, m.s); openHidden(m.block); }) }, el('b', { textContent: placeOf(m) + (m.sort ? `, ${m.sort}` : '') }), el('div', { textContent: m.text }));
     if (m.note) b.append(el('div', {}, el('b', { textContent: 'Note: ' }), m.note));
     if (m.ink) { const cv = el('canvas', { className: 'inkimg' }); b.append(cv); requestAnimationFrame(() => { cv.style.height = cv.clientWidth * 220 / 560 + 'px'; drawInk(cv, m.ink); }); }
     return el('li', {}, b);
   }));
   openSheet('Marks and notes', act('save', 'Save as a text file', exportNotes), ...bookList, ...(books.length ? [el('h3', { textContent: 'Marked passages' })] : []), ul);
 }
-function exportNotes() {
+async function exportNotes() {
+  await findPages();
   let out = `# ${rec.title}\n`, s = -1;
-  for (const m of markList()) { if (m.sec !== s) { s = m.sec; out += `\n## ${rec.data.sections[s].title}\n`; } out += `\n${placeOf(m)}\n\n> ${m.text.replace(/\n/g, '\n> ')}\n`; if (m.note) out += `\nNote: ${m.note}\n`; if (m.ink) out += '\n(Handwritten note: open the article to see it)\n'; }
+  for (const m of markList()) { if (m.sec !== s) { s = m.sec; out += `\n## ${rec.data.sections[s].title}\n`; } out += `\n${placeOf(m)}${m.sort ? `, ${m.sort}` : ''}\n\n> ${m.text.replace(/\n/g, '\n> ')}\n`; if (m.note) out += `\nNote: ${m.note}\n`; if (m.ink) out += '\n(Handwritten note: open the article to see it)\n'; }
   saveFile(new Blob([out], { type: 'text/markdown' }), rec.title.replace(/[^\p{L}\p{N} -]/gu, '').slice(0, 60).trim() + ' notes.md');
 }
 async function saveFile(blob, name) {
@@ -1199,6 +1248,9 @@ $('#next').onclick = () => turn(1); $('#prev').onclick = () => turn(-1);
 addEventListener('keydown', e => {
   if ($('#reader').hidden || sheet.open || e.target.closest('textarea,input')) return;
   if (e.key === 'Escape') return hidePick();
+  if (e.key === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey) return pickKey(0);
+  if (byKeys && pick && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); return pickKey(e.key === 'ArrowDown' ? 1 : -1); }
+  if (byKeys && pick && e.key === 'Enter' && !e.target.closest('#marker')) { e.preventDefault(); const q = pick.ranges; hidePick(); return highlight(q); }
   const d = { ArrowRight: 1, PageDown: 1, ArrowDown: 1, ArrowLeft: -1, PageUp: -1, ArrowUp: -1 }[e.key] || (e.key === ' ' && !(tabbed && e.target.closest('button')) ? (e.shiftKey ? -1 : 1) : 0);
   if (d) { e.preventDefault(); turn(d); }
 });
