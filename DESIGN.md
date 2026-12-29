@@ -237,8 +237,8 @@ faults around and removed almost none, because the page model compares a line wi
 - Text starts on the left edge. On a phone it starts at 20 px without margins, because at 20% margins only 16 letters stood on a line. No setting makes a
   line longer than 80 letters. A phone that still had the old first margins was changed once; other choices were left alone.
 - Pages turn only with a sideways swipe or the two arrow buttons, never by tapping the text or margins.
-- Full screen is in Tools. It hides every bar: swipe up for progress and page buttons, down to hide them;
-  three dots open Tools. The bars can also be hidden without full screen.
+- Full screen is in Tools. It hides every bar, but keeps the page count at the bottom: a tap there hides it or brings it back, and the choice is remembered.
+  Swipe up for the title and page buttons, down to hide them. At the top right a button exits full screen, and three dots open Tools. The bars can also be hidden without full screen.
 - The hidden bar keeps its strip of the page free, so calling it up never moves or covers the text.
 - Text is even on the left, or on both edges if the reader chooses so (Text, More text options). Lines too narrow for a few words always stay
   even on the left, because stretching them would leave holes. Words are never hyphenated.
