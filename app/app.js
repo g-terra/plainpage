@@ -4,7 +4,7 @@ import { convert } from './convert.js';
 import { layoutPass, MODEL } from './layout.js';
 import { pageModel } from './page.js';
 import * as store from './store.js';
-import { searchDoc, around } from './search.js';
+import { suggest, searchDoc, around } from './search.js';
 import { createNotebook } from './notebook.js';
 import { pressureOf, segment, finish, drawStroke, lift } from './ink.js';
 import { addMark, touching, remap } from './marks.js';
@@ -12,13 +12,14 @@ import { readShare, dayKey } from './goals.js';
 import { pack, unpack, mergeDoc, mergeDays } from './transfer.js';
 import { addPage, timeFor, sumOf, paceOf, back, dropDays, mergeLog } from './log.js';
 import { addVisit, splitDays, mergeVisits, dropVisits, summary, titlesIn, insight, historyRows, rangeOf, firstDay, spent, mins, inWords, capital, keyDate, mondayOf } from './activity.js';
-import { DESIGNS, NEW, credit, save as saveGoal, pause, turnOff, daysThisWeek, forget, erase, mergeGoal, nextDesign, stampsOf } from './weekly.js';
+import { DESIGNS, NEW, credit, save as saveGoal, pause, turnOff, metThisWeek, forget, erase, mergeGoal, nextDesign, stampsOf } from './weekly.js';
 import { openZip } from './zip.js';
 import { hidden, ownedNotes, unnumbered, detailsIn, numbersIn } from './chips.js';
 import { newer } from './update.js';
 import { icon, design } from './icons.js';
-import { PICTURE, COLOURS } from './welcome.js';
+import { PICTURE, COLOURS, colourOf, useColour, shownColours } from './welcome.js';
 import { unitsOf } from './units.js';
+import { citeLabel } from './cites.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
 import { isLoop, circled } from './lasso.js';
 
@@ -50,16 +51,22 @@ let rec = null, pdf = null, sec = 0, page = 0, pages = 1, step = 1, pick = null,
 
 /* ---------- settings ---------- */
 const RANGES = { size: [16, 44, 1], letters: [0, 15, 1], lines: [13, 26, 1], margin: [0, 32, 2] };
-const LOOK = { font: 'Atkinson', size: 22, letters: 4, lines: 17, margin: 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'both' }; // how an article looks at first
-const set = Object.assign({ ...LOOK, fit: 'page', buttons: true, side: { wide: 'left', tall: 'left' }, sort: 'recent', name: '', askedName: false }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
+// How an article looks at first. A phone has no room for wide margins: at 20% only 16 letters stand on a line.
+const LOOK = { font: 'Atkinson', size: innerWidth < 700 ? 20 : 22, letters: 4, lines: 17, margin: innerWidth < 700 ? 0 : 20, paper: 'white', cites: 'fold', notes: 'fold', ital: 'bold', edges: 'left', stopMark: false, stops: false };
+const set = Object.assign({ ...LOOK, fit: 'page', buttons: true, side: { wide: 'left', tall: 'left' }, sort: 'recent', name: '', askedName: false, followDark: false }, JSON.parse(localStorage.getItem('plainpage-settings') || '{}'));
 if (set.size < 16) set.size = [18, 20, 22, 25, 28, 32, 37][set.size] || 22; // settings saved by the first version
 if (!set.leftNotebook) { set.side = { wide: 'left', tall: 'left' }; set.leftNotebook = true; } // the notebook moved to the left; Move still changes it
+if (!set.wideText) { if (innerWidth < 700 && set.margin === 20) { set.margin = LOOK.margin; set.edges = 'left'; } set.wideText = true; } // phones began with margins made for a tablet
 set.colour ||= 'yellow'; // the colour scheme, one of COLOURS
 // Few words fit on a narrow line, so even edges would leave holes in it.
 const edgesFor = width => width < 14 * set.size ? 'left' : '';
+// The Android app has a light window, so its page cannot see the setting of the device; Android tells it instead.
+const night = matchMedia('(prefers-color-scheme: dark)'), isNight = () => native?.dark ? native.dark() : night.matches;
+night.addEventListener('change', () => applySettings()); window.plainpageDark = () => applySettings();
 function applySettings() {
   const r = document.documentElement;
-  r.dataset.paper = set.paper; r.dataset.colour = set.colour;
+  const now = shownColours(set, isNight()); r.dataset.paper = now.paper; r.dataset.colour = now.colour; native?.darkBars?.(now.colour === 'dark');
+  $('#notebook').dataset.colour = now.colour === 'dark' ? 'yellow' : now.colour; // drawings are black on white, so their page stays light
   // Word gaps grow with letter gaps, otherwise words run together.
   for (const [k, v] of Object.entries({ '--font': set.font, '--size': set.size + 'px', '--ls': set.letters / 100 + 'em', '--ws': set.letters * 0.04 + 'em', '--lead': set.lines / 10, '--margin': set.margin + '%', '--align': set.edges === 'both' ? 'justify' : 'left' })) r.style.setProperty(k, v);
   const sample = $('#preview p'); if (sample) sample.style.textAlign = edgesFor(sample.clientWidth);
@@ -76,16 +83,17 @@ function mainNav(on) {
 async function goPlace(name) {
   leavePage(); mainNav(name); $('#reader').hidden = true; if (name !== 'library') hideUndo();
   await flush(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  setFull(false, true); closeNotebook(true); hidePick(); document.title = { library: 'Plainpage', stats: 'Activity', settings: 'Settings' }[name]; shelf = await store.allDocs();
+  setFull(false, true); closeNotebook(true); hidePick(); document.title = { library: 'Plainpage', stats: 'Activity', settings: 'Settings' }[name]; await readDocs();
 }
 const again = () => !$('#stats').hidden ? drawStats() : !$('#settings').hidden ? drawSettings() : readShelf(); // draw the place on screen again
 let lead = ''; const say = t => { $('#status').textContent = lead + t; };
+let trashed = 0; async function readDocs() { const all = await store.everyDoc(); shelf = all.filter(d => !d.removed); trashed = all.length - shelf.length; } // trashed: how many can still be restored
 let shelf = [], anchor = null, before = null; // the first article on this page of the list, now and before a search
-async function showLibrary() { if (!$('#reader').hidden) anchor = null; await goPlace('library'); await clearOld(); await readShelf(); checkUpdate(); }
-async function readShelf() { try { shelf = await store.allDocs(); } finally { askName(); } drawShelf(); }
+async function showLibrary() { if (!$('#reader').hidden) anchor = set.sort === 'title' ? rec?.id : null; await goPlace('library'); await clearOld(); await readShelf(); checkUpdate(); }
+async function readShelf() { try { await readDocs(); } finally { askName(); } drawShelf(); }
 const sectionName = (d, id) => { const s = d.data.sections.find(s => id >= s.from && id <= s.to); return !s || s.title === 'Start' ? 'First page' : s.title; };
-const snippet = (d, h) => { const [a, m, z] = around(d.data.blocks[h.block].text, h.s, h.e); return el('span', {}, a, el('mark', { textContent: m }), z); };
-const hitButton = (d, h, go) => el('button', { className: 'hit', onclick: go }, el('b', { textContent: h.kind === 'note' ? 'Your note: ' + h.note : sectionName(d, h.block) }), snippet(d, h.kind === 'note' ? { ...h, e: Math.min(h.e, h.s + 120) } : h));
+const snippet = (d, h) => { const [a, m, z] = around(h.text ?? d.data.blocks[h.block].text, h.s, h.e); return el('span', {}, a, el('mark', { textContent: m }), z); };
+const hitButton = (d, h, go) => el('button', { className: 'hit', onclick: go }, el('b', { textContent: h.kind === 'note' ? 'Your note: ' + h.note : h.text ? 'In ' + partName(d.data.blocks[h.block]) : sectionName(d, h.block) }), snippet(d, h.kind === 'note' ? { ...h, e: Math.min(h.e, h.s + 120) } : h));
 const count = (n, w) => `${n.toLocaleString('en')} ${w}${n === 1 ? '' : 's'}`;
 // What kind of file an article came from. PDFs were here first, so they carry no word about it.
 const KINDS = { epub: 'EPUB', docx: 'DOCX', txt: 'TXT', md: 'Markdown' }, kindName = d => d.kind === 'md' && !wide() ? 'MD' : KINDS[d.kind] || 'PDF', KNOWN = 'PDF, EPUB, Word, text and Markdown files';
@@ -97,16 +105,16 @@ const verb = d => isRead(d) ? 'Reread' : begun(d) ? 'Resume' : 'Read', wide = ()
 const madeIn = d => { const m = new Set(d.marks.map(m => m.id)).size, n = (d.notebook || []).filter(p => p.ink.length).length; return { marks: m, pages: n, text: [m && count(m, 'mark'), n && count(n, 'notebook page')].filter(Boolean) }; };
 const ORDER = { recent: 'Recent first', title: 'Title A to Z' };
 // Lists are turned like pages, never scrolled. A page holds as many whole rows as fit on this screen.
-function pager(turn) {
-  const no = el('span'), step = (d, ic, t) => { const b = el('button', { onclick: () => turn(d), ariaLabel: t + ' page' }, ...(d < 0 ? [icon(ic), el('span', { textContent: 'Prev' })] : [el('span', { textContent: 'Next' }), icon(ic)])); return b; };
-  const prev = step(-1, 'left', 'Previous'), next = step(1, 'right', 'Next'), box = el('div', { className: 'pager' }, prev, no, next); no.setAttribute('role', 'status');
-  box.say = (page, pages) => { prev.disabled = !page; next.disabled = page >= pages - 1; no.textContent = `${page + 1} of ${pages}`; box.style.visibility = pages > 1 ? '' : 'hidden'; }; return box;
+function pager(turn, far) {
+  const no = el('span'), label = far ? el('button', { onclick: far, title: 'Go to a page' }) : no, step = (d, ic, t) => { const b = el('button', { onclick: () => turn(d), ariaLabel: t + ' page' }, ...(d < 0 ? [icon(ic), el('span', { textContent: 'Prev' })] : [el('span', { textContent: 'Next' }), icon(ic)])); return b; };
+  const prev = step(-1, 'left', 'Previous'), next = step(1, 'right', 'Next'), box = el('div', { className: 'pager' }, prev, no, next); no.setAttribute('role', 'status'); if (far) { label.dataset.pages = ''; no.append(label); }
+  box.say = (page, pages) => { prev.disabled = !page; next.disabled = page >= pages - 1; label.textContent = `${page + 1} of ${pages}`; box.style.visibility = pages > 1 ? '' : 'hidden'; }; return box;
 }
 function startsOf(list, items) {
   list.replaceChildren(...items); const room = list.clientHeight + 1, starts = [0]; let used = 0;
   items.map(n => n.getBoundingClientRect().height).forEach((h, i) => { if (used && used + h > room) { starts.push(i); used = 0; } used += h; }); return starts;
 }
-const shelfPager = pager(d => turnShelf(d)); $('#library').append(shelfPager); const adder = $('.adder'); let groups = [], onPage = 0;
+const shelfPager = pager(d => turnShelf(d), () => pagesSheet()); $('#library').append(shelfPager); const adder = $('.adder'); let groups = [], onPage = 0;
 function drawShelf() {
   const q = $('#q').value.trim(), on = q.length > 1, none = !shelf.length;
   $('#library').classList.toggle('none', none); $('#find').hidden = none; $('#qclear').hidden = !q; $('#q').placeholder = wide() ? 'Search titles, text and notes' : 'Search';
@@ -114,9 +122,11 @@ function drawShelf() {
   const rows = shelf.map(d => ({ d, r: on ? searchDoc(d, q, 1) : null })).filter(x => !on || x.r.title || x.r.total);
   rows.sort((a, b) => (on ? b.r.title - a.r.title : 0) || (set.sort === 'title' ? a.d.title.localeCompare(b.d.title) : b.d.opened - a.d.opened) || (a.d.id < b.d.id ? -1 : 1));
   $('#found').textContent = on && rows.length ? `${count(rows.length, 'item')} found` : '';
-  $('#empty').hidden = !(none || (on && !rows.length)); $('#empty').replaceChildren(...none ? emptyLibrary() : on && !rows.length ? noMatches() : []);
+  $('#empty').hidden = !(none || (on && !rows.length)); $('#empty').replaceChildren(...none ? emptyLibrary() : on && !rows.length ? noMatches(q) : []);
   (none ? $('#empty .here') : $('#library .head2')).append(adder);
   const last = on || set.sort !== 'recent' ? null : rows.find(({ d }) => begun(d) && !isRead(d))?.d;
+  if (last) rows.unshift(rows.splice(rows.findIndex(x => x.d === last), 1)[0]); // new files stand under what is being read
+  $('#removedRow').hidden = !trashed || on; $('#removedRow span').textContent = `Recently removed (${trashed})`;
   const items = rows.map(({ d, r }) => shelfRow(d, d === last, r)), list = $('#shelf'), starts = startsOf(list, items);
   const at = rows.findIndex(x => x.d.id === anchor); onPage = at < 0 ? 0 : starts.findLastIndex(s => s <= at); groups = starts.map(s => rows[s]?.d.id);
   list.replaceChildren(...items.slice(starts[onPage], starts[onPage + 1])); shelfPager.hidden = none; shelfPager.say(onPage, starts.length);
@@ -130,10 +140,13 @@ function shelfRow(d, last, r) {
   return el('li', { className: last ? 'now' : '' }, open, el('button', { className: 'more', ariaLabel: 'More about ' + d.title, onclick: () => itemSheet(d, r?.total) }, icon('more'), 'More'));
 }
 const turnShelf = d => { const id = groups[onPage + d]; if (id === undefined) return; anchor = id; drawShelf(); };
+// Far away in a long list: every page by the first title on it.
+function pagesSheet() { openSheet('Go to a page', listOf(groups.map((id, i) => [`Page ${i + 1}: ${shelf.find(d => d.id === id)?.title}`, () => { sheet.close(); anchor = id; drawShelf(); }, i === onPage]))); }
 const newList = () => { anchor = null; drawShelf(); };
 const logo = () => $('#nav .brand svg').cloneNode(true);
 const emptyLibrary = () => [logo(), el('h2', { textContent: 'What would you like to read?' }), el('p', { textContent: 'Choose PDF, EPUB, Word, text or Markdown files. Your library stays on this device.' }), el('div', { className: 'here' }), act('reset', 'Restore a backup', () => $('#libfile').click(), 'plain')];
-const noMatches = () => [el('h2', { textContent: 'No matches' }), el('p', { textContent: 'Check the spelling or try a shorter search.' }), act('close', 'Clear search', clearSearch)];
+const noMatches = q => [el('h2', { textContent: 'No matches' }), ...tryWord(suggest(shelf, q), w => { $('#q').value = w; drawShelf(); }), el('p', { textContent: 'Check the spelling or try a shorter search.' }), act('close', 'Clear search', clearSearch)];
+const tryWord = (w, go) => w ? [act('search', `Try “${w}”`, () => go(w), 'primary')] : [];
 function clearSearch() { $('#q').value = ''; anchor = before; before = null; drawShelf(); $('#q').focus(); }
 function sortSheet() {
   openSheet('Sort library', picks(Object.entries(ORDER).map(([v, t]) => [v, t]), set.sort, v => { set.sort = v; applySettings(); sheet.close(); newList(); }));
@@ -148,18 +161,19 @@ function itemSheet(d, hits) {
   return d;
 }
 function resetSheet(d) {
-  askSheet('Reset position?', d.title, ['This item will open at the beginning. Your notes, marks, notebook and activity stay saved.'], ['Cancel', 'primary'], act('reset', 'Reset position', async () => { d.pos = { sec: 0, block: 0, pct: 0 }; delete d.back; d.seen = []; d.done = false; d.pass = (d.pass || 0) + 1; await store.putDoc(d); sheet.close(); again(); }), () => itemSheet(d));
+  askSheet('Reset position?', d.title, ['This item will open at the beginning. Your notes, marks, notebook and activity stay saved.'], ['Cancel', 'primary'], act('reset', 'Reset position', async () => { const { pos, back, seen, done, pass } = d; d.pos = { sec: 0, block: 0, pct: 0 }; delete d.back; d.seen = []; d.done = false; d.pass = (d.pass || 0) + 1; await store.putDoc(d); sheet.close(); await again(); offerUndo('Position reset.', async () => { const now = await store.getDoc(d.id); await store.putDoc({ ...now, pos, back, seen, done, pass }); await readDocs(); showItem(d.id); }); $('#undoBtn').focus(); }), () => itemSheet(d));
 }
 function removeSheet(d) {
   const made = madeIn(d).text;
-  askSheet('Remove item?', d.title, [`Move the local copy${made.length ? ', ' + made.join(' and ') : ''} to Recently removed for ${KEEP} days. The original file is unchanged.`], ['Keep item'], act('trash', 'Remove item', async () => { d.removed = Date.now(); await store.putDoc(d); sheet.close(); gone = d.id; $('#undo').hidden = false; await readShelf(); $('#undoBtn').focus(); }, 'danger'), () => itemSheet(d));
+  askSheet('Remove item?', d.title, [`Move the local copy${made.length ? ', ' + made.join(' and ') : ''} to Recently removed. You can restore it for ${KEEP} days: Recently removed is at the end of your Library and in Settings. The original file is unchanged.`], ['Keep item'], act('trash', 'Remove item', async () => { d.removed = Date.now(); await store.putDoc(d); sheet.close(); offerUndo('Item removed.', async () => { await bringBack(d.id); showItem(d.id); }); await readShelf(); $('#undoBtn').focus(); }, 'danger'), () => itemSheet(d));
 }
-const KEEP = 7, DAY = 864e5; let gone = null; const hideUndo = () => { gone = null; $('#undo').hidden = true; };
-async function bringBack(id) { const d = await store.getDoc(id); if (!d) return; delete d.removed; await store.putDoc(d); shelf = await store.allDocs(); }
+const KEEP = 7, DAY = 864e5; let undoing = null; const hideUndo = () => { undoing = null; $('#undo').hidden = true; }, offerUndo = (text, fn) => { undoing = fn; $('#undo b').textContent = text; $('#undo').hidden = false; };
+const showItem = id => { anchor = id; drawShelf(); $('#shelf .open')?.focus(); };
+async function bringBack(id) { const d = await store.getDoc(id); if (!d) return; delete d.removed; await store.putDoc(d); await readDocs(); }
 async function clearOld() { for (const d of await store.removedDocs()) if (Date.now() - d.removed >= KEEP * DAY) await store.removeDoc(d.id); }
-async function removedSheet() {
+async function removedSheet(home) {
   const all = await store.removedDocs(), left = d => Math.max(1, Math.ceil((d.removed + KEEP * DAY - Date.now()) / DAY));
-  openSheet('Recently removed', ...(all.length ? all.flatMap(d => [el('h3', { textContent: d.title }), el('p', { textContent: `${count(left(d), 'day')} left to restore this item and its notes.` }), act('reset', 'Restore item', async () => { await bringBack(d.id); hideUndo(); again(); removedSheet(); }, 'primary full')]) : [el('p', { textContent: 'Nothing was removed in the last 7 days.' })])); upTo(backupSheet);
+  openSheet('Recently removed', ...(all.length ? all.flatMap(d => [el('h3', { textContent: d.title }), el('p', { textContent: `${count(left(d), 'day')} left to restore this item and its notes.` }), act('reset', 'Restore item', async () => { await bringBack(d.id); hideUndo(); again(); removedSheet(home); }, 'primary full')]) : [el('p', { textContent: 'Nothing was removed in the last 7 days.' })])); if (home) upTo(home);
 }
 // `seen` holds the marks of an earlier layout pass. They stay true when only the rules change, so they are used again.
 let looking = null; const doneLooking = () => { looking?.close(); looking = null; };
@@ -280,7 +294,7 @@ function folderSheet(name, list, other = 0) {
 }
 async function load(id, hit, stay) {
   rec = await store.getDoc(id); hideUndo();
-  if (rec.back) { rec.pos = { ...rec.back, pct: rec.pos.pct }; delete rec.back; } // closed while looking something up
+  if (rec.back) { const { text, ...p } = rec.back; if (text) delete rec.view; rec.pos = { ...p, pct: rec.pos.pct }; delete rec.back; } // closed while looking something up
   const bytes = await store.getFile(id);
   if (rec.v !== newest(rec.kind)) {
     const was = rec.data; say('Updating this article to the newest conversion…'); rec.data = rec.kind ? await buildAs(rec.kind, bytes, rec.name, rec.encoding) : await build(bytes, rec.name, was.layout); doneLooking(); rec.v = newest(rec.kind);
@@ -294,21 +308,21 @@ async function load(id, hit, stay) {
   if (!rec.seen) { rec.seen = rec.data.blocks.filter(b => (rec.pos.pct || 0) >= 0.97 || b.id < rec.pos.block).map(b => b.id); rec.pos.pct = readShare(rec.data, rec.seen); }
   rec.done ??= isRead(rec); // finished before there was a Finish button
   // A finished article opens at the beginning for a new pass, which starts with the first page that is turned.
-  afresh = !hit && !stay && isRead(rec); if (afresh) rec.pos = { ...rec.pos, sec: 0, block: rec.data.sections[0].from, at: undefined }; lastPct = pctOf(rec); wasRead = isRead(rec); wayBack = null; told = ''; sought = ''; unsafe = false;
+  afresh = !hit && !stay && isRead(rec); if (afresh) rec.pos = { ...rec.pos, sec: 0, block: rec.data.sections[0].from, at: undefined }; lastPct = pctOf(rec); wasRead = isRead(rec); wayBack = null; told = set.cites === 'hide' && rec.data.blocks.some(b => b.cites?.length) ? 'References are hidden' : ''; sought = ''; unsafe = false; spot = set.stopMark && !hit && !stay && !afresh && begun(rec) ? rec.pos.block : null;
   places.clear(); leaves.clear(); zoom = 1; orig = rec.view === 'pdf'; if (orig) { one = false; if (compare) setCompare(false, true); }
   owned = ownedNotes(rec.data.blocks); peek = false; rec.opened = Date.now(); await store.putDoc(rec); say('');
   // Only a PDF has an original page to show. Pictures of the other files come out of the file when they are needed.
-  if (rec.kind && compare) setCompare(false, true); dropPictures(); pdf = rec.kind ? null : await openPdf(bytes); parts = ['epub', 'docx'].includes(rec.kind) ? openZip(bytes) : null;
+  if (rec.kind && compare) setCompare(false, true); dropPictures(); pdf = rec.kind ? null : await openPdf(bytes); labels = pdf ? await pdf.getPageLabels().catch(() => null) : null; parts = ['epub', 'docx'].includes(rec.kind) ? openZip(bytes) : null;
   mainNav(); $('#reader').hidden = false; document.title = rec.title;
   await loadFonts(); // before the first page is laid out: letters that arrive later would change the number of pages
   applyChrome(); flow.hidden = orig; $('#leaf').hidden = $('#zoom').hidden = !orig; // an article left in the original view opens in it
-  if (hit) { if (begun(rec) && !isRead(rec)) { wayBack = { ...rec.pos }; turned = 0; } goTo(hit); }
+  if (hit) { if (begun(rec) && !isRead(rec)) { wayBack = { ...rec.pos, text: !orig }; turned = 0; } goTo(hit); }
   else showSection(Math.min(rec.pos.sec, rec.data.sections.length - 1), rec.pos.block, false, rec.pos.at, true);
 }
 const loadFonts = () => Promise.all([set.font, 'Atkinson'].flatMap(f => ['', 'bold '].map(w => document.fonts.load(`${w}20px ${f}`, 'aąő')))).catch(e => console.warn(e));
 // Open the page that holds a search hit and outline the words.
 let found = null;
-function goTo(h) { found = h; const i = rec.data.sections.findIndex(s => h.block >= s.from && h.block <= s.to); showSection(i, h.block); openHidden(h.block); }
+function goTo(h) { found = h.text ? null : h; const i = rec.data.sections.findIndex(s => h.block >= s.from && h.block <= s.to); showSection(i, h.block); openHidden(h.block); }
 // Something inside a folded footnote: the page shows its paragraph, so open the footnote itself too.
 function openHidden(id) { if (orig) return; const b = rec.data.blocks[id]; if (!shown(b)) b.who ? showAbout() : showNotes([{ id }]); }
 let saveT, unsaved = null; const flush = async () => { clearTimeout(saveT); const r = unsaved; unsaved = null; if (r) try { await store.putDoc(r); unsafe = false; } catch (e) { console.error(e); unsaved ??= r; notSaved(); } };
@@ -342,7 +356,7 @@ function fill(node, b, from = 0, to = b.text.length) {
   const heavy = b.text.length > 200 && b.marks.filter(m => m.t === 'b').reduce((n, m) => n + m.e - m.s, 0) > b.text.length * 0.8;
   const slanted = b.marks.filter(m => m.t === 'i').reduce((n, m) => n + m.e - m.s, 0), ital = set.ital === 'keep' ? 'i' : b.type === 'ref' || slanted > b.text.length * 0.5 ? null : 'b';
   const t = b.text, view = keepTogether(t), fold = [];
-  for (const c of set.cites === 'full' ? [] : b.cites || []) { const h = set.cites === 'hide' ? hidden(t, c) : c; if (h) fold.push({ ...h, cite: c, label: c.ids.length > 1 ? `${c.ids.length} refs` : 'ref' }); }
+  for (const c of set.cites === 'full' ? [] : b.cites || []) { const h = set.cites === 'hide' ? hidden(t, c) : c; if (h) fold.push({ ...h, cite: c, label: citeLabel(t.slice(c.s, c.e), c.ids.length) }); }
   for (const f of set.notes === 'full' ? [] : b.notes || []) fold.push({ ...(set.notes === 'hide' ? hidden(t, f) || f : f), foot: f, label: 'note ' + f.key });
   // Without the addresses, the raised numbers after the names point to nothing. Tools shows both together.
   if (b.about) for (const m of numbersIn(b)) fold.push({ ...(hidden(t, m) || m), quiet: true });
@@ -363,17 +377,33 @@ function fill(node, b, from = 0, to = b.text.length) {
     for (const m of hl) if (m.id && m.e === e && m.last && (m.note || m.ink)) node.append(Object.assign(el('button', { className: 'pin', type: 'button', textContent: 'my note' }), { pin: m.id }));
   }
 }
+// A tapped picture opens large. With a keyboard: Tab to it, then Enter.
+function enlarges(n, b) { n.tabIndex = 0; n.classList.add('opens'); n.title = 'Tap to enlarge'; n.setAttribute('role', 'button'); n.onclick = e => { if (pick || !getSelection().isCollapsed) return; e.stopPropagation(); largeSheet(b, n.clientWidth); }; n.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); largeSheet(b, n.clientWidth); } }; }
+const partName = b => b.text.match(/^\s*(?:(?:supplementary|extended data)\s+)?(?:table|fig(?:ure|\.)?|scheme|box|chart)\s*[\w.-]*\d/i)?.[0].trim() || (b.type === 'table' ? 'Table' : b.type === 'math' ? 'Equation' : 'Picture');
+function largeSheet(b, was = 0) {
+  hidePick(); const c = b.crop && (b.crop.as || b.crop), ratio = c ? (c.x2 - c.x) / (c.y2 - c.y) : b.w / b.h, box = el('div', { className: 'large', tabIndex: 0 }), pic = c ? el('canvas') : el('img', { alt: b.alt || b.text || 'Picture' }); let by = 1, turnNo = 0;
+  pic.setAttribute('aria-label', b.inside || b.text || 'Picture'); if (c) pic.setAttribute('role', 'img'); else pic.src = blobs.get(b.img) || ''; box.append(pic);
+  const less = act('zoomout', 'Smaller', () => size(by / 1.5)), more = act('zoomin', 'Larger', () => size(by * 1.5));
+  const size = async to => {
+    const was = [(box.scrollLeft + box.clientWidth / 2) / (box.scrollWidth || 1), (box.scrollTop + box.clientHeight / 2) / (box.scrollHeight || 1)], token = ++turnNo; by = Math.min(5.1, Math.max(1, to)); less.disabled = by <= 1; more.disabled = by >= 5;
+    const w = Math.max(80, Math.min(box.clientWidth, box.clientHeight * ratio)) * by; pic.style.width = w + 'px'; pic.style.height = w / ratio + 'px'; if (token > 1) { box.scrollLeft = was[0] * box.scrollWidth - box.clientWidth / 2; box.scrollTop = was[1] * box.scrollHeight - box.clientHeight / 2; } // it opens at its first column and row
+    if (c) { const sharp = el('canvas'); await paint(sharp, b.crop, w).catch(console.error); if (token === turnNo && pic.isConnected) { pic.width = sharp.width; pic.height = sharp.height; pic.getContext('2d').drawImage(sharp, 0, 0); } }
+  };
+  openSheet(partName(b), box, el('div', { className: 'row' }, less, more, ...(c ? [act('page', 'Original page', atOriginal(b))] : [])), ...(b.text ? [el('p', { className: 'small', textContent: b.text })] : [])); sheet.className = 'big'; size(Math.min(box.clientWidth, box.clientHeight * ratio) < was * 1.2 ? 1.5 : 1); // on a phone the picture already filled the page
+}
+// Show something on its printed page, with the way back to the text.
+const atOriginal = b => jump(() => { if (!orig) { one = false; orig = true; rec.view = 'pdf'; if (compare) setCompare(false, true); flow.hidden = true; $('#leaf').hidden = $('#zoom').hidden = false; } showSection(Math.max(0, rec.data.sections.findIndex(s => b.id >= s.from && b.id <= s.to)), b.id); });
 function blockNode(b, W, H) {
   let n;
   if (b.crop) {
     const c = b.crop.as || b.crop, ratio = (c.x2 - c.x) / (c.y2 - c.y), w = Math.min(W, H * 0.72 * ratio, b.type === 'math' ? (c.x2 - c.x) * set.size / 10 : 1e9);
     const cv = el('canvas'); cv.style.width = w + 'px'; cv.style.height = w / ratio + 'px'; cv.crop = b.crop; cv.cssW = w;
-    cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', b.inside || b.text);
+    cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', b.inside || b.text); if (b.type !== 'math') enlarges(cv, b);
     n = el('figure', {}, cv);
     if (b.type !== 'math') { const cap = el('figcaption'); fill(cap, b); n.append(cap); }
   } else if (b.type === 'figure') {
     // A picture from a book or a Word file, or the words that say what could not be shown.
-    let pic; if (b.gone) pic = el('p', { className: 'gone', textContent: b.gone }); else { const w = Math.min(W, b.w, H * 0.72 * b.w / b.h); pic = el('img', { alt: b.alt || b.text || 'Picture', width: Math.round(w), height: Math.round(w * b.h / b.w) }); pic.from = b; }
+    let pic; if (b.gone) pic = el('p', { className: 'gone', textContent: b.gone }); else { const w = Math.min(W, b.w, H * 0.72 * b.w / b.h); pic = el('img', { alt: b.alt || b.text || 'Picture', width: Math.round(w), height: Math.round(w * b.h / b.w) }); pic.from = b; enlarges(pic, b); }
     const cap = el('figcaption'); fill(cap, b); n = el('figure', {}, pic, ...(b.text ? [cap] : []));
   } else if (b.type === 'table') n = tableNode(b, W);
   else {
@@ -411,6 +441,9 @@ function edgeOf(n, at) {
   if (x.firstChild?.nodeType !== 3 || x.tagName === 'BUTTON') return x.getClientRects()[0]?.left;
   const r = document.createRange(), i = Math.min(at - x._s, x.firstChild.length - 1); r.setStart(x.firstChild, i); r.setEnd(x.firstChild, i + 1); return r.getClientRects()[0]?.left;
 }
+// No line is longer than 75 characters or so, however small the letters and the margins are.
+const ruler = el('canvas').getContext('2d'), SAMPLE = 'The observers compared each record with an earlier survey of the same place.';
+function longest() { ruler.font = `${set.size}px ${set.font}`; return Math.ceil((ruler.measureText(SAMPLE).width / SAMPLE.length + set.size * set.letters * (0.01 + 0.04 * 0.17)) * 73); }
 function render(block, last, at, keep) {
   drawn++; flow.hidden = orig; $('#leaf').hidden = $('#zoom').hidden = !orig;
   if (orig) return onLeaf(() => showLeaf({ block, at, keep }));
@@ -418,7 +451,7 @@ function render(block, last, at, keep) {
   const H = Math.floor(box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
   // Beside another pane the space is already narrow, so margins shrink with it.
   const side = (compare || nbOpen) && $('#stage').clientWidth > box.clientWidth * 1.3 ? 0.4 : 1;
-  const W = Math.floor(Math.max(180, availW * (1 - 2 * set.margin * side / 100))), gap = 40;
+  const W = Math.floor(Math.min(longest(), Math.max(180, availW * (1 - 2 * set.margin * side / 100)))), gap = 40;
   Object.assign(flow.style, { width: W + 'px', columnWidth: W + 'px', columnGap: gap + 'px', textAlign: edgesFor(W) });
   const list = one ? units()[para] : inSection();
   flow.replaceChildren(...list.map(b => blockNode(b, W, H)));
@@ -452,8 +485,10 @@ const allWords = () => rec.data.blocks.reduce((n, b) => n + wordsIn(b), 0), thro
 let told = ''; // said in place of the page until the reader goes on
 function sayPages() {
   if (told) $('#count').textContent = told; else if (orig) $('#count').textContent = `Page ${leaf} of ${pdf.numPages}`;
+  else if (one && page) { const n = rec.data.sections.map((_, i) => units(i).length); $('#count').textContent = `Paragraph ${n.slice(0, sec).reduce((x, y) => x + y, 0) + para + 1}, continued`; }
   else if (one) { const n = rec.data.sections.map((_, i) => units(i).length), sum = a => a.reduce((x, y) => x + y, 0); $('#count').textContent = `Paragraph ${sum(n.slice(0, sec)) + para + 1} of ${sum(n)}`; }
-  else $('#count').textContent = pageOf();
+  else $('#count').textContent = set.stops && page === pages - 1 && !atEnd ? 'End of section. Place saved.' : pageOf();
+  $('#what').textContent = rec.title;
   const b = $('#aside'); b.hidden = !wayBack && !one; b.textContent = wayBack ? 'Back to my place' : 'Show full page';
 }
 function pageOf() {
@@ -470,9 +505,16 @@ function ends(first, last) {
   atEnd = last; $('#prev').disabled = first; const b = $('#next'), t = last ? 'Finish' : 'Next'; b.querySelector('span').textContent = t; b.ariaLabel = b.title = last ? 'Finish' : 'Next page'; b.classList.toggle('primary', last); b.classList.toggle('plain', !last);
 }
 // Go somewhere else in the article, and remember the place for a while.
-const jump = fn => () => { sheet.close(); wayBack ??= { ...rec.pos }; turned = 0; fn(); };
-function aside() { hidePick(); if (wayBack) { const p = rec.pos = wayBack; wayBack = null; found = null; showSection(p.sec, p.block, false, p.at, true); } else setOne(false); }
-const setOne = v => { one = v; showSection(sec, rec.pos.block, false, rec.pos.at, true); }; // the place stays put, so switching back shows the same words
+const jump = fn => () => { sheet.close(); wayBack ??= { ...rec.pos, text: !orig }; turned = 0; fn(); };
+// A thin line beside the paragraph where reading stopped, until the page is turned. It stands outside the text, so nothing moves.
+let spot = null;
+function drawSpot() {
+  $('#spot')?.remove(); if (spot === null || orig || one) return; const f = flow.getBoundingClientRect();
+  const r = [...flow.querySelector(`[data-b="${spot}"]`)?.getClientRects() || []].find(r => r.right > f.left + 2 && r.left < f.right - 2 && r.height); if (!r) return;
+  const n = el('i', { id: 'spot' }); Object.assign(n.style, { left: f.left - 11 + 'px', top: r.top + 'px', height: r.height + 'px' }); $('#page').append(n);
+}
+function aside() { hidePick(); if (wayBack) { const { text, ...p } = wayBack; rec.pos = p; wayBack = null; if (text && orig) { orig = false; rec.view = undefined; } found = null; spot = p.block; showSection(p.sec, p.block, false, p.at, true); } else setOne(false); }
+const setOne = v => { if (one && !v) spot = rec.pos.block; one = v; showSection(sec, rec.pos.block, false, rec.pos.at, true); }; // the place stays put, so switching back shows the same words
 function go(keep) {
   flow.scrollLeft = page * step;
   const S = rec.data.sections, n = one ? units().length : 0, first = firstBlock();
@@ -481,7 +523,7 @@ function go(keep) {
   if (end) markRead(); // there is no next page to turn to; the article is finished only when the reader says so
   const top = keep ? rec.pos : topOf(first);
   rec.pos = { sec, block: top.block, at: top.at, pct: share() }; sayPages(); save();
-  if (compare) drawOriginal();
+  drawSpot(); if (compare) drawOriginal();
 }
 const visible = () => { if (orig) return blocksOn(leaf).filter(b => { const [y, y2] = spanOn(b, leaf); return y2 > view.y + 2 && y < view.y2 - 2; }); const r = flow.getBoundingClientRect(); return [...flow.children].filter(n => [...n.getClientRects()].some(q => q.right > r.left + 2 && q.left < r.right - 2 && q.width)); };
 // The first character on this page.
@@ -499,7 +541,7 @@ function markRead() {
 }
 const turn = d => d > 0 && atEnd ? finishText() : orig ? onLeaf(() => turnNow(d)) : turnNow(d);
 async function turnNow(d) {
-  told = '';
+  told = ''; spot = null;
   const was = stamp(), ms = clock.read(); if (d > 0) { startPass(); markRead(); } if (wayBack && ++turned > 3) wayBack = null; // the reader has gone on from here
   await (orig ? moveLeaf(d) : move(d));
   if (!orig || was.leaf !== leaf) { if (d > 0) logPage(was, orig ? 0 : stamp().at, ms); clock.start(); }
@@ -762,7 +804,7 @@ function setPick(ranges, group) {
   const box = marker.getBoundingClientRect();
   if ([...$('#page').querySelectorAll('.pick')].some(n => [...n.getClientRects()].some(q => q.bottom > box.top && q.left >= 0 && q.left < innerWidth))) marker.classList.add('top');
 }
-function hidePick() { const old = pick?.ranges || []; pick = null; marker.hidden = true; if (rec && old.length) redraw(old.map(r => r.block)); }
+function hidePick() { const old = pick?.ranges || []; pick = null; byKeys = false; marker.hidden = true; if (rec && old.length) redraw(old.map(r => r.block)); }
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 function highlight(ranges, wait) {
   const before = rec.marks; rec.marks = addMark(before, ranges, newId());
@@ -800,9 +842,29 @@ function takeSelection() {
   const r = rangesFrom(s); if (!r.length) return; s.removeAllRanges(); setPick(r);
 }
 flow.addEventListener('scroll', () => { if (Math.abs(flow.scrollLeft - page * step) > 1) flow.scrollLeft = page * step; });
+// The words of the article, with the references as printed.
+const pickedText = () => pick.ranges.map(r => rec.data.blocks[r.block].text.slice(r.s, r.e)).join('\n');
+async function copyPick() {
+  const words = pickedText(); hidePick(); let done = true;
+  try { await navigator.clipboard.writeText(words); } catch { // no permission, or a page without a safe connection
+    const box = el('textarea', { value: words }); box.style.position = 'fixed'; box.style.opacity = 0; document.body.append(box); box.select(); done = document.execCommand('copy'); box.remove(); }
+  told = done ? 'Copied' : 'Could not copy'; sayPages();
+}
+document.addEventListener('copy', e => { if (!pick || sheet.open || !getSelection().isCollapsed) return; e.preventDefault(); e.clipboardData.setData('text/plain', pickedText()); told = 'Copied'; sayPages(); });
+// Marking with the keyboard: M picks the first sentence of the page, the arrows go on by one, Enter highlights it.
+let byKeys = false;
+function pickKey(d) {
+  const seen = visible().map(n => orig ? n.id : +n.dataset.b).filter(i => { const b = rec.data.blocks[i]; return b.text && b.type !== 'math'; }); if (!seen.length) return;
+  const cut = (i, at) => ({ block: i, ...sentenceAt(rec.data.blocks[i], at) }), now = byKeys && pick?.ranges[0]; let next;
+  if (!now || !d) { const t = topOf(seen[0]); next = cut(seen[0], t.at || 0); }
+  else if (d > 0) { const rest = rec.data.blocks[now.block].text.slice(now.e), more = rest.search(/\S/); next = more >= 0 ? cut(now.block, now.e + more) : seen[seen.indexOf(now.block) + 1] !== undefined ? cut(seen[seen.indexOf(now.block) + 1], 0) : null; }
+  else { const before = rec.data.blocks[now.block].text.slice(0, now.s).trimEnd().length, up = seen[seen.indexOf(now.block) - 1]; next = before ? cut(now.block, before - 1) : up !== undefined ? cut(up, rec.data.blocks[up].text.length) : null; }
+  if (next) { setPick([next]); byKeys = true; }
+}
 marker.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !pick) return;
   if (b.dataset.act === 'highlight') { const r = pick.ranges; hidePick(); highlight(r); }
+  else if (b.dataset.act === 'copy') copyPick();
   else if (b.dataset.act === 'note') pick.group ? noteSheet(pick.group) : noteSheet(markForNote(), true);
   else if (b.dataset.act === 'remove') { const g = pick.group; hidePick(); removeMark(g); } else hidePick();
 });
@@ -811,7 +873,7 @@ marker.addEventListener('click', e => {
 // One window at a time: a step inside it replaces what it shows, and Close, Escape or Back returns to the step before.
 let up = null; const upTo = fn => { up = fn; }, dismiss = () => up ? up() : sheet.close();
 function openSheet(title, ...kids) {
-  up = null; $('#sheetbody').replaceChildren(el('div', { className: 'sheethead' }, el('h2', { textContent: title, tabIndex: -1 }), only('close', 'Close', () => dismiss())), ...kids);
+  up = null; sheet.className = ''; $('#sheetbody').replaceChildren(el('div', { className: 'sheethead' }, el('h2', { textContent: title, tabIndex: -1 }), only('close', 'Close', () => dismiss())), ...kids);
   if (!sheet.open) { clock.stop(); sheet.showModal(); } sheet.scrollTop = 0; $('#sheetbody h2').focus();
 }
 // A question before something is changed. The safe answer comes first and has the focus.
@@ -827,9 +889,9 @@ const listOf = rows => el('ul', { className: 'list' }, ...rows.map(([t, fn, cur]
 
 function menu() {
   hidePick(); const n = new Set(rec.marks.map(m => m.id)).size, then = fn => () => { sheet.close(); fn(); }, S = rec.data.sections[sec];
-  openSheet('Reading tools', dots([orig ? $('#count').textContent : `${through()}% through the text`], 'quiet'), rowsOf([
+  openSheet('Reading tools', el('h3', { className: 'full', textContent: rec.title }), dots([orig ? $('#count').textContent : `${through()}% through the text`], 'quiet'), rowsOf([
     ...(full ? [['library', 'Library', then(showLibrary)], ['unfull', 'Exit full screen', then(toggleFull)]] : []),
-    wayBack && ['undo', 'Back to my place', then(aside)],
+    wayBack && ['undo', 'Back to my place', then(aside)], wayBack && one && ['page', 'Show full page', then(() => setOne(false))],
     ['contents', 'Contents', contents, '', S.title === 'Start' ? '' : S.title], ['search', 'Find in item', () => searchSheet(sought)], ['marks', 'Marks and notes', notes, '', n ? count(n, 'mark') : ''],
     ['notebook', nbOpen ? 'Close notebook' : 'Notebook', then(() => nbOpen ? closeNotebook() : openNotebook())],
     rec.kind ? ['info', 'About this file', about, '', rec.kind === 'txt' ? whereNow() : ''] : ['page', 'Original PDF', pdfSheet, '', whereNow() + (orig ? ', shown now' : compare ? ', shown beside the text' : '')], rec.kind === 'md' && ['page', 'Source text', sourceSheet],
@@ -842,13 +904,13 @@ function pdfSheet() {
   const pair = (name, opts, now, fn) => el('fieldset', {}, el('legend', { textContent: name }), el('div', { className: 'parts' }, ...opts.map(([v, ic, t]) => { const b = act(ic, t, () => fn(v)); b.setAttribute('aria-pressed', now === v); return b; })));
   openSheet('Original PDF', pair('Show the article as', [['text', 'text', 'Text'], ['pdf', 'page', 'Original PDF'], ['both', 'both', 'Both']], orig ? 'pdf' : compare ? 'both' : 'text', v => { sheet.close(); setView(v); }),
     ...(orig ? [pair('Page size', [['page', 'page', 'Whole page'], ['width', 'move', 'Fill the width']], set.fit, v => { set.fit = v; applySettings(); relayout(); pdfSheet(); }),
-      el('p', { textContent: 'To zoom, spread two fingers on the page, or use the buttons beside the page arrows. Text size and spacing can only be changed in the Text view.' })] : []),
+      el('p', { textContent: 'To zoom, spread two fingers on the page, or use the two zoom buttons. Text size and spacing can only be changed in the Text view.' })] : []),
     rowsOf([['info', 'What was changed in this PDF', report]]));
 }
 let sought = ''; // the last words looked for in this article
 function searchSheet(q) {
   const box = el('input', { type: 'search', value: q, placeholder: 'Find words in this item' }), out = el('div'); box.setAttribute('aria-label', 'Find in item');
-  const run = () => { sought = box.value; const r = searchDoc(rec, box.value, 60); out.replaceChildren(el('p', { textContent: box.value.trim().length < 2 ? 'Type at least two letters.' : r.total ? count(r.total, 'place') + ' found' + (r.total > r.hits.length ? `, first ${r.hits.length} shown` : '') : 'Nothing found.' }), ...r.hits.map(h => hitButton(rec, h, jump(() => goTo(h))))); };
+  const run = () => { sought = box.value; const r = searchDoc(rec, box.value, 60); out.replaceChildren(el('p', { textContent: box.value.trim().length < 2 ? 'Type at least two letters.' : r.total ? count(r.total, 'place') + ' found' + (r.total > r.hits.length ? `, first ${r.hits.length} shown` : '') : 'Nothing found.' }), ...(r.total ? [] : tryWord(suggest([rec], box.value), w => { box.value = w; run(); })), ...r.hits.map(h => hitButton(rec, h, jump(() => goTo(h))))); };
   let t; box.oninput = () => { clearTimeout(t); t = setTimeout(run, 350); }; openSheet('Find in item', box, out); run(); if (!q) box.focus();
 }
 function contents() { openSheet('Contents', listOf(rec.data.sections.map((s, i) => [s.title === 'Start' ? 'Title page' : s.title, jump(() => showSection(i, s.from)), i === sec]))); }
@@ -874,7 +936,8 @@ function report() {
   if (toc) lines.push(`${plural(toc, 'line')} of the printed contents list replaced by the Contents menu.`);
   if (rec.data.blocks.some(b => b.text.includes('▯'))) lines.push('▯ marks a symbol this PDF stores without a readable code. Compare with the original page to see it.');
   const d = el('details', {}, el('summary', { textContent: 'Show the text that was left out' }), ...heads.slice(0, 300).map(r => el('p', { className: 'small', textContent: `Page ${r.page}: ${r.text}` })));
-  openSheet('What was changed in this PDF', ...lines.map(t => el('p', { textContent: t })), ...(heads.length ? [d] : []));
+  const kept = rec.data.blocks.filter(b => b.crop && b.type !== 'math' || b.type === 'table'), list = listOf(kept.map(b => [`${partName(b)}, page ${pageName(b.crop?.page || b.page)}`, atOriginal(b)])); for (const n of list.querySelectorAll('button')) n.dataset.part = '';
+  openSheet('What was changed in this PDF', ...lines.map(t => el('p', { textContent: t })), ...(kept.length ? [el('h3', { textContent: 'Tables and figures' }), el('p', { textContent: 'Rebuilding can cut a table or a figure in the wrong place. Tap one to compare it with the printed page.' }), list] : []), ...(heads.length ? [d] : []));
 }
 // Sliders show their effect in the preview at once. `done` runs when the finger lifts: in an article, the page is laid out again.
 function slider(name, key, show, done = () => {}) {
@@ -890,19 +953,26 @@ const EDGES = [['both', 'Even on both sides'], ['left', 'Even on the left']];
 // The article is laid out again when the sheet closes, not at every step: a page of e-ink would flash each time.
 let stale = false; sheet.addEventListener('close', () => { if (stale) { stale = false; loadFonts().then(relayout); } });
 const later = () => { stale = true; };
-const preview = () => el('div', { id: 'preview' }, el('p', { textContent: 'A calm page helps the eye find the next line. Change a setting and watch this text.' }));
+// In an article the preview shows the passage being read.
+const SHOWN = 'A calm page helps the eye find the next line. Change a setting and watch this text. Nothing else on the page moves, so you can compare one step with the next and stop where reading feels easy.';
+function passage() {
+  if (!rec || $('#reader').hidden) return SHOWN; const p = rec.pos, from = rec.data.blocks[p.block], at = from?.text.length - (p.at || 0) > 200 ? p.at || 0 : 0;
+  const b = [from, ...rec.data.blocks.slice(p.block + 1, p.block + 12)].find(b => b && !['ref', 'note', 'math', 'code', 'figure', 'table', 'heading', 'title'].includes(b.type) && !b.crop && b.text.length > 200); return b ? b.text.slice(b === from ? at : 0).slice(0, 420).trimStart() : SHOWN;
+}
+const preview = () => el('div', { id: 'preview' }, el('p', { textContent: passage() }));
 function textSheet() {
   const inText = rec && !$('#reader').hidden && !orig, way = (t, v) => radio(t, one === v, () => { setOne(v); const y = sheet.scrollTop; textSheet(); sheet.scrollTop = y; }), two = el('div', { className: 'two' }, way('Off', false), way('On', true)); two.setAttribute('role', 'radiogroup'); two.setAttribute('aria-label', 'One paragraph at a time');
   openSheet('Reading layout', preview(), ...spacing(later), ...(inText ? [el('div', {}, el('b', { className: 'name', textContent: 'One paragraph at a time' }), two)] : []),
-    rowsOf([['settings', 'More text options', moreText, '', 'Letters, page colour, edges, footnotes']]), el('button', { className: 'btn primary full', textContent: 'Done', onclick: () => sheet.close() }));
+    rowsOf([['settings', 'More text options', moreText, '', 'Letters, colour, edges, footnotes']]), el('button', { className: 'btn primary full', textContent: 'Done', onclick: () => sheet.close() }));
   applySettings(); // the preview now has a width
 }
-const FONTS = [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['Rubik', 'Rubik'], ['OpenDyslexic', 'OpenDyslexic']], PAPERS = [['white', 'White'], ['cream', 'Cream'], ['blue', 'Pale blue']], FOLDS = [['fold', 'Small buttons'], ['full', 'Printed in full'], ['hide', 'Hidden']];
+const FONTS = [['Atkinson', 'Atkinson'], ['Lexend', 'Lexend'], ['Rubik', 'Rubik'], ['OpenDyslexic', 'OpenDyslexic']], FOLDS = [['fold', 'Small buttons'], ['full', 'Printed in full'], ['hide', 'Hidden']];
 const saysOf = (list, key) => list.find(([v]) => v === set[key])?.[1];
 function moreText() {
-  openSheet('More text options', rowsOf([['text', 'Typeface', () => choose('Typeface', [['Letters', 'font', FONTS]]), '', saysOf(FONTS, 'font')], ['page', 'Page colour', () => choose('Page colour', [['Colour', 'paper', PAPERS]]), '', saysOf(PAPERS, 'paper')],
-    ['paragraph', 'Formatting', () => choose('Formatting', [['Text edges', 'edges', EDGES], ['Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]], ['References in the text', 'cites', FOLDS], ['Footnotes in the text', 'notes', FOLDS]]), '', 'Edges, italics, references, footnotes']]),
-    act('reset', 'Restore defaults', () => askSheet('Restore defaults?', 'Text and spacing', ['Size, spacing, margins, letters, page colour and formatting go back to how they were at first. Your place, marks and notes stay.'], ['Cancel', 'primary'], act('reset', 'Restore defaults', () => { Object.assign(set, LOOK); applySettings(); later(); textSheet(); }), moreText), 'full'), plainBtn('Back to reading layout', textSheet));
+  openSheet('More text options', rowsOf([['text', 'Typeface', () => choose('Typeface', [['Letters', 'font', FONTS]]), '', saysOf(FONTS, 'font')], ['colours', 'Colour', () => colourSheet(moreText), '', colourName()],
+    ['paragraph', 'Formatting', () => choose('Formatting', [['Text edges', 'edges', EDGES], ['Slanted text (italics)', 'ital', [['bold', 'Show as bold'], ['keep', 'Keep slanted']]], ['References in the text', 'cites', FOLDS], ['Footnotes in the text', 'notes', FOLDS]]), '', 'Edges, italics, references, footnotes'],
+    ['bookmark', 'Finding your place', () => choose('Finding your place', [['A line beside the paragraph where you stopped', 'stopMark', [[false, 'Off'], [true, 'On']]], ['Say when a section ends', 'stops', [[false, 'Off'], [true, 'On']]]]), '', set.stopMark || set.stops ? 'On' : 'Off']]),
+    act('reset', 'Restore defaults', () => askSheet('Restore defaults?', 'Text and spacing', ['Size, spacing, margins, letters and formatting go back to how they were at first. Your place, marks and notes stay.'], ['Cancel', 'primary'], act('reset', 'Restore defaults', () => { Object.assign(set, LOOK, { paper: set.paper }); applySettings(); later(); textSheet(); }), moreText), 'full'), plainBtn('Back to reading layout', textSheet));
   upTo(textSheet);
 }
 function choose(title, groups) {
@@ -911,7 +981,8 @@ function choose(title, groups) {
     el('button', { className: 'btn primary full', textContent: 'Done', onclick: moreText }));
   upTo(moreText); applySettings();
 }
-let lastPointer = ''; addEventListener('pointerdown', e => { lastPointer = e.pointerType; }, true);
+let lastPointer = '', tabbed = false; // Space presses a button only for someone who walks through the buttons with Tab; for everyone else it turns the page
+addEventListener('pointerdown', e => { lastPointer = e.pointerType; tabbed = false; }, true); addEventListener('keydown', e => { if (e.key === 'Tab') tabbed = true; }, true);
 function noteSheet(id, fresh) {
   hidePick();
   const m = rec.marks.find(m => m.id === id && m.last), ink = structuredClone(m.ink || []);
@@ -936,27 +1007,39 @@ function drawInk(cv, ink) {
   const g = cv.getContext('2d'); g.setTransform(cv.width, 0, 0, cv.width, 0, 0); g.lineCap = g.lineJoin = 'round';
   for (const s of ink) drawStroke(g, s, 2.8 / w);
 }
-// Where a mark stands, in words that fit the file.
-const placeOf = m => { if (!rec.kind) return `Page ${m.page}`; const S = rec.data.sections[m.sec], n = S.title === 'Start' ? 'Title page' : S.title; return rec.kind === 'txt' ? `Paragraph ${m.block + 1}` : n.length > 60 ? n.slice(0, 58) + '…' : n; };
-function markList() {
-  return [...new Set(rec.marks.map(m => m.id))].map(id => { const all = rec.marks.filter(m => m.id === id).sort((a, b) => a.block - b.block || a.s - b.s), last = all.find(m => m.last); return { id, note: last.note, ink: last.ink, block: all[0].block, s: all[0].s, text: quote(id), sec: rec.data.sections.findIndex(s => all[0].block >= s.from && all[0].block <= s.to), page: rec.data.blocks[all[0].block].page }; }).sort((a, b) => a.block - b.block || a.s - b.s);
+// The pages a mark is printed on. A paragraph can run over two pages, so the letters themselves are looked up.
+const marked = new Map(); let labels = null; // the page numbers a PDF gives itself, when they differ from counting
+async function findPages() {
+  marked.clear(); if (rec.kind) return;
+  for (const m of rec.marks) { const b = rec.data.blocks[m.block]; let all = [b.page];
+    if (!b.made && new Set(b.boxes.map(x => x.page)).size > 1) try { const on = (await placesOf(b)).slice(m.s, m.e).filter(Boolean).map(c => c.page); if (on.length) all = on; } catch (e) { console.error(e); }
+    marked.set(m.id, [...(marked.get(m.id) || []), ...all]); }
 }
-function notes() {
+const pageName = n => labels?.[n - 1] && labels[n - 1] !== String(n) ? `${labels[n - 1]} (${n} in the file)` : n;
+const OLD = { evidence: 'Evidence', question: 'Question', key: '', note: '' }; // the first versions had several kinds of marks
+// Where a mark stands, in words that fit the file.
+const placeOf = m => { if (!rec.kind) { const a = Math.min(...m.pages), z = Math.max(...m.pages); return a === z ? `Page ${pageName(a)}` : `Pages ${pageName(a)} to ${pageName(z)}`; } const S = rec.data.sections[m.sec], n = S.title === 'Start' ? 'Title page' : S.title; return rec.kind === 'txt' ? `Paragraph ${m.block + 1}` : n.length > 60 ? n.slice(0, 58) + '…' : n; };
+function markList() {
+  return [...new Set(rec.marks.map(m => m.id))].map(id => { const all = rec.marks.filter(m => m.id === id).sort((a, b) => a.block - b.block || a.s - b.s), last = all.find(m => m.last); return { id, note: last.note, ink: last.ink, block: all[0].block, s: all[0].s, text: quote(id), sec: rec.data.sections.findIndex(s => all[0].block >= s.from && all[0].block <= s.to), pages: marked.get(id) || [rec.data.blocks[all[0].block].page], sort: OLD[last.kind] || '' }; }).sort((a, b) => a.block - b.block || a.s - b.s);
+}
+async function notes() {
+  const r = rec; await findPages(); if (rec !== r) return;
   const all = markList(), books = (rec.notebook || []).map((b, i) => [b, i]).filter(([b]) => b.ink.length);
   const bookList = books.length ? [el('h3', { textContent: 'Notebook' }), listOf(books.map(([b, i]) => [`Page ${i + 1}, started in: ${sectionName(rec, rec.data.sections[b.from]?.from ?? 0)}`, () => { sheet.close(); openNotebook(i); }]))] : [];
   if (!all.length && books.length) return openSheet('Marks and notes', ...bookList);
-  if (!all.length) return openSheet('Marks and notes', el('p', { textContent: 'Nothing marked yet. Draw the pen along the words, or draw a loop around them. You can also tap a sentence.' }));
+  if (!all.length) return openSheet('Marks and notes', el('p', { textContent: 'Nothing marked yet. Draw the pen along the words, or draw a loop around them. You can also tap a sentence, or press M on a keyboard.' }));
   const ul = el('ul', { className: 'list' }, ...all.map(m => {
-    const b = el('button', { onclick: jump(() => { showSection(m.sec, m.block, false, m.s); openHidden(m.block); }) }, el('b', { textContent: placeOf(m) }), el('div', { textContent: m.text }));
+    const b = el('button', { onclick: jump(() => { showSection(m.sec, m.block, false, m.s); openHidden(m.block); }) }, el('b', { textContent: placeOf(m) + (m.sort ? `, ${m.sort}` : '') }), el('div', { textContent: m.text }));
     if (m.note) b.append(el('div', {}, el('b', { textContent: 'Note: ' }), m.note));
     if (m.ink) { const cv = el('canvas', { className: 'inkimg' }); b.append(cv); requestAnimationFrame(() => { cv.style.height = cv.clientWidth * 220 / 560 + 'px'; drawInk(cv, m.ink); }); }
     return el('li', {}, b);
   }));
   openSheet('Marks and notes', act('save', 'Save as a text file', exportNotes), ...bookList, ...(books.length ? [el('h3', { textContent: 'Marked passages' })] : []), ul);
 }
-function exportNotes() {
+async function exportNotes() {
+  await findPages();
   let out = `# ${rec.title}\n`, s = -1;
-  for (const m of markList()) { if (m.sec !== s) { s = m.sec; out += `\n## ${rec.data.sections[s].title}\n`; } out += `\n${placeOf(m)}\n\n> ${m.text.replace(/\n/g, '\n> ')}\n`; if (m.note) out += `\nNote: ${m.note}\n`; if (m.ink) out += '\n(Handwritten note: open the article to see it)\n'; }
+  for (const m of markList()) { if (m.sec !== s) { s = m.sec; out += `\n## ${rec.data.sections[s].title}\n`; } out += `\n${placeOf(m)}${m.sort ? `, ${m.sort}` : ''}\n\n> ${m.text.replace(/\n/g, '\n> ')}\n`; if (m.note) out += `\nNote: ${m.note}\n`; if (m.ink) out += '\n(Handwritten note: open the article to see it)\n'; }
   saveFile(new Blob([out], { type: 'text/markdown' }), rec.title.replace(/[^\p{L}\p{N} -]/gu, '').slice(0, 60).trim() + ' notes.md');
 }
 async function saveFile(blob, name) {
@@ -972,8 +1055,9 @@ async function saveFile(blob, name) {
 // Who already has articles is past that, and never sees it later.
 let setupStep = 0;
 // Each choice shows its own colours, and the whole app changes at once. Black and white also makes the page of an article white.
+const FIRST = ['yellow', 'green', 'pink', 'blue', 'plain'];
 function colourPick() {
-  const all = COLOURS.map(([v, name]) => { const b = el('button', { className: 'tone', type: 'button', onclick: () => { set.colour = v; if (v === 'plain') set.paper = 'white'; applySettings(); show(); } }, el('i'), el('span', { textContent: name })); b.dataset.colour = v; return b; });
+  const all = COLOURS.filter(c => FIRST.includes(c[0])).map(([v, name]) => { const b = el('button', { className: 'tone', type: 'button', onclick: () => { Object.assign(set, useColour(v)); applySettings(); show(); } }, el('i'), el('span', { textContent: name })); b.dataset.colour = v; return b; });
   const show = () => { for (const b of all) b.setAttribute('aria-pressed', set.colour === b.dataset.colour); }, box = el('div', { className: 'tones' }, ...all); show(); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Colours'); return box;
 }
 function askName() {
@@ -992,7 +1076,7 @@ function welcome(n) {
       el('div', {}, el('label', { htmlFor: 'helloName', textContent: 'What is your name?' }), box, el('p', { className: 'small', textContent: 'You can leave this empty. It stays on this device.' })), el('div', { className: 'foot' }, next())));
   } else if (n === 2) {
     kids.push(head('Nice to meet you' + you, 'Pick the colours of the app. You can change them later in Settings.'), colourPick(),
-      el('p', { textContent: 'Your articles stay calm in every colour: black text on a plain page.' }), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(3) })));
+      el('p', { textContent: 'Your articles stay calm in every colour: black text on a plain page. Settings also has cream, pale blue and dark pages.' }), el('div', { className: 'foot' }, back(), next({ onclick: () => welcome(3) })));
   } else if (n === 3) {
     const pickOne = (title, key, opts) => {
       const all = opts.map(([name, v]) => { const b = el('button', { className: 'btn', textContent: name, onclick: () => { set[key] = v; applySettings(); show(); } }); if (key === 'font') b.style.fontFamily = v; return [b, v]; });
@@ -1024,8 +1108,8 @@ function drawStats() {
   const v = s.versus, note = !week ? `Weekly minutes • ${spanOf(s)}` : !v || !v.ms || !s.total ? spanOf(s) : v.more > 0 ? `${v.more} min more than ${v.label}` : v.more ? `${v.label.replace('last', 'Last')} • ${spent(v.ms)}` : `The same as ${v.label}`;
   const top = Math.max(1, ...s.bars.map(b => b.ms || 0)), minutes = b => b.ms && b.ms < 60000 ? '<1' : mins(b.ms);
   const chart = el('ol', { className: 'chart' }, ...s.bars.map(b => {
-    const bar = el('i'); bar.style.setProperty('--share', (b.ms || 0) / top); const seen = [el('b', { className: b.ms ? '' : 'nil', textContent: b.ms === null ? '–' : minutes(b) }), bar, el('span', { textContent: week ? dayName(b.day) : day(b.day) })]; for (const n of seen) n.ariaHidden = 'true';
-    return el('li', { className: b.now ? 'now' : '' }, ...seen, el('span', { className: 'vh', textContent: `${week ? day(b.day, true) : 'Week of ' + day(b.day, true)}: ${b.future ? 'still to come' : b.ms === null ? 'cleared' : spent(b.ms)}${b.now && !week ? ', until today' : ''}` }));
+    const bar = el('i'); bar.style.setProperty('--share', (b.ms || 0) / top); const seen = [el('b', { className: b.ms ? '' : 'nil', textContent: b.ms === null ? '–' : minutes(b) + (b.now && !week ? ' so far' : '') }), bar, el('span', { textContent: week ? dayName(b.day) : day(b.day) })]; for (const n of seen) n.ariaHidden = 'true';
+    return el('li', { className: b.now ? week ? 'now' : 'now part' : '' }, ...seen, el('span', { className: 'vh', textContent: `${week ? day(b.day, true) : 'Week of ' + day(b.day, true)}: ${b.future ? 'still to come' : b.ms === null ? 'cleared' : spent(b.ms)}${b.now && !week ? ', until today' : ''}` }));
   }));
   chart.setAttribute('aria-label', week ? 'Minutes read each day' : 'Minutes read each week');
   const left = el('section', { className: 'graph' }, pick, ...(s.total ? [el('p', { className: 'sum' }, el('b', { textContent: spent(s.total) }), el('span', { textContent: count(s.active, 'reading day') })), el('p', { className: 'versus', textContent: note }), chart] : [el('h2', { textContent: week ? 'No reading recorded this week' : 'No reading recorded in these weeks' }), act('book', 'Go to Library', showLibrary)]));
@@ -1073,28 +1157,28 @@ function speedSheet() {
   openSheet('Reading speed', ...(p ? [el('h3', { textContent: say(p) }), ...(w ? [el('p', { textContent: `In the last 7 days: ${say(w)}.` })] : [])] : [el('p', { textContent: 'Read a few pages and your speed shows here.' })]), el('p', { className: 'quiet', textContent: 'An estimate. Pages turned very fast are left out, and so is the time of long pauses.' })); upTo(totalsSheet);
 }
 
-/* ---------- the weekly goal and its bookmarks: only in Activity and Settings, never in an article ---------- */
+/* ---------- the weekly goal and its designs: only in Activity and Settings, never in an article ---------- */
 const weekly = () => ({ ...NEW, ...load0('plainpage-goal', {}) }), putGoal = g => { localStorage.setItem('plainpage-goal', JSON.stringify(g)); return g; };
 const wonThisWeek = (g, now) => DESIGNS.find(d => { const s = g.stamps[d[2] - 1]; return s?.day && s.day >= dayKey(mondayOf(now)); })?.[1];
 function goalBox(now) {
-  const g = weekly(), h = t => el('h2', { textContent: t }), p = t => el('p', { textContent: t }), marks = act('bookmark', 'Bookmarks', () => bookmarkSheet(), 'plain');
+  const g = weekly(), h = t => el('h2', { textContent: t }), p = t => el('p', { textContent: t }), marks = act('bookmark', 'Marker designs', () => bookmarkSheet(), 'plain');
   if (!g.on) return el('section', { className: 'goal off' }, h('Weekly goal'), el('p', { className: 'wide', textContent: 'Choose your own pace.' }), act('goal', 'Set a goal', () => goalSheet()));
   if (g.paused) return el('section', { className: 'goal' }, h('Goal paused'), p('Your stamps are safe.'), el('div', { className: 'two' }, act('goal', 'Resume', () => goalSheet(), 'plain'), marks));
-  const n = Math.min(g.days, daysThisWeek(g, now)), next = nextDesign(g), won = wonThisWeek(g, now), ticks = el('span', { className: 'ticks' }, ...Array.from({ length: g.days }, (_, i) => el('i', { className: i < n ? 'on' : '' }, ...(i < n ? [icon('check')] : [])))); ticks.ariaHidden = 'true';
-  return el('section', { className: 'goal' }, el('div', { className: 'goalhead' }, h(n >= g.days ? 'Weekly goal met' : `${n} of ${g.days} days`), ticks), p([n < g.days && `${g.min} min a day`, won ? `${won} bookmark earned` : next ? `${count(next.left, 'stamp')} to ${next.name}` : 'Set complete'].filter(Boolean).join(' • ')), el('div', { className: 'two' }, act('goal', 'Edit goal', () => goalSheet(), 'plain'), marks));
+  const n = Math.min(g.days, metThisWeek(g, getLog(), now)), won = wonThisWeek(g, now), ticks = el('span', { className: 'ticks' }, ...Array.from({ length: g.days }, (_, i) => el('i', { className: i < n ? 'on' : '' }, ...(i < n ? [icon('check')] : [])))); ticks.ariaHidden = 'true';
+  return el('section', { className: 'goal' }, el('div', { className: 'goalhead' }, h(n >= g.days ? 'Weekly goal met' : `${n} of ${g.days} days`), ticks), p([`${g.min} min a day`, won && `${won} design earned`].filter(Boolean).join(' • ')), el('div', { className: 'two' }, act('goal', 'Edit goal', () => goalSheet(), 'plain'), marks));
 }
 function goalSheet(draft, home) {
   const g = weekly(), { min, days } = draft ||= g, running = g.on && !g.paused, done = next => { putGoal(next); sheet.close(); again(); }, start = () => done(saveGoal(g, draft, new Date(), newId));
   const row = (name, key, opts, unit) => { const box = el('div', { className: 'four' }, ...opts.map(n => { const b = radio(String(n), draft[key] === n, () => { goalSheet({ ...draft, [key]: n }, home); $(`#sheetbody [data-row=${key}] [aria-checked=true]`).focus(); }); b.setAttribute('aria-label', count(n, unit)); return b; })); box.dataset.row = key; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', name); return [el('h3', { textContent: name }), box]; };
   const next = nextDesign(g);
   openSheet('Weekly goal', ...row('Minutes per day', 'min', [3, 5, 10, 15], 'minute'), ...row('Days per week', 'days', [2, 3, 4, 5], 'day'), el('p', { className: 'quiet', textContent: `Read for ${min} minutes on any ${days} days. Short sessions add up.` }),
-    el('p', { textContent: `Each day you reach your minutes earns a stamp.${next ? ` ${stampsOf(g) ? `${count(next.left, 'more stamp')} unlock${next.left === 1 ? 's' : ''} the ${next.name} bookmark` : `Your first ${next.left} stamps unlock a bookmark`}, even across weeks.` : ''}` }),
-    act('goal', running ? 'Save goal' : g.on ? 'Resume goal' : 'Start goal', start, 'primary full'), ...(running ? [el('button', { className: 'btn full', textContent: 'Pause goal', onclick: () => done(pause(g)) })] : g.on ? [el('button', { className: 'btn full', textContent: 'Turn off goal', onclick: () => done(turnOff(g)) })] : []),
-    ...(home && stampsOf(g) ? [rowsOf([['bookmark', 'Bookmarks', () => bookmarkSheet(home)], ['trash', 'Erase rewards', () => askSheet('Erase rewards?', count(stampsOf(g), 'stamp'), ['Your stamps, bookmarks and the chosen design are erased. Your reading history stays. This cannot be undone.'], ['Cancel'], act('trash', 'Erase rewards', () => done(erase(g, new Date())), 'danger'), () => goalSheet(null, home)), 'danger']])] : []));
+    el('p', { textContent: `From now on, each day you reach your minutes earns a stamp.${next ? ` ${stampsOf(g) ? `${count(next.left, 'more stamp')} unlock${next.left === 1 ? 's' : ''} the ${next.name} design` : `Your first ${next.left} stamps unlock a new design for the marker beside your last read article`}, even across weeks.` : ''}` }),
+    act('goal', running ? 'Save goal' : g.on ? 'Resume goal' : 'Start goal', start, 'primary full'), ...(running ? [el('button', { className: 'btn full', textContent: 'Pause goal', onclick: () => done(pause(g)) })] : []), ...(g.on ? [el('button', { className: 'btn full', textContent: 'Turn off goal', onclick: () => done(turnOff(g)) })] : []),
+    ...(home && stampsOf(g) ? [rowsOf([['bookmark', 'Marker designs', () => bookmarkSheet(home)], ['trash', 'Erase rewards', () => askSheet('Erase rewards?', count(stampsOf(g), 'stamp'), ['Your stamps and designs are erased. Your reading history stays. This cannot be undone.'], ['Cancel'], act('trash', 'Erase rewards', () => done(erase(g, new Date())), 'danger'), () => goalSheet(null, home)), 'danger']])] : []));
 }
 function bookmarkSheet(home) {
   const g = weekly(), n = stampsOf(g), use = v => { putGoal({ ...g, design: v }); bookmarkSheet(home); $(`#sheetbody [data-design=${v || g.design}] button`)?.focus(); };
-  openSheet('Bookmarks', el('h3', { textContent: `${count(n, 'stamp')} collected` }), el('p', { className: 'quiet', textContent: 'Earn one stamp each day you reach your minutes. Stamps carry over to the next week. The bookmark you use marks the last article you read.' }),
+  openSheet('Marker designs', el('h3', { textContent: `${count(n, 'stamp')} collected` }), el('p', { className: 'quiet', textContent: 'Earn one stamp each day you reach your minutes. Stamps carry over to the next week. The design you use marks the last article you read, in your Library.' }),
     el('ul', { className: 'marks' }, ...DESIGNS.map(([id, name, at]) => { const has = n >= at, on = g.design === id, li = el('li', {}, design(id), el('span', {}, el('b', { textContent: name }), el('span', { textContent: on ? 'In use' : has ? 'Earned' : `Unlock at ${at} stamps` })), has ? el('button', { className: 'btn', textContent: on ? 'Clear' : 'Use', ariaLabel: `${on ? 'Clear' : 'Use'} ${name}`, onclick: () => use(on ? '' : id) }) : icon('lock')); li.dataset.design = id; return li; })),
     el('button', { className: 'btn primary full', textContent: 'Done', onclick: () => sheet.close() })); if (home) upTo(() => goalSheet(null, home));
 }
@@ -1104,13 +1188,17 @@ async function showSettings() { await goPlace('settings'); drawSettings(); $('#s
 function drawSettings() {
   const g = weekly(), tag = getUpdate().tag, focus = document.activeElement?.closest?.('#settings .menu li') ? [...$('#settings .menu').children].indexOf(document.activeElement.closest('li')) : -1;
   $('#settings').replaceChildren(el('div', { className: 'head2' }, el('h1', { textContent: 'Settings' })), rowsOf([
-    ['colours', 'Colour scheme', colourSheet, '', COLOURS.find(c => c[0] === set.colour)[1]], ['type', 'Reading layout', textSheet, '', `${set.size} px • ${(set.lines / 10).toFixed(1)} line spacing`],
+    ['colours', 'Colour', () => colourSheet(), '', colourName()], ['type', 'Reading layout', textSheet, '', `${set.size} px • ${(set.lines / 10).toFixed(1)} line spacing`],
     ['goal', 'Weekly goal', () => goalSheet(null, true), '', !g.on ? 'Off' : g.paused ? 'Paused' : `${g.min} min on ${g.days} days`], ['user', 'Display name', nameSheet, '', set.name || 'Not set'], ['folder', 'Back up or restore', backupSheet, '', 'Files on this device'],
-    ['clock', 'Manage history', historySheet, '', 'Clear activity by date'], ['info', 'About Plainpage', aboutSheet, '', !APP ? 'In your browser' : newer(tag, APP) ? `Version ${tag.slice(1)} is available` : `Version ${APP}`]], 'menu'), el('p', { className: 'quiet foot', textContent: 'No account needed. Your files stay on this device.' }));
+    ...(trashed ? [['trash', 'Recently removed', () => removedSheet(), '', count(trashed, 'item')]] : []), ['clock', 'Manage history', historySheet, '', 'Clear activity by date'], ['info', 'About Plainpage', aboutSheet, '', !APP ? 'In your browser' : newer(tag, APP) ? `Version ${tag.slice(1)} is available` : `Version ${APP}`]], 'menu'), el('p', { className: 'quiet foot', textContent: 'No account needed. Your files stay on this device.' }));
   if (focus >= 0) $('#settings .menu').children[focus].firstChild.focus();
 }
-function colourSheet() {
-  openSheet('Colour scheme', picks(COLOURS, set.colour, v => { set.colour = v; if (v === 'plain') set.paper = 'white'; applySettings(); again(); colourSheet(); $('#sheetbody [aria-checked=true]').focus(); }, v => { const i = el('i', { className: 'swatch' }); i.dataset.colour = v; return i; }), el('button', { className: 'btn primary full', textContent: 'Done', onclick: () => sheet.close() }));
+const colourName = () => COLOURS.find(c => c[0] === colourOf(set))?.[1] || 'Yellow';
+// From Settings, or from an article, where `home` is the list it goes back to.
+function colourSheet(home) {
+  const draw = to => { applySettings(); if (!home) again(); colourSheet(home); $(to).focus(); }, auto = el('button', { className: 'switch', type: 'button', onclick: () => { set.followDark = !set.followDark; draw('#sheetbody .switch'); } }, icon('colours'), el('span', { textContent: 'Dark when this device is dark' }), el('i', { className: 'knob' })); auto.setAttribute('role', 'switch'); auto.setAttribute('aria-checked', !!set.followDark);
+  openSheet('Colour', picks(COLOURS, colourOf(set), v => { Object.assign(set, useColour(v)); draw('#sheetbody [aria-checked=true]'); }, v => { const i = el('i', { className: 'swatch' }), c = useColour(v); i.dataset.colour = c.colour; i.dataset.page = v; return i; }), auto,
+    el('button', { className: 'btn primary full', textContent: 'Done', onclick: () => sheet.close() })); if (home) upTo(home);
 }
 function nameSheet() {
   const box = el('input', { type: 'text', value: set.name, maxLength: 40, autocomplete: 'off', ariaLabel: 'Display name' }), cancel = plainBtn('Cancel', () => sheet.close()); cancel.type = 'button';
@@ -1133,7 +1221,7 @@ async function backupSheet() {
   const note = el('p', { className: 'quiet' }), old = await store.removedDocs(); note.setAttribute('role', 'status');
   openSheet('Back up or restore', el('p', { textContent: 'Save items, marks, notes, notebooks, settings and activity in one file. Keep the file somewhere private.' }),
     ...(shelf.length ? [act('save', 'Save a backup', async () => { note.textContent = 'Preparing the file…'; try { await saveLibrary(); note.textContent = native ? 'Choose where to keep the file.' : 'Look for the file in your downloads.'; } catch (x) { console.error(x); note.textContent = 'The backup could not be made: ' + x.message; } }, 'primary full')] : []),
-    act('reset', 'Restore a backup', () => $('#libfile').click(), 'full'), ...(old.length ? [rowsOf([['trash', 'Recently removed', removedSheet, '', count(old.length, 'item')]])] : []), note);
+    act('reset', 'Restore a backup', () => $('#libfile').click(), 'full'), ...(old.length ? [rowsOf([['trash', 'Recently removed', () => removedSheet(backupSheet), '', count(old.length, 'item')]])] : []), note);
 }
 async function saveLibrary() {
   const items = []; for (const doc of await store.allDocs()) { const bytes = await store.getFile(doc.id); if (bytes) items.push({ doc, bytes }); }
@@ -1164,7 +1252,7 @@ $('#file').onchange = e => { const list = [...e.target.files]; e.target.value = 
 $('#dir').onchange = e => { const all = [...e.target.files], list = all.filter(isBook); e.target.value = ''; if (all.length) folderSheet(all[0].webkitRelativePath.split('/')[0], asList(list), all.length - list.length); };
 $('#libfile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreSheet(f); };
 $('#addBtn').onclick = chooseFiles; $('#moreAdd').hidden = !canFolder; $('#moreAdd').onclick = moreSheet; $('#stopBtn').onclick = () => { stopAdding = true; };
-$('#sortBtn').onclick = sortSheet; $('#undoBtn').onclick = async () => { const id = gone; hideUndo(); await bringBack(id); anchor = id; drawShelf(); $('#shelf .open')?.focus(); };
+$('#sortBtn').onclick = sortSheet; $('#removedRow').onclick = () => removedSheet(); $('#undoBtn').onclick = async () => { const fn = undoing; hideUndo(); await fn?.(); };
 let lx = null; $('#library').addEventListener('touchstart', e => { lx = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
 $('#library').addEventListener('touchend', e => { if (!lx) return; const dx = e.changedTouches[0].clientX - lx[0], dy = e.changedTouches[0].clientY - lx[1]; lx = null; if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) turnShelf(dx < 0 ? 1 : -1); });
 addEventListener('dragover', e => e.preventDefault());
@@ -1176,7 +1264,10 @@ $('#next').onclick = () => turn(1); $('#prev').onclick = () => turn(-1);
 addEventListener('keydown', e => {
   if ($('#reader').hidden || sheet.open || e.target.closest('textarea,input')) return;
   if (e.key === 'Escape') return hidePick();
-  const d = { ArrowRight: 1, PageDown: 1, ArrowDown: 1, ArrowLeft: -1, PageUp: -1, ArrowUp: -1 }[e.key] || (e.key === ' ' && !e.target.closest('button') ? (e.shiftKey ? -1 : 1) : 0);
+  if (e.key === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey) return pickKey(0);
+  if (byKeys && pick && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); return pickKey(e.key === 'ArrowDown' ? 1 : -1); }
+  if (byKeys && pick && e.key === 'Enter' && !e.target.closest('#marker')) { e.preventDefault(); const q = pick.ranges; hidePick(); return highlight(q); }
+  const d = { ArrowRight: 1, PageDown: 1, ArrowDown: 1, ArrowLeft: -1, PageUp: -1, ArrowUp: -1 }[e.key] || (e.key === ' ' && !(tabbed && e.target.closest('button')) ? (e.shiftKey ? -1 : 1) : 0);
   if (d) { e.preventDefault(); turn(d); }
 });
 let tx = null; const pg = $('#page');

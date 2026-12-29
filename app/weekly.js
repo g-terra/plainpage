@@ -1,5 +1,5 @@
 // The weekly goal: so many minutes on so many days, chosen by the reader, off at first. A day that reaches the minutes earns one
-// stamp, and stamps unlock bookmark designs. Nothing is ever taken away for a missed day. Pure functions, tested in Node.
+// stamp, and stamps unlock designs for the marker of the article read last. Nothing is ever taken away for a missed day. Pure functions, tested in Node.
 import { dayKey } from './goals.js';
 import { mondayOf } from './activity.js';
 export const DESIGNS = [['alpine', 'Alpine', 3], ['coast', 'Coast', 6], ['dusk', 'Dusk', 12], ['orbit', 'Orbit', 24]];
@@ -22,6 +22,12 @@ export function save(g, { min, days }, now, newId) {
 }
 export const pause = g => ({ ...g, paused: true }), turnOff = g => ({ ...g, on: false, paused: false });
 export const daysThisWeek = (g, now) => { const from = dayKey(mondayOf(now)), to = dayKey(now); return g.stamps.filter(s => s.day && s.day >= from && s.day <= to).length; };
+// The days of this week that reached the minutes, also those read before the goal was set. They fill the card; only stamps unlock designs.
+export function metThisWeek(g, log, now) {
+  const from = dayKey(mondayOf(now)), to = dayKey(now), met = new Set(g.stamps.map(s => s.day).filter(Boolean));
+  for (const [day, arts] of Object.entries(log)) if (Object.values(arts).reduce((n, e) => n + e.ms, 0) >= g.min * 60000) met.add(day);
+  return [...met].filter(d => d >= from && d <= to).length;
+}
 // Clearing history forgets the dates and keeps the stamps. Today cannot be earned twice.
 export function forget(g, from, to, now) {
   const today = dayKey(now), hit = d => d && d >= from && d <= to;
