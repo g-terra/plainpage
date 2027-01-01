@@ -240,8 +240,10 @@ faults around and removed almost none, because the page model compares a line wi
 - Text starts on the left edge. On a phone it starts at 20 px without margins, because at 20% margins only 16 letters stood on a line. No setting makes a
   line longer than 80 letters. A phone that still had the old first margins was changed once; other choices were left alone.
 - Pages turn only with a sideways swipe or the two arrow buttons, never by tapping the text or margins.
+  A short, slow or slanted swipe counts, also while a thumb rests on the screen (`app/swipe.js`).
 - Full screen has its own button in the top bar, beside Menu. It hides every bar: swipe up for the page count, title and page buttons, down to hide them.
   A page count that always stayed was tried and taken out. At the top right a button exits full screen, and three lines open the menu. The bars can also be hidden without full screen.
+  Going in or out never changes the page: the text keeps its size and place, and the room of the hidden bars stays empty. A taller page would hold other words and have another number.
 - The hidden bar keeps its strip of the page free, so calling it up never moves or covers the text.
 - Text is even on the left, or on both edges if the reader chooses so (Reading layout, More text options). Lines too narrow for a few words always stay
   even on the left, because stretching them would leave holes. Words are never hyphenated.

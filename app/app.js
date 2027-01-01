@@ -21,6 +21,7 @@ import { PICTURE, COLOURS, colourOf, useColour, shownColours } from './welcome.j
 import { unitsOf } from './units.js';
 import { citeLabel } from './cites.js';
 import { itemsOf, printed, place, rectsOf, nearest, stepsOf, within } from './leaf.js';
+import { swipeOf, createFingers } from './swipe.js';
 import { isLoop, circled } from './lasso.js';
 
 const native = window.PlainpageNative; // present only inside the Android app
@@ -83,7 +84,7 @@ function mainNav(on) {
 async function goPlace(name) {
   leavePage(); mainNav(name); $('#reader').hidden = true; if (name !== 'library') hideUndo();
   await flush(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  setFull(false, true); closeNotebook(true); hidePick(); document.title = { library: 'Plainpage', stats: 'Activity', settings: 'Settings' }[name]; await readDocs();
+  setFull(false); closeNotebook(true); hidePick(); document.title = { library: 'Plainpage', stats: 'Activity', settings: 'Settings' }[name]; await readDocs();
 }
 const again = () => !$('#stats').hidden ? drawStats() : !$('#settings').hidden ? drawSettings() : readShelf(); // draw the place on screen again
 let lead = ''; const say = t => { $('#status').textContent = lead + t; };
@@ -427,7 +428,7 @@ const inSection = (i = sec) => { const s = rec.data.sections[i]; return rec.data
 const units = i => unitsOf(inSection(i));
 function showSection(i, block, last, at, keep) {
   clock.start();
-  if (orig) { sec = i; return onLeaf(() => showLeaf({ block: block ?? rec.data.sections[i].from, at, keep })); }
+  if (orig) { sec = i; drawnIn = room(); return onLeaf(() => showLeaf({ block: block ?? rec.data.sections[i].from, at, keep })); }
   while (block > 0 && !shown(rec.data.blocks[block])) { block--; at = undefined; } // a footnote opens from the paragraph before it
   sec = i;
   if (one) { const u = units(); para = last ? u.length - 1 : Math.max(0, u.findIndex(u => u.some(b => b.id === block))); }
@@ -444,8 +445,10 @@ function edgeOf(n, at) {
 // No line is longer than 75 characters or so, however small the letters and the margins are.
 const ruler = el('canvas').getContext('2d'), SAMPLE = 'The observers compared each record with an earlier survey of the same place.';
 function longest() { ruler.font = `${set.size}px ${set.font}`; return Math.ceil((ruler.measureText(SAMPLE).width / SAMPLE.length + set.size * set.letters * (0.01 + 0.04 * 0.17)) * 73); }
+// The size the page was last drawn at. A window that changes around it needs no new drawing.
+let drawnIn = ''; const room = () => [$('#page').clientWidth, $('#page').clientHeight, devicePixelRatio, shape()].join();
 function render(block, last, at, keep) {
-  drawn++; flow.hidden = orig; $('#leaf').hidden = $('#zoom').hidden = !orig;
+  drawn++; drawnIn = room(); flow.hidden = orig; $('#leaf').hidden = $('#zoom').hidden = !orig;
   if (orig) return onLeaf(() => showLeaf({ block, at, keep }));
   const box = $('#page'), cs = getComputedStyle(box), availW = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const H = Math.floor(box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
@@ -686,7 +689,7 @@ $('#leaf').addEventListener('pointerdown', e => { if (e.pointerType === 'pen' ||
 $('#leaf').addEventListener('pointermove', e => {
   if (!hold || e.pointerId !== hold.id) return; const far = Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 12;
   if (!hold.on) { if (Date.now() - hold.t > 450) hold.on = true; else { if (far) hold = null; return; } }
-  if (far) { hold.moved = true; tx = null; }
+  if (far) { hold.moved = true; fingers.clear(); }
 });
 $('#leaf').addEventListener('pointerup', e => { const h = hold; hold = null; if (!h?.moved) return; held = Date.now(); hidePick(); const r = strokeRanges([[h.x, h.y], [e.clientX, e.clientY]]); if (r.length) setPick(r); });
 $('#leaf').addEventListener('pointercancel', () => { hold = null; });
@@ -731,7 +734,17 @@ function applyChrome() {
   $('#reader').classList.toggle('full', full); $('#reader').classList.toggle('bare', barHidden());
   $('#dots').hidden = $('#exitFull').hidden = !full || $('#reader').hidden;
 }
-function setFull(on, quiet) { if (full === on) return; full = on; peek = false; native?.fullscreen(on); applyChrome(); if (!quiet) placeNotebook(); }
+function setFull(on) { if (full === on) return; full = on; peek = false; native?.fullscreen(on); applyChrome(); if (!on) setTimeout(settle, 800); } // no new layout: the page must stay the same page
+// Full screen also hides the bars of the device, a moment later, and the window grows. The room that is won stays empty: a taller
+// page would hold other words and have another number. `usual` is how high the window is with the bars, for each width.
+const usual = new Map(); let won = 0;
+const keepRoom = px => { won = px; $('#reader').style.setProperty('--won', px + 'px'); };
+function fitFull() { if ((full || won) && usual.has(innerWidth)) keepRoom(Math.max(0, innerHeight - usual.get(innerWidth))); } // at once, before anything is drawn
+function settle() {
+  if (!full) { usual.set(innerWidth, innerHeight); if (won) keepRoom(0); }
+  const typing = sheet.open && /TEXTAREA|INPUT/.test(document.activeElement?.tagName); // the keyboard takes room only for a while
+  if (rec && !$('#reader').hidden && !typing && room() !== drawnIn) placeNotebook();
+}
 function showBar(on) { if (on === peek || (on && !barHidden())) return; peek = on; hidePick(); applyChrome(); } // no new layout: the text must not move
 let fullSince = 0;
 function toggleFull() {
@@ -1270,7 +1283,7 @@ addEventListener('keydown', e => {
   const d = { ArrowRight: 1, PageDown: 1, ArrowDown: 1, ArrowLeft: -1, PageUp: -1, ArrowUp: -1 }[e.key] || (e.key === ' ' && !(tabbed && e.target.closest('button')) ? (e.shiftKey ? -1 : 1) : 0);
   if (d) { e.preventDefault(); turn(d); }
 });
-let tx = null; const pg = $('#page');
+const fingers = createFingers(), pg = $('#page');
 // The original page: two fingers zoom, one finger moves the page when it is zoomed in. The page is drawn sharp when the fingers lift.
 let pinch = null, drag = null; const gap = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), box0 = $('#leaf');
 pg.addEventListener('touchstart', e => {
@@ -1283,13 +1296,13 @@ pg.addEventListener('touchmove', e => {
   else if (drag) { if (hold?.on || stroke) { drag = null; box0.style.transform = ''; return; } drag.dx = drag.x - e.touches[0].clientX; drag.dy = drag.y - e.touches[0].clientY; box0.style.transform = `translate(${-drag.dx}px,${-drag.dy}px)`; }
 }, { capture: true, passive: true });
 const liftFingers = e => {
-  if (pinch) { const p = pinch; pinch = null; tx = null; held = Date.now(); if (e.type === 'touchend' && Math.abs(p.by - 1) > 0.04) zoomTo(zoom * p.by, p.cx, p.cy); else box0.style.transform = ''; return; }
-  if (!orig || zoom <= 1) return; tx = null; const d = drag; drag = null; if (!d) return; const still = () => { box0.style.transform = ''; };
+  if (pinch) { const p = pinch; pinch = null; fingers.clear(); held = Date.now(); if (e.type === 'touchend' && Math.abs(p.by - 1) > 0.04) zoomTo(zoom * p.by, p.cx, p.cy); else box0.style.transform = ''; return; }
+  if (!orig || zoom <= 1) return; fingers.clear(); const d = drag; drag = null; if (!d) return; const still = () => { box0.style.transform = ''; };
   const { dx = 0, dy = 0 } = d; if (e.type !== 'touchend' || Math.hypot(dx, dy) < 12) return still(); held = Date.now();
   // Already at the edge: a quick swipe turns the page, or shows the bar, as it does without zoom.
-  const { x, x2, y, y2, box } = view, quick = Date.now() - d.t < 600, flat = Math.abs(dx) > 2 * Math.abs(dy), tall = Math.abs(dy) > 2 * Math.abs(dx);
-  if (quick && flat && Math.abs(dx) > 60 && (dx > 0 ? x2 > box.x2 - 2 : x < box.x + 2)) return still(), turn(dx > 0 ? 1 : -1);
-  if (quick && tall && Math.abs(dy) > 60 && (dy > 0 ? y2 > box.y2 - 2 : y < box.y + 2)) return still(), showBar(dy > 0);
+  const { x, x2, y, y2, box } = view, ms = Date.now() - d.t, way = ms < 600 ? swipeOf(-dx, -dy, ms) : null;
+  if ((way === 'next' || way === 'prev') && (dx > 0 ? x2 > box.x2 - 2 : x < box.x + 2)) return still(), turn(dx > 0 ? 1 : -1);
+  if ((way === 'up' || way === 'down') && (dy > 0 ? y2 > box.y2 - 2 : y < box.y + 2)) return still(), showBar(dy > 0);
   slide(dx, dy);
 };
 pg.addEventListener('touchend', liftFingers, { capture: true }); pg.addEventListener('touchcancel', liftFingers, { capture: true });
@@ -1299,12 +1312,16 @@ let spin = null; pg.addEventListener('wheel', e => {
   if (!orig || !view) return; e.preventDefault(); spin ||= { by: 1, x: 0, y: 0 }; if (e.ctrlKey || e.metaKey) spin.by *= Math.exp(-e.deltaY / 200); else { spin.x += e.deltaX; spin.y += e.deltaY; }
   clearTimeout(spin.t); spin.t = setTimeout(() => { const s = spin; spin = null; if (s.by !== 1) zoomTo(zoom * s.by, e.clientX, e.clientY); else if (zoom > 1) slide(s.x, s.y); }, 90);
 }, { passive: false });
-// Swipes also count on the strip of the page bar, shown or not.
+// Swipes also count on the strip of the page bar, shown or not. A swipe that began as a long press picks words instead.
 for (const area of [pg, $('#reader footer')]) {
-area.addEventListener('touchstart', e => { tx = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY, Date.now()] : null; }, { passive: true });
-area.addEventListener('touchend', e => { if (!tx) return; const dx = e.changedTouches[0].clientX - tx[0], dy = e.changedTouches[0].clientY - tx[1]; const swipe = Date.now() - lastPen > 700 && getSelection().isCollapsed, took = Date.now() - tx[2]; tx = null; if (!swipe) return;
-  // Up and down may be slow, but not at the end of a long press that picked words.
-  if (took < 600 && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) turn(dx < 0 ? 1 : -1); else if (took < 1500 && (took < 600 || Date.now() - held > 500) && Math.abs(dy) > 60 && Math.abs(dy) > 2 * Math.abs(dx)) showBar(dy < 0); });
+  const each = (e, fn) => { for (const t of e.changedTouches) fn(t.identifier, t.clientX, t.clientY, Date.now()); };
+  area.addEventListener('touchstart', e => { fingers.keep([...e.touches].map(t => t.identifier)); each(e, fingers.down); }, { passive: true });
+  area.addEventListener('touchmove', e => each(e, fingers.move), { passive: true });
+  area.addEventListener('touchcancel', () => fingers.clear());
+  area.addEventListener('touchend', e => each(e, (...f) => {
+    const way = fingers.up(...f); if (!way || Date.now() - lastPen < 700 || Date.now() - held < 500 || !getSelection().isCollapsed) return;
+    if (way === 'next' || way === 'prev') turn(way === 'next' ? 1 : -1); else showBar(way === 'up');
+  }));
 }
 pg.addEventListener('click', e => { if (e.target === pg) hidePick(); });
 
@@ -1372,13 +1389,13 @@ const endStroke = e => {
 pg.addEventListener('pointerup', endStroke); pg.addEventListener('pointercancel', endStroke);
 // The browser would otherwise start its own text selection or scrolling under the pen.
 let penTouch = false;
-pg.addEventListener('touchstart', e => { penTouch = !!stroke; if (stroke) { e.preventDefault(); tx = null; } }, { passive: false });
+pg.addEventListener('touchstart', e => { penTouch = !!stroke; if (stroke) { e.preventDefault(); fingers.clear(); } }, { passive: false });
 pg.addEventListener('mousedown', e => { if (stroke) e.preventDefault(); });
 // Taps from a resting hand, or the click that follows a pen drag, are not commands.
 let penDragged = 0;
 pg.addEventListener('click', e => { if ((e.pointerType === 'touch' && Date.now() - lastPen < 700) || Date.now() - penDragged < 80) e.stopPropagation(); }, true);
 
-let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (rec && !$('#reader').hidden && !(sheet.open && /TEXTAREA|INPUT/.test(document.activeElement?.tagName))) placeNotebook(); else if (!$('#library').hidden && shelf.length && document.activeElement !== $('#q')) drawShelf(); else if (!$('#stats').hidden) drawStats(); }, 200); });
+let rz; addEventListener('resize', () => { fitFull(); clearTimeout(rz); rz = setTimeout(() => { settle(); if (!$('#library').hidden && shelf.length && document.activeElement !== $('#q')) drawShelf(); else if (!$('#stats').hidden) drawStats(); }, 200); });
 
 /* ---------- newer versions of the Android app ---------- */
 // Android asks GitHub for the number of the newest version, at most once a day. Nothing about the reader is sent.
@@ -1401,7 +1418,7 @@ window.plainpageUpdate = tag => {
 const updateSheet = () => { openSheet('Update Plainpage', el('p', { textContent: 'Your browser will download the new version. When it is done, open the file and tap Install or Update.' }), el('p', { textContent: 'Your articles, notes and settings stay. Do not uninstall Plainpage first: that would delete them.' }),
   el('button', { className: 'btn primary full', textContent: 'Download', onclick: () => { sheet.close(); native.getUpdate(getUpdate().tag); } }), plainBtn('Not now', () => sheet.close())); upTo(aboutSheet); };
 
-applySettings(); showLibrary();
+applySettings(); settle(); showLibrary();
 
 /* ---------- inside the Android app ---------- */
 window.plainpageOpen = async (url, name) => { if (sheet.open) sheet.close(); await showLibrary(); try { await addAll([{ name, read: () => bytesOf(url) }]); } catch (e) { explain(e); } };

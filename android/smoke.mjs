@@ -65,13 +65,18 @@ if (job === 'main') {
   await tap('Menu'); await wait(300); shot('3d-tools'); await tap('Notebook'); await wait(600);
   const c = await run("const r=document.querySelector('#nbpage canvas').getBoundingClientRect(); return [r.left,r.top,r.width]");
   sh(`adb shell input stylus swipe ${px(c[0] + 40, c[1] + 80)} ${px(c[0] + c[2] - 60, c[1] + 160)} 500`); await wait(2200); shot('4-notebook');
+  // Full screen hides Android's bars too, and the page stays the same page: same number, same words, same place
+  const held = () => run("const r=document.querySelector('#flow').getBoundingClientRect(); return {count:document.querySelector('#count').textContent, at:document.querySelector('#flow').scrollLeft, box:[r.left,r.top,r.width,r.height].map(Math.round).join(), window:innerHeight}"), h0 = await held();
   await tap('Full screen'); await wait(1200); if (await run("return document.querySelector('#sheet').open")) await run("document.querySelector('#sheet').close()"); await wait(600); shot('5-full-screen');
+  const h1 = await held(); console.log('full screen:', h0, h1); assert.ok(h1.window > h0.window, 'the bars of Android are gone'); assert.deepEqual({ ...h1, window: 0 }, { ...h0, window: 0 });
   // Real finger swipes: up shows the progress, sideways turns the page, down hides it, and a tap in the margin does nothing
   const f = await run("const r=document.querySelector('#page').getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2,r.width,r.right]"), t2 = origin();
   const at = (x, y) => `${Math.round(x * d)} ${Math.round(y * d + t2)}`, swipe = async (dx, dy) => { sh(`adb shell input swipe ${at(f[0] - dx / 2, f[1] - dy / 2)} ${at(f[0] + dx / 2, f[1] + dy / 2)} 200`); await wait(900); };
   const now = () => run("return {bar:getComputedStyle(document.querySelector('#next')).visibility==='visible', where:document.querySelector('#count').textContent, top:[...document.querySelectorAll('#flow [data-b]')].length && document.querySelector('#flow').scrollLeft+'/'+document.querySelector('#flow').textContent.length+'/'+[...document.querySelectorAll('#flow [data-b]')].map(n=>{const r=n.getBoundingClientRect();return Math.round(r.left)+','+Math.round(r.top)+','+Math.round(r.height)}).join(' ')}");
   const a0 = await now(); assert.equal(a0.bar, false); await swipe(0, -300); const a1 = await now(); console.log('swipe up:', a0, a1); assert.equal(a1.bar, true); assert.equal(a1.top, a0.top, 'the text stays still'); shot('5b-progress');
   await swipe(-240, 0); const a2 = await now(); assert.notEqual(a2.where, a1.where); await swipe(240, 0); assert.equal((await now()).where, a1.where);
+  // A slow, a short and a slanted swipe turn the page as well
+  for (const [dx, dy, ms] of [[-240, 0, 1000], [-50, 0, 120], [-180, 110, 250]]) { for (const way of [1, -1]) { sh(`adb shell input swipe ${at(f[0] - way * dx / 2, f[1] - way * dy / 2)} ${at(f[0] + way * dx / 2, f[1] + way * dy / 2)} ${ms}`); await wait(900); assert.equal((await now()).where === a1.where, way < 0, `swipe ${dx} ${dy} ${ms} ${way}`); } }
   await swipe(0, 300); const a3 = await now(); assert.deepEqual(a3, a0);
   sh(`adb shell input tap ${at(f[3] - 12, f[1])}`); await wait(700); assert.deepEqual(await now(), a0); console.log('swipes ok');
   // Full screen keeps a way out, and shows the page count only after a swipe up, also a slow one
@@ -90,7 +95,7 @@ if (job === 'main') {
   assert.equal(z0.out, true); assert.equal(z1.out, false); assert.deepEqual(z2, z0); assert.match(z0.count, /^Page \d+ of \d+/);
   await tap('Menu'); await tap('Original PDF'); await run("[...document.querySelectorAll('#sheetbody fieldset button')].find(b=>b.textContent==='Text').click()"); await wait(900);
   // Back closes one thing at a time and never quits from the reader
-  sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#reader').classList.contains('full')"), false);
+  sh('adb shell input keyevent BACK'); await wait(900); assert.equal(await run("return document.querySelector('#reader').classList.contains('full')"), false); const h2 = await held(); console.log('bars back:', h2); assert.equal(h2.window, h0.window); assert.equal(h2.box, h0.box);
   sh('adb shell input keyevent BACK'); await wait(1200); assert.equal(await run("return document.querySelector('#library').hidden"), false);
   const saved = await run("const s=await import('/store.js'); const d=(await s.allDocs())[0]; return {marks:d.marks.length,ink:d.notebook[0].ink.length}"); console.log('saved', saved); assert.ok(saved.marks > 0 && saved.ink > 0);
   // Activity: the welcome does not come back, a page that was read is counted, and the history can be cleared
