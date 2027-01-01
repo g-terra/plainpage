@@ -154,7 +154,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:34px;heigh
 /* An article. */
 #zoom{display:flex;gap:8px;grid-column:3}#next{grid-column:4}
 #leaf{position:relative;align-self:flex-start;flex:none}#leaf canvas{display:block;mix-blend-mode:multiply}#over{position:absolute;inset:0;overflow:hidden}#over .hl{position:absolute;box-sizing:content-box;padding:0;mix-blend-mode:multiply}#over .key,#over .pick{border-bottom-width:2px}#over .found{mix-blend-mode:normal}#over .pin{position:absolute;margin:0;font-size:14px}
-#reader{position:fixed;inset:0;background:var(--paper);color:var(--ink);display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#reader{position:fixed;inset:0;background:var(--paper);color:var(--ink);display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + var(--won,0px))}
 #reader header{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin:0 var(--rim);border-bottom:1.35px solid var(--line)}#reader header>i{flex:1;height:var(--top)}#reader header .btn{min-height:var(--hit)}#libBtn,#prev{margin-left:-14px}#next{margin-right:-14px;flex-direction:row-reverse}#next.primary{margin-right:0}
 #reader{--rim:32px;--top:84px;--hit:56px;--foot:96px}
 #reader footer{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:12px;margin:0 var(--rim);height:var(--foot);border-top:1.35px solid var(--line);touch-action:none}
@@ -203,16 +203,14 @@ textarea{width:100%;min-height:120px;font:20px/1.6 Atkinson,sans-serif;letter-sp
 blockquote{margin:0;padding-left:14px;border-left:6px solid}
 .inkimg{width:100%;background:#fff;border:1px solid;display:block;margin-top:6px}
 .hl.found{outline:3px solid var(--ink);outline-offset:2px}
-/* The hidden bar keeps its place, so calling it up never moves the text. */
-#reader.bare footer>*{visibility:hidden}#reader.bare footer{border-color:transparent}#reader.full header{display:none}#reader.full{grid-template-rows:minmax(0,1fr) auto}#reader.full #page{padding-top:52px}
+/* Hidden bars keep their place, so full screen and calling up the page bar never move the text. --won: see fitFull. */
+#reader.bare footer>*{visibility:hidden}#reader.bare footer{border-color:transparent}#reader.full header{visibility:hidden}
 #exitFull{position:fixed;z-index:4;top:0;right:56px;width:56px;min-height:48px;padding:0;border:0;background:none;color:var(--ink)}#dots{position:fixed;z-index:4;top:0;right:0;width:56px;height:48px;border:0;background:none;color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
-/* The notebook page is always light, so what stands on it is black. */
-#reader:has(#stage:is([data-side=right],[data-side=top]))~:is(#exitFull,#dots){color:#000}
 #stage[data-side=bottom]{flex-direction:column}#stage[data-side=top]{flex-direction:column-reverse}#stage[data-side=left]{flex-direction:row-reverse}
 #stage:not([data-side=""])>#page{flex:1 1 0;min-height:0}
 #notebook{flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;background:#fff;color:#000;border:0 solid #000}
 [data-side=right]>#notebook{border-left-width:2px}[data-side=left]>#notebook{border-right-width:2px}[data-side=bottom]>#notebook{border-top-width:2px}[data-side=top]>#notebook{border-bottom-width:2px}
-.nbbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px}.nbbar .btn{padding:6px 12px}.nbbar span{flex:1;text-align:center;font-size:16px}#reader.full [data-side=right]>#notebook .nbbar:first-child,#reader.full [data-side=top]>#notebook .nbbar:first-child{padding-right:116px}
+.nbbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px}.nbbar .btn{padding:6px 12px}.nbbar span{flex:1;text-align:center;font-size:16px}
 #nbpage{position:relative;flex:1;min-height:0;overflow:hidden;border-block:1px solid}#nbpage canvas{position:absolute;inset:0;display:block;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
 #preview{color:var(--ink);background:var(--paper);border:2px solid var(--edge);border-radius:10px;height:max(190px,calc(var(--size)*var(--lead)*3 + 30px));overflow:hidden;padding:12px max(12px,var(--margin))}#preview p{margin:0;text-align:var(--align);font-family:var(--font),sans-serif;font-size:var(--size);line-height:var(--lead);letter-spacing:var(--ls);word-spacing:var(--ws)}
 
